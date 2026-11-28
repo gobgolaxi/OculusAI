@@ -2,7 +2,7 @@ package me.everyone.oculusai.detection.crystal;
 
 import java.util.ArrayList;
 import java.util.List;
-import me.everyone.oculusai.detection.Detection;
+import me.everyone.oculusai.detection.RotationWindowCodec;
 
 /** Схема 8: окна вокруг кристалльных событий.
  *
@@ -10,7 +10,7 @@ import me.everyone.oculusai.detection.Detection;
  * каждые полсекунды боя, а это - вокруг постановки или удара кристалла, и
  * смешивать их в одной модели значит учить её двум разным вещам сразу.
  *
- * <p>Тик начинается с тех же каналов, что у аима ({@link Detection#TICK_CHANNELS}):
+ * <p>Тик начинается с тех же каналов, что у аима ({@link RotationWindowCodec#CHANNELS}):
  * поворот, удар, цель, движение. Траекторная модель уже умеет их читать, и
  * кристалльная может начать с того же разбора, добавив к нему свои каналы.
  */
@@ -77,7 +77,7 @@ public final class CrystalSchema {
             "unseen_hits");
 
     private static List<String> channels() {
-        List<String> all = new ArrayList<>(Detection.TICK_CHANNELS);
+        List<String> all = new ArrayList<>(RotationWindowCodec.CHANNELS);
         all.addAll(CRYSTAL_CHANNELS);
         return List.copyOf(all);
     }

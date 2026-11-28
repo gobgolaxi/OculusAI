@@ -49,7 +49,7 @@ public final class FeatureSchemas {
     /** Всё, что читается из вращения.
      *
      *  <p>Не схема, а база бегущих статистик: {@code RunningStats} ведёт
-     *  среднее и разброс по этим именам, и {@code Detection} по ним же
+     *  среднее и разброс по этим именам, и {@code AimWindow} по ним же
      *  собирает вектор. */
     public static final String[] AIM = {
             "scale_vs_baseline",

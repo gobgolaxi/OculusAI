@@ -135,7 +135,7 @@ public final class PlayerListener implements Listener {
         }
 
         data.resetAfterDeath();
-        plugin.analysis().forget(data.uuid());
+        plugin.detection().forget(data.uuid());
         plugin.tracker().forget(event.getEntity());
         plugin.displays().forget(data.uuid());
         plugin.punishments().forget(data.uuid());

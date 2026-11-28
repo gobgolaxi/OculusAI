@@ -68,7 +68,7 @@ public final class Bypass implements Service {
     }
 
     /** True when either the permanent permission or the command-managed list
-     *  exempts this player. Detection and checks use only this method. */
+     *  exempts this player. Aim analysis and checks use only this method. */
     public boolean isBypassed(Player player) {
         return player != null
                 && (player.hasPermission(PERMISSION) || bypassed.contains(player.getUniqueId()));

@@ -15,7 +15,7 @@ import me.everyone.oculusai.core.Platform;
 import me.everyone.oculusai.core.Service;
 import me.everyone.oculusai.core.ServiceHost;
 import me.everyone.oculusai.core.TickLoop;
-import me.everyone.oculusai.detection.Detection;
+import me.everyone.oculusai.detection.AimDetection;
 import me.everyone.oculusai.npc.TestServer;
 import me.everyone.oculusai.network.ApiClient;
 import me.everyone.oculusai.network.Network;
@@ -60,7 +60,7 @@ public final class OculusAI extends JavaPlugin {
     private Punishments punishments;
     private BanCounter banCounter;
     private Checks checks;
-    private Detection detection;
+    private AimDetection detection;
     private me.everyone.oculusai.detection.crystal.Crystals crystals;
     private me.everyone.oculusai.storage.CrystalDataset crystalData;
     private PacketBridge packets;
@@ -78,6 +78,23 @@ public final class OculusAI extends JavaPlugin {
     public void onEnable() {
         saveDefaultConfig();
 
+        initializeRuntime();
+        registerServices();
+
+        try {
+            host.enableAll();
+            running = true;
+        } catch (Throwable failure) {
+            host.clear();
+            worker.shutdown();
+            getServer().getPluginManager().disablePlugin(this);
+            return;
+        }
+
+        printBanner();
+    }
+
+    private void initializeRuntime() {
         host = new ServiceHost(getLogger());
         worker = new AsyncWorker(getLogger());
         mainThread = new MainThread(this);
@@ -92,7 +109,9 @@ public final class OculusAI extends JavaPlugin {
                     + " no sidebar because Folia has no scoreboards. The arena also has to"
                     + " be the server's own world - Folia cannot create one while running.");
         }
+    }
 
+    private void registerServices() {
         ticks = register(new TickLoop(this));
         configuration = register(new Configuration(this));
         network = register(new Network(this));
@@ -103,7 +122,7 @@ public final class OculusAI extends JavaPlugin {
         banCounter = register(new BanCounter(this));
         punishments = register(new Punishments(this));
         checks = register(new Checks(this));
-        detection = register(new Detection(this));
+        detection = register(new AimDetection(this));
         crystals = register(new me.everyone.oculusai.detection.crystal.Crystals(this));
         crystalData = register(new me.everyone.oculusai.storage.CrystalDataset(this));
         register(new me.everyone.oculusai.detection.crystal.CrystalDetection(this));
@@ -119,22 +138,8 @@ public final class OculusAI extends JavaPlugin {
         testServer = register(new TestServer(this));
         readBuild();
         updater = register(new Updater(this));
-
-        try {
-            host.enableAll();
-            running = true;
-        } catch (Throwable failure) {
-            host.clear();
-            worker.shutdown();
-            getServer().getPluginManager().disablePlugin(this);
-            return;
-        }
-
-        printBanner();
     }
 
-    /** Логотип в консоли при запуске. Только ASCII: рамочные символы
-     *  Юникода в консоли Windows с её кодировкой превращаются в мусор. */
     private static final String[] BANNER = {
             "  ___                _                 _     ___",
             " / _ \\   ___  _   _ | | _   _  ___    / \\   |_ _|",
@@ -184,14 +189,10 @@ public final class OculusAI extends JavaPlugin {
         return host.add(service);
     }
 
-    /** This jar's version, as Gradle stamped it at build time. */
     public String buildVersion() {
         return buildVersion;
     }
 
-    /** Which of the two jars this is - "1.16.5" or "1.21.11". The update check
-     *  asks for its own flavour by name; handing a 1.21 build to a 1.16 server
-     *  would be worse than not updating at all. */
     public String buildFlavour() {
         return buildFlavour;
     }
@@ -216,7 +217,6 @@ public final class OculusAI extends JavaPlugin {
         buildFlavour = properties.getProperty("flavour", "").trim();
     }
 
-    /** The ring buffer of the last few seconds before a punishment. */
     public ReplayRecorder replays() {
         return replays;
     }
@@ -233,8 +233,6 @@ public final class OculusAI extends JavaPlugin {
         return mainThread;
     }
 
-    /** Which server fork this is, and how to get onto the thread that owns a
-     *  given entity. */
     public Platform platform() {
         return platform;
     }
@@ -346,11 +344,7 @@ public final class OculusAI extends JavaPlugin {
         return checks;
     }
 
-    public Detection detection() {
-        return detection;
-    }
-
-    public Detection analysis() {
+    public AimDetection detection() {
         return detection;
     }
 

@@ -5,6 +5,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 
 import java.util.List;
 import me.everyone.oculusai.detection.RotationSample;
+import me.everyone.oculusai.detection.RotationWindowCodec;
 import org.junit.jupiter.api.Test;
 
 class CrystalTimelineTest {
@@ -176,8 +177,8 @@ class CrystalTimelineTest {
 
     @Test
     void schemaStartsWithTheAimChannels() {
-        assertEquals(me.everyone.oculusai.detection.Detection.TICK_CHANNELS,
-                CrystalSchema.TICK_CHANNELS.subList(0, me.everyone.oculusai.detection.Detection.TICK_CHANNELS.size()));
+        assertEquals(RotationWindowCodec.CHANNELS,
+                CrystalSchema.TICK_CHANNELS.subList(0, RotationWindowCodec.CHANNELS.size()));
         assertEquals(32, CrystalSchema.TICK_CHANNELS.size());
         assertEquals(13, CrystalSchema.COLUMNS.size());
     }

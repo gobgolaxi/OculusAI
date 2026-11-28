@@ -10,15 +10,6 @@ import me.everyone.oculusai.core.TickLoop;
 import me.everyone.oculusai.player.PlayerData;
 import org.bukkit.entity.Player;
 
-/** Кристалльные окна - на предсказание, показания - в буфер и Neuro (Crystal).
- *
- * <p>Раз в секунду решает, подключать ли игрокам предсказание: только когда
- * анализ включён, сервис доступен и на нём стоит кристалльная модель. Без
- * модели окна не режутся вовсе (если не идёт запись) - никакой работы впустую.
- *
- * <p>На одного игрока - не больше одного запроса в полёте, как у аима: серия
- * «поставил - ударил» быстрее ответа сервиса, и очередь из неё ничего не даёт.
- */
 public final class CrystalDetection implements Service {
 
     private final OculusAI plugin;

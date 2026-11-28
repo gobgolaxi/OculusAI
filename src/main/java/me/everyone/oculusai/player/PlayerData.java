@@ -47,8 +47,6 @@ public final class PlayerData {
     private final RunningStats running;
     private volatile double buffer;
     private volatile double probability;
-    /** The model's answer before smoothing or the buffer. /oai math shows this
-     *  instead of {@link #probability}, which stays smoothed. */
     private volatile double rawProbability;
     private volatile long lastProbabilityMs;
     private volatile long lastAttackMs;
@@ -62,11 +60,8 @@ public final class PlayerData {
     private volatile boolean recording;
     private volatile String recordingLabel;
     private final List<double[]> recorded = new ArrayList<>();
-    /** Сырое окно под каждой записанной строкой: тики, из которых посчитаны
-     *  колонки, сплющенные подряд. Пустой список - запись без тиков, так
-     *  ведёт себя всё, что писалось до их появления. */
+    // One flattened raw window per recorded feature row.
     private final List<double[]> recordedTicks = new ArrayList<>();
-    /** Кристалльная история: те же тики плюс постановки и удары кристаллов. */
     private final me.everyone.oculusai.detection.crystal.CrystalTimeline crystal =
             new me.everyone.oculusai.detection.crystal.CrystalTimeline();
     private final List<String> recordedNames = new ArrayList<>();
@@ -74,19 +69,11 @@ public final class PlayerData {
     private volatile boolean attackedThisTick;
     private volatile double aimErrorThisTick = Double.NaN;
     private volatile AttackMoment momentThisTick;
-    /** The server just told this client where it is: the next movement packet
-     *  applies the teleport, and its rotation delta is the server's, not the
-     *  player's. */
+    // The next movement sample will include a server-driven teleport.
     private volatile boolean teleportPending;
-    /** Ticks since the last attack, saturating at 255, 255 before any attack.
-     *  A raw tick channel for the trajectory models: how the hits were spaced
-     *  is a signal a window summary cannot carry. */
+    // The raw tick schema uses 255 before the first attack and as the saturation limit.
     private volatile int ticksSinceAttack = 255;
-    /** Махнул рукой, никого не ударив. Килоаура обычно машет только по цели,
-     *  человек промахивается и бьёт по воздуху. */
     private volatile boolean swungEmptyThisTick;
-    /** Настоящие часы предыдущего тика: между пакетами движения не ровно 50
-     *  мс, и ровность этого интервала сама по себе признак. */
     private volatile long lastSampleAtMs;
     private volatile long airborneSinceMs;
     private volatile long sprintDroppedAtMs;
@@ -119,7 +106,6 @@ public final class PlayerData {
         return entityId;
     }
 
-    /** Applies a smoothness change to an already online player. */
     public void smoothWindows(int smoothWindows) {
         int size = Math.max(1, smoothWindows);
         if (probabilitySmoothing.size() != size) {
@@ -135,16 +121,6 @@ public final class PlayerData {
         return lastPitch;
     }
 
-    /** Called when the server sends a position or rotation that the client
-     *  must accept: a teleport, a respawn, a plugin moving the player.
-     *
-     *  <p>The next rotation packet the client sends applies the server's
-     *  position, so the delta measured across it is the teleport's, not the
-     *  player's. Leaving it in the window would teach the models that an
-     *  ender pearl throws a 180-degree flick, and every window that crossed
-     *  a teleport would read as one. The shard-2 contract handles exactly
-     *  this: delta zero on the teleport tick, acceleration zero on it and
-     *  the tick after. */
     public void noteTeleport() {
         teleportPending = true;
     }
@@ -155,7 +131,6 @@ public final class PlayerData {
         }
     }
 
-    /** Marks the next sample as teleport-affected and clears the pending flag. */
     private boolean consumeTeleport() {
         if (!teleportPending) {
             return false;
@@ -168,21 +143,12 @@ public final class PlayerData {
         addSample(yaw, pitch, windowSize, AimGeometry.TickAim.NONE, true, false);
     }
 
-    /** Один тик в окно, вместе со всем, что в нём было видно.
-     *
-     *  <p>Телепорт и счётчик тиков с прошлого удара проставляются здесь, и до
-     *  этого не проставлялись нигде: {@code consumeTeleport} не вызывался, а
-     *  {@code ticksSinceAttack} не увеличивался, так что оба канала уходили в
-     *  запись константами - ноль и 255. Модель от такого канала не падает,
-     *  она просто учится без него, и заметить это по метрикам нельзя. */
     public void addSample(float yaw, float pitch, int windowSize,
                           AimGeometry.TickAim aim, boolean onGround, boolean sprintingNow) {
         lastYaw = yaw;
         lastPitch = pitch;
 
         boolean attacked = attackedThisTick;
-        // Ноль в тике удара, иначе на единицу больше прошлого, с упором в
-        // 255 - тот же контракт, что читает сервис.
         ticksSinceAttack = attacked ? 0
                 : (ticksSinceAttack >= 255 ? 255 : ticksSinceAttack + 1);
 
@@ -445,14 +411,7 @@ public final class PlayerData {
     }
 
     private final List<double[]> recordedContext = new ArrayList<>();
-    /** Bumped every time the capture is thrown away or committed.
-     *
-     *  <p>A window is written down the moment it is measured, and the model's
-     *  answer for it arrives a round trip later. The answer is filled in by
-     *  index, and between those two moments the capture may have been
-     *  committed and cleared - so the index alone is not enough to say which
-     *  row it belongs to. A score carrying the wrong epoch is dropped rather
-     *  than written into whatever row now sits at that index. */
+    // A delayed prediction may only update a row from the capture it was sent for.
     private volatile int recordedEpoch;
 
     /** Writes one measured window down.
@@ -480,28 +439,16 @@ public final class PlayerData {
         }
     }
 
-    /** Сырые окна записи, по одному на строку. */
     public List<double[]> recordedTicks() {
         synchronized (recorded) {
             return new ArrayList<>(recordedTicks);
         }
     }
 
-    /** The epoch a row index is only valid within. */
     public int recordedEpoch() {
         return recordedEpoch;
     }
 
-    /** Attaches the model's answer to a window that was already written down.
-     *
-     *  <p>What the dataset carries in its score and buffer columns: what the
-     *  model said about this exact window at the time it was captured. The
-     *  columns have been in the upload format from the start and have been
-     *  going out empty, because analysis used to stop while recording.
-     *
-     *  <p>Silently does nothing for a stale epoch or an index that is no
-     *  longer there. Both mean the capture was committed or dropped while the
-     *  answer was in flight, which is ordinary, not an error. */
     public void scoreRecorded(int epoch, int index, double probability, double buffer) {
         if (index < 0) {
             return;

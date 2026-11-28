@@ -23,7 +23,7 @@ class AttackLinkedRotationTest {
                 sample(0.0F, false),
                 sample(35.0F, false),
                 sample(35.0F, true));
-        assertEquals(35.0D, Detection.attackLinkedRotation(window), 1.0E-9D);
+        assertEquals(35.0D, AimWindow.attackLinkedRotation(window), 1.0E-9D);
     }
 
     @Test
@@ -33,7 +33,7 @@ class AttackLinkedRotationTest {
                 sample(0.0F, false),
                 sample(0.0F, true),
                 sample(30.0F, false));
-        assertEquals(30.0D, Detection.attackLinkedRotation(window), 1.0E-9D);
+        assertEquals(30.0D, AimWindow.attackLinkedRotation(window), 1.0E-9D);
     }
 
     @Test
@@ -43,6 +43,6 @@ class AttackLinkedRotationTest {
                 sample(0.0F, false),
                 sample(30.0F, false),
                 sample(60.0F, false));
-        assertEquals(0.0D, Detection.attackLinkedRotation(window), 1.0E-9D);
+        assertEquals(0.0D, AimWindow.attackLinkedRotation(window), 1.0E-9D);
     }
 }

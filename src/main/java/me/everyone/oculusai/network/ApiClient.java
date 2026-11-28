@@ -6,7 +6,6 @@ import me.everyone.oculusai.core.TickLoop;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
-import java.lang.reflect.Method;
 import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
@@ -24,8 +23,6 @@ import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicLong;
 import me.everyone.oculusai.OculusAI;
 import me.everyone.oculusai.player.PlayerData;
-import org.bukkit.Location;
-import org.bukkit.World;
 import org.bukkit.entity.Player;
 
 public final class ApiClient implements Service {
@@ -34,47 +31,21 @@ public final class ApiClient implements Service {
     private final AtomicLong throttledLoggedAt = new AtomicLong(0L);
     private final AtomicLong probes = new AtomicLong(0L);
     private static final long THROTTLE_LOG_INTERVAL_MS = 60_000L;
-    // Probe often, pull settings rarely. Recovery is what the short period is
-    // for: while the service is down nothing is analysed, so thirty seconds of
-    // it after every blip is thirty seconds of unchecked combat.
     private static final long PROBE_PERIOD_TICKS = 20L * 5L;
-    /** Counting who is being analysed is a walk over the tracked players, so
-     *  it is done every few seconds rather than every tick. The poll that
-     *  sends it is minutes apart anyway. */
     private static final long PRESENCE_SAMPLE_TICKS = 20L * 5L;
     private static final int SETTINGS_EVERY_PROBES = 6;
-    // Training is minutes of work behind one request. The ordinary timeout is
-    // a second and a half, so sending /train on it guarantees a timeout, and a
-    // timeout is what marks the service unreachable - which is why analysis
-    // used to pause for every training run the plugin started itself. The run
-    // is fire-and-forget from here: the service keeps going whatever this
-    // client does, so the call gets room to answer and is not allowed to vote
-    // on whether the service is up.
     private static final long TRAIN_TIMEOUT_MS = 10L * 60L * 1000L;
 
-    /** How long a dataset push may take. A capture of a few hundred windows
-     *  is a quarter of a megabyte of JSON, and the service has to write it
-     *  down before it answers. */
     private static final long DATASET_TIMEOUT_MS = 60L * 1000L;
 
     private final OculusAI plugin;
     private HttpClient client;
     private ScheduledFuture<?> probeTask;
-    private volatile List<Exclusion> exclusions = List.of();
-    /** Which dataset schemas the service will accept. Empty until the first
-     *  settings fetch lands, which is why the dataset manager treats empty as
-     *  "assume only what has always worked" rather than as "nothing works". */
+    private final AnalysisExclusions exclusions = new AnalysisExclusions();
+    // Empty until the service reports its supported schemas.
     private volatile Set<Integer> serviceSchemas = Set.of();
-    /** Читает ли версия на слоте сырые тики. Спрашивается у сервиса, а не
-     *  угадывается: какая версия стоит на слоте, знает только он. */
-    /** Нужны ли модели сырые тики; null - сервис ещё не сказал. */
     private volatile Boolean predictWantsTicks;
-    /** Стоит ли на сервисе кристалльная модель (настройка crystal_model). */
     private volatile boolean crystalModel;
-    /** What the service last said this key is entitled to. Read from the
-     *  settings poll: the plan can lapse between restarts, and until this
-     *  arrived the only way to find out which model was answering was to ask
-     *  somebody with the panel open. */
     private volatile String servicePlan = "";
     private volatile String serviceModel = "";
     private volatile List<ModelChoice> allowedModels = List.of(
@@ -85,13 +56,10 @@ public final class ApiClient implements Service {
     private volatile String activeModelName = "";
     private volatile boolean datasetAccess;
     private volatile boolean modelDemoted;
-    /** Last counts taken on the main thread, for the settings poll to send.
-     *  Volatile because the sampler and the poll are different threads. */
+    // Written by the server tick, read by the HTTP worker.
     private volatile int onlinePlayers;
     private volatile int analysedPlayers;
     private TickLoop.Handle presenceTask;
-
-    private record Exclusion(String world, String region) {}
 
     public ApiClient(OculusAI plugin) {
         this.plugin = plugin;
@@ -126,22 +94,6 @@ public final class ApiClient implements Service {
 
     public record Prediction(double probability, String modelId) {}
 
-    /** Scores one window.
-     *
-     *  <p>The player's UUID rides along because the service's recurrent
-     *  models read a session rather than a window: each window is judged on
-     *  top of what the model has already seen from this player, and without
-     *  a name there is nothing to attach that state to. A service running a
-     *  window-only model ignores the field, so sending it costs nothing.
-     *
-     *  <p>The raw window rides along for the same reason: the service's
-     *  trajectory model reads the ticks themselves rather than the columns
-     *  computed from them, and there is nothing in the feature map it can be
-     *  reconstructed from - a mean is not a sequence. A service running a
-     *  column model ignores the field. It is the one part of this request
-     *  that is not small - twenty ticks on six channels is a hundred and
-     *  twenty numbers against seventeen columns - so it is sent only when
-     *  there is a window to send. */
     public CompletableFuture<Prediction> predict(UUID player, UUID combatId, Map<String, Double> features,
                                                  double[] ticks, int tickChannels) {
         JsonObject body = new JsonObject();
@@ -156,8 +108,7 @@ public final class ApiClient implements Service {
         String arenaSession = player == null ? "" : plugin.testServer().arenaSession(player);
         body.addProperty("expected_model_id", devModel.isEmpty() ? activeModelId : devModel);
         if (ticks != null && ticks.length > 0 && tickChannels > 0) {
-            // Без ёмкости: конструктор с ней появился в Gson 2.8.1, а сборка
-            // под 1.16 несёт тот Gson, который приходит с её сервером.
+            // Use the no-arg constructor for compatibility with Paper 1.16's Gson.
             JsonArray window = new JsonArray();
             for (double value : ticks) {
                 window.add(value);
@@ -184,67 +135,19 @@ public final class ApiClient implements Service {
     }
 
     public boolean excluded(Player player) {
-        String world = player.getWorld().getName();
-        for (Exclusion exclusion : exclusions) {
-            if (!exclusion.world().equalsIgnoreCase(world)) {
-                continue;
-            }
-            if (exclusion.region().isBlank() || inWorldGuardRegion(player, exclusion.region())) {
-                return true;
-            }
-        }
-        return false;
+        return exclusions.matches(player);
     }
 
-    private boolean inWorldGuardRegion(Player player, String wanted) {
-        try {
-            Object worldGuard = Class.forName("com.sk89q.worldguard.WorldGuard")
-                    .getMethod("getInstance").invoke(null);
-            Object platform = worldGuard.getClass().getMethod("getPlatform").invoke(worldGuard);
-            Object container = platform.getClass().getMethod("getRegionContainer").invoke(platform);
-            Object manager = container.getClass().getMethod("get", World.class)
-                    .invoke(container, player.getWorld());
-            if (manager == null) return false;
-            Object vector = Class.forName("com.sk89q.worldedit.bukkit.BukkitAdapter")
-                    .getMethod("asBlockVector", Location.class)
-                    .invoke(null, player.getLocation());
-            Object set = manager.getClass().getMethod("getApplicableRegions", vector.getClass())
-                    .invoke(manager, vector);
-            Method iterator = set.getClass().getMethod("iterator");
-            Object it = iterator.invoke(set);
-            while ((Boolean) it.getClass().getMethod("hasNext").invoke(it)) {
-                Object region = it.getClass().getMethod("next").invoke(it);
-                String id = (String) region.getClass().getMethod("getId").invoke(region);
-                if (id.equalsIgnoreCase(wanted)) return true;
-            }
-        } catch (ReflectiveOperationException | LinkageError ignored) {
-        }
-        return false;
-    }
-
-    /** Нужны ли модели на слоте сырые тики окна в каждом предсказании.
-     *
-     *  <p>Окно из 32 тиков на 16 каналов - это 512 чисел, порядка шести
-     *  килобайт JSON, и уходит оно раз в секунду на каждого, кто дрался.
-     *  Колоночная модель их не читает, так что по умолчанию - до первого
-     *  ответа настроек - они не шлются: лишний трафик хуже, чем один лишний
-     *  цикл предсказания без тиков, а траекторная модель на запрос без них
-     *  отвечает понятной ошибкой, а не тихо неверной вероятностью. */
-    /** Слать ли тики в /predict. Пока настроек нет, - да: лишние тики модель,
-     *  которая их не читает, просто пропустит, а без них модель на тиках
-     *  отвечает 422, и первые секунды после запуска анализ стоял. */
+    // Include ticks until the slot advertises its requirements.
     public boolean predictWantsTicks() {
         Boolean wants = predictWantsTicks;
         return wants == null || wants;
     }
 
-    /** Есть ли чем оценивать кристалльные окна. Нет - они не отправляются. */
     public boolean crystalModel() {
         return crystalModel;
     }
 
-    /** Кристалльное окно - модели кристалльного слота. Вероятность или null,
-     *  если сервис не ответил или модели нет. */
     public CompletableFuture<Double> predictCrystal(UUID player, Map<String, Double> features,
                                                     double[] ticks, int tickChannels) {
         JsonObject body = new JsonObject();
@@ -269,30 +172,18 @@ public final class ApiClient implements Service {
         return serviceSchemas;
     }
 
-    /** The plan the service is serving this key under, as of the last poll.
-     *  Empty until the first one answers. */
     public String servicePlan() {
         return servicePlan;
     }
 
-    /** Which model actually answers for this key - "fast" or "pro". */
     public String serviceModel() {
         return serviceModel;
     }
 
-    /** True when the key is asking for a better model than the plan now
-     *  reaches: the subscription lapsed and Fast is answering. */
     public boolean modelDemoted() {
         return modelDemoted;
     }
 
-    /** Counts the two figures the service cannot work out for itself.
-     *
-     *  <p>On the main thread, because that is the only place the online player
-     *  list may be read: it is a live view of a collection the server mutates
-     *  on its own thread, and walking it from the HTTP worker is how a plugin
-     *  earns a ConcurrentModificationException in somebody else's crash
-     *  report. The numbers are left in two fields for the poll to pick up. */
     private void samplePresence() {
         onlinePlayers = plugin.getServer().getOnlinePlayers().size();
         int analysing = 0;
@@ -305,14 +196,6 @@ public final class ApiClient implements Service {
         analysedPlayers = analysing;
     }
 
-    /** How many players this server has, and how many of them the anticheat is
-     *  scoring right now.
-     *
-     *  <p>Reported on the settings poll rather than on a schedule of its own:
-     *  that poll already happens, and a second timer for two integers would be
-     *  a second thing to go wrong. The service cannot derive either number -
-     *  a window of combat deliberately carries no identity - so if the server
-     *  does not say, nobody knows. */
     private String presenceQuery() {
         return "?players=" + onlinePlayers + "&analysing=" + analysedPlayers;
     }
@@ -401,8 +284,6 @@ public final class ApiClient implements Service {
                     try {
                         schemas.add(element.getAsInt());
                     } catch (RuntimeException notANumber) {
-                        // A schema list with junk in it is the service's
-                        // problem; take the entries that parse.
                     }
                 });
                 serviceSchemas = Set.copyOf(schemas);
@@ -419,16 +300,7 @@ public final class ApiClient implements Service {
                     && response.get("predict_wants_ticks").getAsBoolean();
             crystalModel = response.has("crystal_model")
                     && response.get("crystal_model").getAsBoolean();
-            if (!response.has("analysis_exclusions")) return;
-            List<Exclusion> loaded = new ArrayList<>();
-            response.getAsJsonArray("analysis_exclusions").forEach(element -> {
-                if (!element.isJsonObject()) return;
-                JsonObject item = element.getAsJsonObject();
-                String world = item.has("world") ? item.get("world").getAsString().trim() : "";
-                String region = item.has("region") ? item.get("region").getAsString().trim() : "";
-                if (!world.isBlank()) loaded.add(new Exclusion(world, region));
-            });
-            exclusions = List.copyOf(loaded);
+            exclusions.update(response);
         });
     }
 
@@ -439,53 +311,7 @@ public final class ApiClient implements Service {
     }
 
     public CompletableFuture<CaptureResult> addSamples(UploadQueue.Batch batch) {
-        List<double[]> rows = batch.rows();
-        List<double[]> context = batch.context();
-        List<double[]> ticks = batch.ticks();
-        JsonObject body = new JsonObject();
-        body.addProperty("label", batch.label());
-        body.addProperty("player", batch.player());
-        body.addProperty("uuid", batch.uuid());
-        body.addProperty("enabled", batch.enabled());
-        body.addProperty("source", batch.source());
-        body.addProperty("person", batch.person() == null ? "" : batch.person());
-        body.addProperty("feature_version", batch.featureVersion());
-
-        if (context != null && context.size() == rows.size() && anyScored(context)) {
-            body.add("scores", column(context, 0));
-            body.add("buffers", column(context, 1));
-        }
-
-        JsonArray names = new JsonArray();
-        batch.featureNames().forEach(names::add);
-        body.add("feature_names", names);
-
-        JsonArray samples = new JsonArray();
-        for (double[] row : rows) {
-            JsonArray sample = new JsonArray();
-            for (double value : row) {
-                sample.add(value);
-            }
-            samples.add(sample);
-        }
-        body.add("samples", samples);
-
-        if (ticks != null && !ticks.isEmpty() && ticks.size() == rows.size()) {
-            JsonArray windows = new JsonArray();
-            for (double[] window : ticks) {
-                JsonArray flat = new JsonArray();
-                for (double value : window) {
-                    flat.add(value);
-                }
-                windows.add(flat);
-            }
-            body.add("ticks", windows);
-            JsonArray channels = new JsonArray();
-            batch.tickChannels().forEach(channels::add);
-            body.add("tick_channels", channels);
-        }
-
-        body.addProperty("capture_id", batch.captureId().toString());
+        JsonObject body = CapturePayload.encode(batch);
         HttpRequest request = datasetRequest("/samples", body);
         return client.sendAsync(request, HttpResponse.BodyHandlers.ofString())
                 .thenApply(response -> {
@@ -495,27 +321,6 @@ public final class ApiClient implements Service {
                     return new CaptureResult(status, json, abbreviate(response.body()));
                 })
                 .exceptionally(failure -> new CaptureResult(0, null, failure.getClass().getSimpleName()));
-    }
-
-    static JsonArray column(List<double[]> context, int index) {
-        JsonArray array = new JsonArray();
-        for (double[] pair : context) {
-            if (Double.isNaN(pair[index])) {
-                array.add((Number) null);
-            } else {
-                array.add(pair[index]);
-            }
-        }
-        return array;
-    }
-
-    static boolean anyScored(List<double[]> context) {
-        for (double[] pair : context) {
-            if (!Double.isNaN(pair[0])) {
-                return true;
-            }
-        }
-        return false;
     }
 
     public CompletableFuture<JsonObject> removeSamples(String label, String uuid) {
@@ -550,9 +355,6 @@ public final class ApiClient implements Service {
         return post("/sessions/remove", body);
     }
 
-    /** The newest published build for this jar's flavour. Does not vote on
-     *  reachability: a version check failing says nothing about whether the
-     *  service can answer a prediction, and must never pause analysis. */
     public CompletableFuture<JsonObject> latestBuild(String flavour) {
         String path = "/plugin/latest?flavour="
                 + java.net.URLEncoder.encode(flavour, java.nio.charset.StandardCharsets.UTF_8);
@@ -660,12 +462,6 @@ public final class ApiClient implements Service {
     }
 
     private HttpRequest datasetRequest(String path, JsonObject body) {
-        // A dataset push is not a question, it is a delivery: a few hundred
-        // windows, a quarter of a megabyte of JSON, and the service writes a
-        // CSV and answers. The ordinary timeout is a second and a half, which
-        // a big capture can easily outlast - and a timeout is read as "the
-        // service is down", so the capture ends up in the retry queue for a
-        // reason that has nothing to do with the service being down.
         HttpRequest.Builder builder = builder(path, plugin.config().datasetKey())
                 .timeout(Duration.ofMillis(Math.max(plugin.config().apiTimeoutMs(),
                         DATASET_TIMEOUT_MS)))
@@ -710,10 +506,7 @@ public final class ApiClient implements Service {
         return builder;
     }
 
-    /** ``votes`` is whether this request may change {@link #reachable}.
-     *  Only prediction and the health probe are allowed to: an event report,
-     *  settings refresh or link/pair request failing says nothing about
-     *  whether the model can answer. */
+    // Only health and prediction requests affect reachability.
     private CompletableFuture<JsonObject> send(HttpRequest request, boolean votes) {
         return client.sendAsync(request, HttpResponse.BodyHandlers.ofString())
                 .thenApply(response -> {
@@ -722,10 +515,6 @@ public final class ApiClient implements Service {
                         if (status / 100 == 2 || status == 429) {
                             markReachable(true);
                         } else if (status >= 500) {
-                            // A 500 from the health/predict endpoint is the
-                            // service saying it cannot answer. A 4xx is a
-                            // request/key problem, not a reason to declare the
-                            // whole service unreachable.
                             markReachable(false);
                         }
                     }
@@ -740,8 +529,6 @@ public final class ApiClient implements Service {
                     if (response.statusCode() == 422 && request.uri().getPath().endsWith("/predict")
                             && response.body() != null
                             && (response.body().contains("тик") || response.body().contains("tick"))) {
-                        // Модель на слоте читает тики, а настройки об этом ещё
-                        // не дошли (или устарели): со следующего окна они едут.
                         predictWantsTicks = Boolean.TRUE;
                     }
                     if (response.statusCode() / 100 != 2) {

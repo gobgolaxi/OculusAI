@@ -16,7 +16,7 @@ import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.logging.Level;
 import me.everyone.oculusai.OculusAI;
-import me.everyone.oculusai.detection.Detection;
+import me.everyone.oculusai.detection.RotationWindowCodec;
 import me.everyone.oculusai.network.UploadQueue;
 import me.everyone.oculusai.detection.FeatureSchemas;
 import me.everyone.oculusai.player.PlayerData;
@@ -317,7 +317,7 @@ public final class DatasetStore implements Service {
         UploadQueue.Batch batch = new UploadQueue.Batch(label, data.name(),
                 data.uuid().toString(), FeatureSchemas.names(version), sliced,
                 enabled, source, person, context, version,
-                ticks, Detection.TICK_CHANNELS);
+                ticks, RotationWindowCodec.CHANNELS);
 
         return plugin.uploads().submit(batch);
     }
@@ -373,7 +373,7 @@ public final class DatasetStore implements Service {
             UploadQueue.Batch batch = new UploadQueue.Batch(label, data.name(),
                     data.uuid().toString(), FeatureSchemas.names(version),
                     sliced(names, rows, version), true, "manual", person, context, version,
-                    ticks, Detection.TICK_CHANNELS);
+                    ticks, RotationWindowCodec.CHANNELS);
             sends.add(plugin.uploads().submit(batch));
         }
 

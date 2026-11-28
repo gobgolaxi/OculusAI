@@ -8,7 +8,7 @@ import java.util.Iterator;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
-import me.everyone.oculusai.detection.Detection;
+import me.everyone.oculusai.detection.RotationWindowCodec;
 import me.everyone.oculusai.detection.RotationSample;
 import me.everyone.oculusai.detection.SuspicionBuffer;
 
@@ -39,9 +39,9 @@ public final class CrystalTimeline {
     private record Anchor(String world, double x, double y, double z) {
     }
 
-    private static final double NONE = Detection.NO_VALUE;
+    private static final double NONE = RotationWindowCodec.MISSING;
     private static final int CHANNELS = CrystalSchema.TICK_CHANNELS.size();
-    private static final int AIM = Detection.TICK_CHANNELS.size();
+    private static final int AIM = RotationWindowCodec.CHANNELS.size();
     /** Дальше этого источник взрыва для наводки не считается: так далеко
      *  кристаллы не бьют и не ставят. */
     private static final double BLAST_RANGE = 12.0D;
@@ -286,7 +286,7 @@ public final class CrystalTimeline {
     /** Тик игрока: аимовые каналы из сэмпла плюс всё, что накопилось. */
     public synchronized void onTick(RotationSample sample) {
         double[] frame = new double[CHANNELS];
-        Detection.tickRow(sample, frame, 0);
+        RotationWindowCodec.writeTick(sample, frame, 0);
         sincePlace = placed ? 0 : Math.min(255, sincePlace + 1);
         sinceBreak = broken ? 0 : Math.min(255, sinceBreak + 1);
         double[] blast = nearestBlast();

@@ -77,6 +77,13 @@ public final class ApiClient implements Service {
      *  somebody with the panel open. */
     private volatile String servicePlan = "";
     private volatile String serviceModel = "";
+    private volatile List<ModelChoice> allowedModels = List.of(
+            new ModelChoice("fast", "fast", "Monolith Fast", true),
+            new ModelChoice("pro", "pro", "Monolith Pro", true));
+    private volatile String activeModelId = "";
+    private volatile String activeModelChoice = "";
+    private volatile String activeModelName = "";
+    private volatile boolean datasetAccess;
     private volatile boolean modelDemoted;
     /** Last counts taken on the main thread, for the settings poll to send.
      *  Volatile because the sampler and the poll are different threads. */
@@ -117,6 +124,8 @@ public final class ApiClient implements Service {
         analysedPlayers = 0;
     }
 
+    public record Prediction(double probability, String modelId) {}
+
     /** Scores one window.
      *
      *  <p>The player's UUID rides along because the service's recurrent
@@ -133,35 +142,7 @@ public final class ApiClient implements Service {
      *  that is not small - twenty ticks on six channels is a hundred and
      *  twenty numbers against seventeen columns - so it is sent only when
      *  there is a window to send. */
-    /** Ответ сервиса на одно окно.
-     *
-     *  @param flags отклонение каждой группы признаков, имя группы - то, что
-     *               печатается в скобках после Neuro. Что в группу входит,
-     *               знает только сервис. Пусто - сервис их не считает (старый
-     *               или без датасета).
-     *  @param groups те же группы по шкале честных окон, 0..1: 0 - так бывает
-     *               хотя бы у каждого десятого честного, 1 - реже одного из
-     *               тысячи. Это и показывается в action bar. Сервис, который
-     *               этого поля ещё не отдаёт, заменяется грубой оценкой
-     *               flags / 6. */
-    public record Prediction(double probability, Map<String, Double> flags,
-                             Map<String, Double> groups) {
-    }
-
-    private static Map<String, Double> numbers(JsonObject response, String field) {
-        Map<String, Double> values = new java.util.LinkedHashMap<>();
-        if (response.has(field) && response.get(field).isJsonObject()) {
-            for (Map.Entry<String, com.google.gson.JsonElement> entry
-                    : response.getAsJsonObject(field).entrySet()) {
-                if (entry.getValue().isJsonPrimitive()) {
-                    values.put(entry.getKey(), entry.getValue().getAsDouble());
-                }
-            }
-        }
-        return values;
-    }
-
-    public CompletableFuture<Prediction> predict(UUID player, Map<String, Double> features,
+    public CompletableFuture<Prediction> predict(UUID player, UUID combatId, Map<String, Double> features,
                                                  double[] ticks, int tickChannels) {
         JsonObject body = new JsonObject();
         JsonObject values = new JsonObject();
@@ -170,6 +151,10 @@ public final class ApiClient implements Service {
         if (player != null) {
             body.addProperty("uuid", player.toString());
         }
+        body.addProperty("combat_id", combatId.toString());
+        String devModel = player == null ? "" : plugin.testServer().devModel(player);
+        String arenaSession = player == null ? "" : plugin.testServer().arenaSession(player);
+        body.addProperty("expected_model_id", devModel.isEmpty() ? activeModelId : devModel);
         if (ticks != null && ticks.length > 0 && tickChannels > 0) {
             // Без ёмкости: конструктор с ней появился в Gson 2.8.1, а сборка
             // под 1.16 несёт тот Gson, который приходит с её сервером.
@@ -181,17 +166,20 @@ public final class ApiClient implements Service {
             body.addProperty("tick_channels", tickChannels);
         }
 
-        return postVoting("/predict", body).thenApply(response -> {
+        String endpoint = devModel.isEmpty() ? plugin.config().apiUrl() : plugin.config().arenaUrl();
+        HttpRequest.Builder request = builder(endpoint, "/predict", plugin.config().apiKey())
+                .header("Content-Type", "application/json")
+                .POST(HttpRequest.BodyPublishers.ofString(body.toString()));
+        if (!arenaSession.isEmpty() && endpoint.equals(plugin.config().arenaUrl())) {
+            request.header("X-OculusAI-Arena-Session", arenaSession);
+        }
+        return send(request.build(), true).thenApply(response -> {
             if (response == null || !response.has("probability")) {
                 return null;
             }
-            Map<String, Double> flags = numbers(response, "flags");
-            Map<String, Double> groups = numbers(response, "groups");
-            if (groups.isEmpty() && !response.has("groups")) {
-                // Сервис старше этого поля: сигмы, зажатые на 6, в 0..1.
-                flags.forEach((name, value) -> groups.put(name, Math.min(1.0D, value / 6.0D)));
-            }
-            return new Prediction(response.get("probability").getAsDouble(), flags, groups);
+            String modelId = response.has("model_id") && !response.get("model_id").isJsonNull()
+                    ? response.get("model_id").getAsString() : "";
+            return new Prediction(response.get("probability").getAsDouble(), modelId);
         });
     }
 
@@ -329,9 +317,84 @@ public final class ApiClient implements Service {
         return "?players=" + onlinePlayers + "&analysing=" + analysedPlayers;
     }
 
+    public record ModelChoice(String id, String command, String name, boolean allowed) {}
+
+    public boolean datasetAccess() {
+        return datasetAccess;
+    }
+
+    public String activeModelName() {
+        return activeModelName;
+    }
+
+    public List<ModelChoice> allowedModels() {
+        return allowedModels;
+    }
+
+    public String activeModelChoice() {
+        return activeModelChoice;
+    }
+
+    public boolean acceptsModel(UUID player, String modelId) {
+        String devModel = plugin.testServer().devModel(player);
+        String expected = devModel.isEmpty() ? activeModelId : devModel;
+        return modelId.isEmpty() || expected.isEmpty() || modelId.equals(expected);
+    }
+
+    private void updateActiveModel(JsonObject response, String idField, String choiceField, String nameField) {
+        if (response.has(choiceField)) {
+            activeModelChoice = response.get(choiceField).getAsString();
+        }
+        if (response.has(nameField)) {
+            activeModelName = response.get(nameField).isJsonNull() ? "" : response.get(nameField).getAsString();
+        }
+        if (response.has(idField)) {
+            String previous = activeModelId;
+            activeModelId = response.get(idField).isJsonNull() ? "" : response.get(idField).getAsString();
+            if (!previous.isEmpty() && !previous.equals(activeModelId)) {
+                for (var data : plugin.data().all()) {
+                    plugin.platform().onEntity(data.player(), () -> {
+                        data.resetAimBuffer();
+                        plugin.alerts().reset(data.uuid(), "aim");
+                    });
+                }
+            }
+        }
+    }
+
+    public CompletableFuture<Boolean> changeModel(ModelChoice choice) {
+        JsonObject body = new JsonObject();
+        body.addProperty("model_id", choice.id());
+        return post("/plugin/model", body).thenApply(response -> {
+            if (response == null || !response.has("model_id")) {
+                refreshSettings();
+                return false;
+            }
+            updateActiveModel(response, "model_id", "model_choice", "model_name");
+            predictWantsTicks = response.get("predict_wants_ticks").getAsBoolean();
+            return true;
+        });
+    }
+
     private void refreshSettings() {
+        send(builder("/plugin/dataset-access", plugin.config().datasetKey()).GET().build(), false)
+                .thenAccept(response -> datasetAccess = response != null && response.has("allowed")
+                        && response.get("allowed").getAsBoolean());
         get("/plugin/settings" + presenceQuery()).thenAccept(response -> {
             if (response == null) return;
+            if (response.has("allowed_models")) {
+                List<ModelChoice> choices = new ArrayList<>();
+                response.getAsJsonArray("allowed_models").forEach(element -> {
+                    JsonObject choice = element.getAsJsonObject();
+                    choices.add(new ModelChoice(choice.get("id").getAsString(),
+                            choice.get("command").getAsString(), choice.get("name").getAsString(),
+                            !choice.has("allowed") || choice.get("allowed").getAsBoolean()));
+                });
+                if (!choices.isEmpty()) {
+                    allowedModels = List.copyOf(choices);
+                }
+            }
+            updateActiveModel(response, "active_model_id", "active_model_choice", "active_model_name");
             if (response.has("feature_versions")) {
                 Set<Integer> schemas = new java.util.LinkedHashSet<>();
                 response.getAsJsonArray("feature_versions").forEach(element -> {
@@ -369,34 +432,24 @@ public final class ApiClient implements Service {
         });
     }
 
-    public CompletableFuture<JsonObject> addSamples(String label, String player, String uuid,
-                                                    List<String> featureNames, List<double[]> rows,
-                                                    boolean enabled, String source, String person,
-                                                    List<double[]> context, int featureVersion) {
-        return addSamples(label, player, uuid, featureNames, rows, enabled, source, person,
-                context, featureVersion, List.of(), List.of());
+    public record CaptureResult(int status, JsonObject response, String detail) {
+        public boolean rejected() {
+            return status == 400 || status == 413 || status == 415 || status == 422;
+        }
     }
 
-    /** То же, плюс сырые окна: тики, из которых посчитаны колонки.
-     *
-     *  <p>Сервис их сейчас только складывает - модели, которая читает
-     *  траекторию, ещё нет. Записи копятся заранее, потому что набрать их
-     *  нельзя задним числом: когда такая модель появится, учить её будет
-     *  не на чем, если начать собирать в тот же день. */
-    public CompletableFuture<JsonObject> addSamples(String label, String player, String uuid,
-                                                    List<String> featureNames, List<double[]> rows,
-                                                    boolean enabled, String source, String person,
-                                                    List<double[]> context, int featureVersion,
-                                                    List<double[]> ticks,
-                                                    List<String> tickChannels) {
+    public CompletableFuture<CaptureResult> addSamples(UploadQueue.Batch batch) {
+        List<double[]> rows = batch.rows();
+        List<double[]> context = batch.context();
+        List<double[]> ticks = batch.ticks();
         JsonObject body = new JsonObject();
-        body.addProperty("label", label);
-        body.addProperty("player", player);
-        body.addProperty("uuid", uuid);
-        body.addProperty("enabled", enabled);
-        body.addProperty("source", source);
-        body.addProperty("person", person == null ? "" : person);
-        body.addProperty("feature_version", featureVersion);
+        body.addProperty("label", batch.label());
+        body.addProperty("player", batch.player());
+        body.addProperty("uuid", batch.uuid());
+        body.addProperty("enabled", batch.enabled());
+        body.addProperty("source", batch.source());
+        body.addProperty("person", batch.person() == null ? "" : batch.person());
+        body.addProperty("feature_version", batch.featureVersion());
 
         if (context != null && context.size() == rows.size() && anyScored(context)) {
             body.add("scores", column(context, 0));
@@ -404,7 +457,7 @@ public final class ApiClient implements Service {
         }
 
         JsonArray names = new JsonArray();
-        featureNames.forEach(names::add);
+        batch.featureNames().forEach(names::add);
         body.add("feature_names", names);
 
         JsonArray samples = new JsonArray();
@@ -428,11 +481,20 @@ public final class ApiClient implements Service {
             }
             body.add("ticks", windows);
             JsonArray channels = new JsonArray();
-            tickChannels.forEach(channels::add);
+            batch.tickChannels().forEach(channels::add);
             body.add("tick_channels", channels);
         }
 
-        return postDataset("/samples", body);
+        body.addProperty("capture_id", batch.captureId().toString());
+        HttpRequest request = datasetRequest("/samples", body);
+        return client.sendAsync(request, HttpResponse.BodyHandlers.ofString())
+                .thenApply(response -> {
+                    int status = response.statusCode();
+                    JsonObject json = status / 100 == 2
+                            ? new JsonParser().parse(response.body()).getAsJsonObject() : null;
+                    return new CaptureResult(status, json, abbreviate(response.body()));
+                })
+                .exceptionally(failure -> new CaptureResult(0, null, failure.getClass().getSimpleName()));
     }
 
     static JsonArray column(List<double[]> context, int index) {
@@ -570,6 +632,14 @@ public final class ApiClient implements Service {
         return send(request, false);
     }
 
+    public CompletableFuture<JsonObject> arenaLogin(boolean start, JsonObject body) {
+        String path = start ? "/plugin/arena/start" : "/plugin/arena/profile";
+        HttpRequest request = builder(plugin.config().arenaUrl(), path, plugin.config().apiKey())
+                .header("Content-Type", "application/json")
+                .POST(HttpRequest.BodyPublishers.ofString(body.toString())).build();
+        return send(request, false);
+    }
+
     private CompletableFuture<JsonObject> post(String path, JsonObject body) {
         HttpRequest.Builder builder = builder(path, plugin.config().apiKey())
                 .header("Content-Type", "application/json")
@@ -586,6 +656,10 @@ public final class ApiClient implements Service {
     }
 
     private CompletableFuture<JsonObject> postDataset(String path, JsonObject body) {
+        return send(datasetRequest(path, body), false);
+    }
+
+    private HttpRequest datasetRequest(String path, JsonObject body) {
         // A dataset push is not a question, it is a delivery: a few hundred
         // windows, a quarter of a megabyte of JSON, and the service writes a
         // CSV and answers. The ordinary timeout is a second and a half, which
@@ -597,7 +671,7 @@ public final class ApiClient implements Service {
                         DATASET_TIMEOUT_MS)))
                 .header("Content-Type", "application/json")
                 .POST(HttpRequest.BodyPublishers.ofString(body.toString()));
-        return send(builder.build(), false);
+        return builder.build();
     }
 
     private CompletableFuture<JsonObject> get(String path) {
@@ -623,8 +697,12 @@ public final class ApiClient implements Service {
     }
 
     private HttpRequest.Builder builder(String path, String key) {
+        return builder(plugin.config().apiUrl(), path, key);
+    }
+
+    private HttpRequest.Builder builder(String endpoint, String path, String key) {
         HttpRequest.Builder builder = HttpRequest.newBuilder()
-                .uri(URI.create(plugin.config().apiUrl() + path))
+                .uri(URI.create(endpoint + path))
                 .timeout(Duration.ofMillis(plugin.config().apiTimeoutMs()));
         if (key != null && !key.isBlank()) {
             builder.header("X-OculusAI-Key", key);
@@ -653,6 +731,10 @@ public final class ApiClient implements Service {
                     }
                     if (response.statusCode() == 429) {
                         noteThrottled(response.body());
+                        return null;
+                    }
+                    if (response.statusCode() == 409 && request.uri().getPath().endsWith("/predict")) {
+                        refreshSettings();
                         return null;
                     }
                     if (response.statusCode() == 422 && request.uri().getPath().endsWith("/predict")

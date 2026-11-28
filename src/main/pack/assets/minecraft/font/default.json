@@ -11,15 +11,22 @@
       "type": "bitmap",
       "file": "oculusai:font/admin.png",
       "ascent": 8,
-      "height": 10.8,
+      "height": 11,
       "chars": ["\uE0A2"]
     },
     {
       "type": "bitmap",
       "file": "oculusai:font/player.png",
       "ascent": 8,
-      "height": 10.8,
+      "height": 11,
       "chars": ["\uE0A3"]
+    },
+    {
+      "type": "bitmap",
+      "file": "oculusai:font/bot.png",
+      "ascent": 8,
+      "height": 11,
+      "chars": ["\uE0A4"]
     }
   ]
 }

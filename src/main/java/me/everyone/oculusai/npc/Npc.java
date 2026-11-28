@@ -10,6 +10,8 @@ import org.bukkit.World;
 
 public final class Npc {
 
+    enum Footwork { STRAFE, PRESS, RETREAT }
+
     public static final double WIDTH = 0.6D;
     public static final double HEIGHT = 1.8D;
 
@@ -32,9 +34,19 @@ public final class Npc {
     private double health;
     private NpcOptions options;
 
-    private long lastAttackTick;
+    private long nextAttackTick;
     private long deathTick = -1L;
-    private double strafePhase;
+    private final double groundY;
+    private long changeMovementTick;
+    private long nextJumpTick;
+    private long recoverUntil;
+    private Footwork footwork = Footwork.STRAFE;
+    private double strafeDirection = 1.0D;
+    private double orbitRadius = 2.4D;
+    private double velocityX;
+    private double velocityY;
+    private double velocityZ;
+    private double verticalMovement;
 
     public Npc(int entityId, UUID uuid, String name, WrappedGameProfile profile,
                UUID owner, Location location, NpcOptions options) {
@@ -49,7 +61,7 @@ public final class Npc {
         this.z = location.getZ();
         this.yaw = location.getYaw();
         this.pitch = location.getPitch();
-        this.strafePhase = Math.random() * Math.PI * 2.0D;
+        this.groundY = location.getY();
         applyOptions(options);
         this.health = this.maxHealth;
     }
@@ -110,6 +122,7 @@ public final class Npc {
     }
 
     public void position(double x, double y, double z) {
+        verticalMovement = y - this.y;
         this.x = x;
         this.y = y;
         this.z = z;
@@ -140,12 +153,12 @@ public final class Npc {
         return options;
     }
 
-    public long lastAttackTick() {
-        return lastAttackTick;
+    public void swung(long tick, long cooldown) {
+        nextAttackTick = tick + cooldown;
     }
 
-    public void lastAttackTick(long tick) {
-        this.lastAttackTick = tick;
+    public long nextAttackTick() {
+        return nextAttackTick;
     }
 
     public boolean dying() {
@@ -160,8 +173,59 @@ public final class Npc {
         this.deathTick = tick;
     }
 
-    public double nextStrafe(double step) {
-        strafePhase += step;
-        return Math.sin(strafePhase);
+    public void planMovement(long tick) {
+        if (tick < changeMovementTick) {
+            return;
+        }
+        var random = java.util.concurrent.ThreadLocalRandom.current();
+        int roll = random.nextInt(10);
+        footwork = roll < 5 ? Footwork.STRAFE : roll < 8 ? Footwork.PRESS : Footwork.RETREAT;
+        if (random.nextInt(4) != 0) {
+            strafeDirection = -strafeDirection;
+        }
+        orbitRadius = random.nextDouble(2.2D, 2.75D);
+        changeMovementTick = tick + random.nextInt(8, 19);
+    }
+
+    public double strafeDirection() { return strafeDirection; }
+    public double orbitRadius() { return orbitRadius; }
+    public double groundY() { return groundY; }
+    public double velocityX() { return velocityX; }
+    public double velocityZ() { return velocityZ; }
+    public Footwork footwork() { return footwork; }
+    public boolean recovering(long tick) { return tick < recoverUntil; }
+
+    public void steer(double x, double z) {
+        velocityX += (x - velocityX) * 0.45D;
+        velocityZ += (z - velocityZ) * 0.45D;
+    }
+
+    public void knockBack(double x, double z, long tick) {
+        velocityX = x;
+        velocityZ = z;
+        recoverUntil = tick + 5;
+        if (!airborne()) {
+            velocityY = 0.24D;
+        }
+    }
+
+    public boolean airborne() { return y > groundY + 0.0002D || velocityY > 0.0D; }
+    public boolean falling() { return y > groundY + 0.05D && verticalMovement < 0.0D; }
+
+    public void tryJump(long tick) {
+        if (!airborne() && tick >= nextJumpTick) {
+            velocityY = 0.42D;
+            nextJumpTick = tick + java.util.concurrent.ThreadLocalRandom.current().nextInt(24, 44);
+        }
+    }
+
+    public double verticalStep() {
+        if (!airborne()) {
+            velocityY = 0;
+            return 0;
+        }
+        double delta = Math.max(groundY - y, velocityY);
+        velocityY = (velocityY - 0.08D) * 0.98D;
+        return delta;
     }
 }

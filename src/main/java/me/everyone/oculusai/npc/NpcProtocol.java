@@ -4,7 +4,9 @@ import org.bukkit.entity.Player;
 
 public interface NpcProtocol {
 
-    void spawn(Player viewer, Npc npc);
+    void spawn(Player viewer, Npc npc, String tabName);
+
+    void tabName(Player viewer, Npc npc, String tabName);
 
     void despawn(Player viewer, Npc npc);
 

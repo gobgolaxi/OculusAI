@@ -3,9 +3,11 @@ package me.everyone.oculusai.npc;
 
 import me.everyone.oculusai.core.Service;
 import me.everyone.oculusai.core.TickLoop;
-import com.google.gson.JsonObject;
-import java.util.Locale;
+import java.util.List;
 import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.logging.Level;
 import me.everyone.oculusai.OculusAI;
 import me.everyone.oculusai.storage.DatasetStore;
 import me.everyone.oculusai.npc.NpcOptions;
@@ -20,12 +22,21 @@ import org.bukkit.World;
 import org.bukkit.WorldCreator;
 import org.bukkit.WorldType;
 import org.bukkit.enchantments.Enchantment;
+import org.bukkit.entity.EnderCrystal;
+import org.bukkit.entity.Entity;
 import org.bukkit.entity.LivingEntity;
 import org.bukkit.entity.Player;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.EventPriority;
 import org.bukkit.event.Listener;
 import org.bukkit.event.entity.CreatureSpawnEvent;
+import org.bukkit.event.entity.EntityDamageByEntityEvent;
+import org.bukkit.event.entity.EntityExplodeEvent;
+import org.bukkit.event.entity.EntityPlaceEvent;
+import org.bukkit.event.entity.EntitySpawnEvent;
+import org.bukkit.event.block.BlockBreakEvent;
+import org.bukkit.event.block.BlockPlaceEvent;
+import org.bukkit.event.world.ChunkLoadEvent;
 import org.bukkit.event.entity.PlayerDeathEvent;
 import org.bukkit.event.player.PlayerJoinEvent;
 import org.bukkit.event.player.PlayerQuitEvent;
@@ -36,14 +47,23 @@ import org.bukkit.inventory.meta.ItemMeta;
 import org.bukkit.potion.PotionEffect;
 import org.bukkit.potion.PotionEffectType;
 import me.everyone.oculusai.ui.Sidebar;
+import me.everyone.oculusai.ui.TabStyle;
 
 public final class TestServer implements Service, Listener {
 
     private final OculusAI plugin;
 
     private World world;
+    private final List<Entity> welcomeGuide = new CopyOnWriteArrayList<>();
+    private final java.util.Map<UUID, EnderCrystal> arenaCrystals = new java.util.concurrent.ConcurrentHashMap<>();
+    private static final double MAX_CRYSTAL_DAMAGE = 6.0D;
+    private static final String BUILD_PERMISSION = "oculusai.testserver.build";
+    private CitadelArena citadel;
+    private TickLoop.Handle crystalSweep;
+    private volatile Location citadelSpawn;
+    private CompletableFuture<Void> arenaBuild = CompletableFuture.completedFuture(null);
     private TickLoop.Handle scoreboardTask;
-    private TickLoop.Handle modelTask;
+    private Runnable unregisterTabStyle = () -> {};
     private me.everyone.oculusai.core.Platform.Cancellable mobSweep;
     /** So the "no scoreboards here" line is logged once rather than per
      *  player per refresh. */
@@ -53,12 +73,13 @@ public final class TestServer implements Service, Listener {
      *  region's worth; the arena is a flat square and nothing lives outside
      *  it. */
     private static final double PURGE_RADIUS = 96.0D;
-    private volatile String modelLine = "loading...";
+    private final ArenaAccess access;
     /** Сайдбар каждого игрока - один на всё время, обновляется на месте. */
     private final java.util.Map<UUID, Sidebar> sidebars = new java.util.concurrent.ConcurrentHashMap<>();
 
     public TestServer(OculusAI plugin) {
         this.plugin = plugin;
+        this.access = new ArenaAccess(plugin);
     }
 
     @Override
@@ -84,39 +105,76 @@ public final class TestServer implements Service, Listener {
                     + " test-server.enabled: false.");
             return;
         }
-        refreshModelLine();
+        Location sweepCenter = world.getSpawnLocation();
+        if (plugin.getConfig().getBoolean("test-server.built-in-arena", false)) {
+            CitadelArena arena = new CitadelArena(plugin, world);
+            citadel = arena;
+            sweepCenter = arena.spawn();
+            try {
+                arenaBuild = arena.build().handle((ignored, failure) -> {
+                    if (failure == null) {
+                        citadelSpawn = arena.spawn();
+                        plugin.platform().onGlobal(() -> {
+                            int number = 1;
+                            for (Location station : arena.stations()) {
+                                plugin.npcs().spawnStation(station, "Target" + number++);
+                            }
+                            plugin.getLogger().info("Citadel Duel Court: four training targets registered");
+                        });
+                        createWelcomeGuide(citadelSpawn);
+                        plugin.getLogger().info("Citadel arena ready at " + citadelSpawn.getBlockX()
+                                + ", " + citadelSpawn.getBlockY() + ", " + citadelSpawn.getBlockZ());
+                    } else {
+                        plugin.getLogger().log(Level.WARNING, "Could not build the Citadel arena", failure);
+                    }
+                    return null;
+                });
+            } catch (RuntimeException failure) {
+                plugin.getLogger().log(Level.WARNING, "Could not build the Citadel arena", failure);
+            }
+        }
+        unregisterTabStyle = TabStyle.register(plugin);
+        access.prepare();
+        Bukkit.getPluginManager().registerEvents(access, plugin);
 
         int ticks = plugin.config().testServerScoreboardTicks();
         scoreboardTask = plugin.ticks().every(ticks, this::refreshAll);
-
-        long modelTicks = plugin.config().testServerModelRefreshSeconds() * 20L;
-        modelTask = plugin.ticks().every(modelTicks, this::refreshModelLine);
+        crystalSweep = plugin.ticks().every(200L, this::clearCrystals);
 
         // The mobs are swept where they stand. On Paper that is the one thread
         // that owns the world; on Folia it is the arena's own region, and the
         // sweep is bounded to the ring around spawn that a region may legally
         // read. Spawning is cancelled outright anyway - this is for whatever
         // was already standing there.
-        Location at = spawnLocation();
+        Location at = sweepCenter;
         plugin.platform().onRegion(at, () -> purge(at));
         mobSweep = plugin.platform().regionRepeating(at, 20L, 20L, () -> purge(at));
     }
 
     @Override
     public void disable() {
+        if (crystalSweep != null) {
+            crystalSweep.cancel();
+            crystalSweep = null;
+        }
+        arenaCrystals.clear();
+        for (Entity line : welcomeGuide) {
+            plugin.platform().onEntity(line, line::remove);
+        }
+        welcomeGuide.clear();
         if (scoreboardTask != null) {
             scoreboardTask.cancel();
             scoreboardTask = null;
         }
         sidebars.clear();
-        if (modelTask != null) {
-            modelTask.cancel();
-            modelTask = null;
-        }
+        unregisterTabStyle.run();
+        unregisterTabStyle = () -> {};
         if (mobSweep != null) {
             mobSweep.cancel();
             mobSweep = null;
         }
+        org.bukkit.event.HandlerList.unregisterAll(access);
+        access.clear();
         clearDummies();
     }
 
@@ -125,11 +183,18 @@ public final class TestServer implements Service, Listener {
         if (!plugin.config().testServerEnabled() || world == null) {
             return;
         }
-        resetPlayer(event.getPlayer());
+        Player player = event.getPlayer();
+        if (access.enabled()) {
+            access.join(player);
+            applyScoreboard(player);
+        } else {
+            plugin.ticks().after(20L, () -> resetPlayer(player));
+        }
     }
 
     @EventHandler(priority = EventPriority.MONITOR)
     public void onQuit(PlayerQuitEvent event) {
+        access.forget(event.getPlayer());
         sidebars.remove(event.getPlayer().getUniqueId());
     }
 
@@ -164,13 +229,137 @@ public final class TestServer implements Service, Listener {
         }
     }
 
+    @EventHandler(priority = EventPriority.HIGHEST, ignoreCancelled = true)
+    public void onCrystalExplode(EntityExplodeEvent event) {
+        if (inArena(event.getLocation().getWorld()) && event.getEntity() instanceof EnderCrystal) {
+            event.blockList().clear();
+            event.setYield(0);
+        }
+    }
+
+    @EventHandler(priority = EventPriority.HIGHEST, ignoreCancelled = true)
+    public void onPlaceBlock(BlockPlaceEvent event) {
+        var block = event.getBlockPlaced();
+        if (inArena(block.getWorld()) && (citadel == null || block.getType() != Material.OBSIDIAN
+                || !citadel.crystalBuildingArea(block.getLocation())
+                || !event.getPlayer().hasPermission(BUILD_PERMISSION))) {
+            event.setCancelled(true);
+        }
+    }
+
+    @EventHandler(priority = EventPriority.HIGHEST, ignoreCancelled = true)
+    public void onBreakBlock(BlockBreakEvent event) {
+        var block = event.getBlock();
+        if (inArena(block.getWorld()) && (citadel == null || block.getType() != Material.OBSIDIAN
+                || !citadel.crystalBuildingArea(block.getLocation())
+                || !event.getPlayer().hasPermission(BUILD_PERMISSION))) {
+            event.setCancelled(true);
+        }
+    }
+
+    @EventHandler(priority = EventPriority.HIGHEST, ignoreCancelled = true)
+    public void onCrystalPlace(EntityPlaceEvent event) {
+        if (event.getEntity() instanceof EnderCrystal crystal && inArena(crystal.getWorld())) {
+            if (citadel == null || !citadel.crystalBuildingArea(crystal.getLocation())
+                    || (event.getPlayer() != null && !event.getPlayer().hasPermission(BUILD_PERMISSION))) {
+                event.setCancelled(true);
+            } else {
+                arenaCrystals.put(crystal.getUniqueId(), crystal);
+            }
+        }
+    }
+
+    @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
+    public void onCrystalSpawn(EntitySpawnEvent event) {
+        if (event.getEntity() instanceof EnderCrystal crystal && inArena(crystal.getWorld())) {
+            arenaCrystals.put(crystal.getUniqueId(), crystal);
+        }
+    }
+
+    @EventHandler(priority = EventPriority.MONITOR)
+    public void onChunkLoad(ChunkLoadEvent event) {
+        if (inArena(event.getWorld())) {
+            for (Entity entity : event.getChunk().getEntities()) {
+                if (entity instanceof EnderCrystal crystal) {
+                    arenaCrystals.put(crystal.getUniqueId(), crystal);
+                }
+            }
+        }
+    }
+
+    private void clearCrystals() {
+        if (citadel != null && citadelSpawn != null) {
+            citadel.clearPracticeBlocks();
+        }
+        if (!plugin.platform().folia()) {
+            // Includes crystals restored before the plugin registered its listeners.
+            for (EnderCrystal crystal : world.getEntitiesByClass(EnderCrystal.class)) {
+                crystal.remove();
+            }
+            arenaCrystals.clear();
+            return;
+        }
+        arenaCrystals.forEach((id, crystal) -> {
+            if (arenaCrystals.remove(id, crystal)) {
+                plugin.platform().onEntity(crystal, () -> {
+                    if (inArena(crystal.getWorld())) {
+                        crystal.remove();
+                    }
+                });
+            }
+        });
+    }
+
+    @EventHandler(priority = EventPriority.HIGHEST, ignoreCancelled = true)
+    public void onCrystalDamage(EntityDamageByEntityEvent event) {
+        if (event.getDamager() instanceof EnderCrystal && event.getEntity() instanceof Player player
+                && inArena(player.getWorld())) {
+            event.setDamage(Math.min(event.getDamage(), MAX_CRYSTAL_DAMAGE));
+        }
+    }
+
+    private boolean inArena(World candidate) {
+        return plugin.config().testServerEnabled() && world != null && world.equals(candidate);
+    }
+
+    private void createWelcomeGuide(Location spawn) {
+        Location center = spawn.clone().add(0, 1.65D, -3.0D);
+        List<String> text = List.of(
+                "<gradient:#d6a85d:#f6dc9e><bold>OCULUSAI  /  CITADEL</bold></gradient>",
+                "<accent>/ai npc <white>— спарринг с ботом",
+                "<accent>/ai npc still <white>— неподвижная мишень",
+                "<accent>/ai npc clear <white>— убрать своих ботов"
+        );
+        plugin.platform().onRegion(center, () -> {
+            welcomeGuide.addAll(ArenaGuide.spawn(center, text.stream()
+                    .map(line -> Msg.parse(plugin.theme().resolveAccent(line))).toList()));
+            plugin.getLogger().info("Citadel welcome guide ready");
+        });
+    }
+
     private static final int REGEN_AMPLIFIER = 254;
+
+    void enterArena(Player player) {
+        resetPlayer(player);
+    }
 
     private void resetPlayer(Player player) {
         // Asynchronous teleport on both servers: the arena is another world
         // than the one a player joins into, and on Folia a plain teleport
         // between them is refused outright.
-        plugin.platform().teleport(player, spawnLocation(), () -> kitOut(player));
+        arenaBuild.thenRun(() -> plugin.platform().onEntity(player, () -> {
+            if (!player.isOnline()) {
+                return;
+            }
+            plugin.platform().teleport(player, spawnLocation(), () -> {
+                if (access.enabled()) access.enter(player);
+                kitOut(player);
+                if (citadelSpawn != null) {
+                    player.sendMessage(plugin.config().prefix() + Msg.parse(plugin.theme().resolveAccent(
+                            "<accent>/ai npc <white>— спарринг · <accent>/ai npc still <white>— мишень")));
+                }
+            });
+        }));
     }
 
     private void kitOut(Player player) {
@@ -191,6 +380,10 @@ public final class TestServer implements Service, Listener {
     }
 
     private Location spawnLocation() {
+        Location arena = citadelSpawn;
+        if (arena != null) {
+            return arena.clone();
+        }
         return world.getSpawnLocation().clone().add(0.5D, 0.0D, 0.5D);
     }
 
@@ -232,7 +425,7 @@ public final class TestServer implements Service, Listener {
         }
         if (!plugin.platform().folia()) {
             for (LivingEntity entity : world.getLivingEntities()) {
-                if (!(entity instanceof Player)) {
+                if (!(entity instanceof Player) && !welcomeGuide.contains(entity)) {
                     entity.remove();
                 }
             }
@@ -243,7 +436,7 @@ public final class TestServer implements Service, Listener {
         // Folia refuses - and an arena is one small flat place anyway.
         for (org.bukkit.entity.Entity entity
                 : world.getNearbyEntities(around, PURGE_RADIUS, PURGE_RADIUS, PURGE_RADIUS)) {
-            if (entity instanceof LivingEntity && !(entity instanceof Player)) {
+            if (entity instanceof LivingEntity && !(entity instanceof Player) && !welcomeGuide.contains(entity)) {
                 entity.remove();
             }
         }
@@ -273,6 +466,7 @@ public final class TestServer implements Service, Listener {
                 bow,
                 new ItemStack(Material.ARROW, 64),
                 new ItemStack(Material.OBSIDIAN, 64),
+                new ItemStack(Material.END_CRYSTAL, 64),
                 new ItemStack(Material.ENDER_PEARL, 16),
                 new ItemStack(Material.GOLDEN_APPLE, 8),
                 new ItemStack(Material.GOLDEN_CARROT, 64));
@@ -330,11 +524,37 @@ public final class TestServer implements Service, Listener {
             // each goes to the thread that owns them. On Paper that is this
             // thread and the work runs inline, exactly as before.
             plugin.platform().onEntity(player, () -> {
+                access.refresh(player);
+                if (access.enabled() && access.profile(player.getUniqueId()) == null) {
+                    applyScoreboard(player);
+                    return;
+                }
+                if (!inArena(player.getWorld())) {
+                    return;
+                }
+                refill(player.getInventory(), Material.OBSIDIAN);
+                refill(player.getInventory(), Material.END_CRYSTAL);
                 if (!player.hasPotionEffect(PotionEffectType.REGENERATION)) {
                     applyEternalRegen(player);
                 }
                 applyScoreboard(player);
             });
+        }
+    }
+
+    private static void refill(PlayerInventory inventory, Material material) {
+        int count = 0;
+        for (ItemStack item : inventory.getStorageContents()) {
+            if (item != null && item.getType() == material) {
+                count += item.getAmount();
+            }
+        }
+        ItemStack offHand = inventory.getItemInOffHand();
+        if (offHand.getType() == material) {
+            count += offHand.getAmount();
+        }
+        if (count < material.getMaxStackSize()) {
+            inventory.addItem(new ItemStack(material, material.getMaxStackSize() - count));
         }
     }
 
@@ -348,6 +568,10 @@ public final class TestServer implements Service, Listener {
      *  and the arena's sidebar is a convenience, not a finding. Said once in
      *  the log so an operator who misses it knows why. */
     private void applyScoreboard(Player player) {
+        ArenaAccess.Profile profile = access.profile(player.getUniqueId());
+        boolean pending = access.enabled() && profile == null;
+        String title = plugin.resourcePack().logo(player) + plugin.theme().title("");
+        String model = modelLabel(profile);
         if (plugin.platform().folia()) {
             if (scoreboardWarned.compareAndSet(false, true)) {
                 plugin.getLogger().info("Folia has no scoreboards, so the test arena runs"
@@ -359,24 +583,69 @@ public final class TestServer implements Service, Listener {
         boolean recording = plugin.datasets().collecting();
         // Логотип слева от заголовка - только тем, у кого загружен пак с ним:
         // у остальных на его месте был бы пустой квадрат.
-        String title = plugin.resourcePack().logo(player)
-                + plugin.theme().title(recording ? "Recording" : "Test Server");
         // Доска одна на игрока и не подменяется: новая доска на каждое
         // обновление - это сайдбар, который на миг пропадает, то есть мерцает.
         Sidebar sidebar = sidebars.computeIfAbsent(player.getUniqueId(), ignored -> new Sidebar(title));
         sidebar.title(title);
-        sidebar.lines(recording ? recordingLines(player) : idleLines());
+        sidebar.lines(pending ? List.of(
+                " ",
+                section("Вход на сервер"),
+                sidebarValue("Сайт", "oculusai.space"),
+                Msg.parse("<gray>  Открой ссылку в чате"),
+                Msg.parse("<gray>  и введи код из Minecraft")) : arenaLines(player, profile, model, recording));
         sidebar.show(player);
     }
 
-    private java.util.List<String> idleLines() {
-        return java.util.List.of(
-                " ",
-                Msg.parse("<gray>Version <white>" + plugin.getDescription().getVersion()),
-                Msg.parse("<gray>Model <white>" + modelLine),
-                "  ",
-                Msg.parse("<gray>Online <white>"
-                        + Bukkit.getOnlinePlayers().size() + "/" + Bukkit.getMaxPlayers()));
+    private String modelLabel(ArenaAccess.Profile profile) {
+        if (profile != null && !profile.devModel().isEmpty()) {
+            return "Dev";
+        }
+        return "fast".equalsIgnoreCase(plugin.api().serviceModel()) ? "Fast" : "Pro";
+    }
+
+    private List<String> profileLines(ArenaAccess.Profile profile) {
+        return List.of(section("Profile"), Msg.parse("<white>  ") + profile.email(),
+                sidebarValue("Role", profile.role()));
+    }
+
+    private String section(String title) {
+        return plugin.theme().accent("┃ ") + Msg.parse("<white><bold>" + title + "</bold>");
+    }
+
+    private String sidebarValue(String label, String value) {
+        return Msg.parse("<gray>  " + label + " <dark_gray>» ") + plugin.theme().accent(value);
+    }
+
+    private List<String> arenaLines(Player player, ArenaAccess.Profile profile, String model, boolean recording) {
+        List<String> lines = new java.util.ArrayList<>();
+        lines.add(" ");
+        lines.add(section("Oculus"));
+        lines.add(sidebarValue("AI model", model));
+        lines.add(sidebarValue("PL ver", plugin.getDescription().getVersion()));
+        if (profile != null) {
+            lines.add(" ");
+            lines.addAll(profileLines(profile));
+        }
+        if (recording) {
+            lines.addAll(recordingLines(player));
+        }
+        lines.add(plugin.theme().accentSoft("  oculusai.space"));
+        return lines;
+    }
+
+    public String arenaSession(UUID player) {
+        ArenaAccess.Profile profile = access.profile(player);
+        return profile == null ? "" : profile.session();
+    }
+
+    public String devModel(UUID player) {
+        ArenaAccess.Profile profile = access.profile(player);
+        return profile == null ? "" : profile.devModel();
+    }
+
+    public boolean devWantsTicks(UUID player) {
+        ArenaAccess.Profile profile = access.profile(player);
+        return profile != null && profile.devWantsTicks();
     }
 
     private java.util.List<String> recordingLines(Player viewer) {
@@ -386,17 +655,14 @@ public final class TestServer implements Service, Listener {
 
         DatasetStore.RosterEntry own = datasets.entry(viewer.getUniqueId());
         PlayerData ownData = own == null ? null : plugin.data().get(viewer.getUniqueId());
-        String youLine = own == null
-                ? "<gray>You <dark_gray>not signed up"
-                : "<gray>You <white>" + (ownData == null ? 0 : ownData.recordedCount()) + " windows";
-
-        return java.util.List.of(
+        return List.of(
                 " ",
-                Msg.parse("<gray>Time <white>" + formatDuration(elapsedSeconds)),
-                Msg.parse("<gray>Players <white>" + datasets.roster().size()),
-                Msg.parse(youLine),
-                Msg.parse("<gray>Total <white>" + datasets.totalRecorded() + " windows"),
-                "  ");
+                section("Recording"),
+                sidebarValue("Time", formatDuration(elapsedSeconds)),
+                sidebarValue("Players", Integer.toString(datasets.roster().size())),
+                sidebarValue("You", own == null ? "Not enrolled"
+                        : Long.toString(ownData == null ? 0 : ownData.recordedCount())),
+                sidebarValue("Windows", Long.toString(datasets.totalRecorded())));
     }
 
     private static String formatDuration(long totalSeconds) {
@@ -405,44 +671,4 @@ public final class TestServer implements Service, Listener {
         return (minutes < 10 ? "0" : "") + minutes + ":" + (seconds < 10 ? "0" : "") + seconds;
     }
 
-    private void refreshModelLine() {
-        plugin.api().status().thenAccept(response -> {
-            if (response == null) {
-                // Один неответ - это обычно перезапуск сервиса, а не пропавшая
-                // модель: последняя известная остаётся на месте, а спросить
-                // ещё раз стоит через несколько секунд, а не через полминуты.
-                plugin.mainThread().run(() -> {
-                    if (modelLine.equals("loading...")) {
-                        modelLine = "unavailable";
-                    }
-                });
-                plugin.ticks().after(100L, this::refreshModelLine);
-                return;
-            }
-            String display = abbreviate(response);
-            plugin.mainThread().run(() -> modelLine = display);
-        });
-    }
-
-    private String abbreviate(JsonObject status) {
-        if (status == null || !status.has("model")) {
-            return "unavailable";
-        }
-        JsonObject model = status.getAsJsonObject("model");
-        String name = text(model, "name");
-        if (!name.isBlank()) {
-            return name.trim();
-        }
-        String kind = text(model, "model_kind");
-        if (!kind.isBlank()) {
-            return kind.trim().toLowerCase(Locale.ROOT).replace(' ', '_');
-        }
-        return "none";
-    }
-
-    private String text(JsonObject object, String field) {
-        return object.has(field) && !object.get(field).isJsonNull()
-                ? object.get(field).getAsString()
-                : "";
-    }
 }

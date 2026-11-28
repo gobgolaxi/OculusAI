@@ -17,12 +17,12 @@ import org.bukkit.inventory.ItemStack;
 public final class NpcPackets implements NpcProtocol {
 
     @Override
-    public void spawn(Player viewer, Npc npc) {
+    public void spawn(Player viewer, Npc npc, String tabName) {
         PacketContainer info = packet(PacketType.Play.Server.PLAYER_INFO);
         info.getPlayerInfoAction().write(0, PlayerInfoAction.ADD_PLAYER);
         info.getPlayerInfoDataLists().write(0, List.of(new PlayerInfoData(
                 npc.profile(), 0, NativeGameMode.SURVIVAL,
-                WrappedChatComponent.fromText(npc.name()))));
+                WrappedChatComponent.fromText(tabName))));
         send(viewer, info);
 
         PacketContainer spawn = packet(PacketType.Play.Server.NAMED_ENTITY_SPAWN);
@@ -33,6 +33,16 @@ public final class NpcPackets implements NpcProtocol {
         send(viewer, spawn);
 
         look(viewer, npc);
+    }
+
+    @Override
+    public void tabName(Player viewer, Npc npc, String tabName) {
+        PacketContainer info = packet(PacketType.Play.Server.PLAYER_INFO);
+        info.getPlayerInfoAction().write(0, PlayerInfoAction.UPDATE_DISPLAY_NAME);
+        info.getPlayerInfoDataLists().write(0, List.of(new PlayerInfoData(
+                npc.profile(), 0, NativeGameMode.SURVIVAL,
+                WrappedChatComponent.fromText(tabName))));
+        send(viewer, info);
     }
 
     @Override
@@ -72,7 +82,7 @@ public final class NpcPackets implements NpcProtocol {
         packet.getIntegers().write(0, npc.entityId());
         packet.getShorts().write(0, delta(dx)).write(1, delta(dy)).write(2, delta(dz));
         packet.getBytes().write(0, angle(npc.yaw())).write(1, angle(npc.pitch()));
-        packet.getBooleans().write(0, true);
+        packet.getBooleans().write(0, !npc.airborne());
         send(viewer, packet);
     }
 
@@ -86,7 +96,7 @@ public final class NpcPackets implements NpcProtocol {
         PacketContainer body = packet(PacketType.Play.Server.ENTITY_LOOK);
         body.getIntegers().write(0, npc.entityId());
         body.getBytes().write(0, angle(npc.yaw())).write(1, angle(npc.pitch()));
-        body.getBooleans().write(0, true);
+        body.getBooleans().write(0, !npc.airborne());
         send(viewer, body);
     }
 

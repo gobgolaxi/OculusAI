@@ -319,18 +319,7 @@ public final class DatasetStore implements Service {
                 enabled, source, person, context, version,
                 ticks, Detection.TICK_CHANNELS);
 
-        return plugin.api()
-                .addSamples(batch.label(), batch.player(), batch.uuid(),
-                        batch.featureNames(), batch.rows(), batch.enabled(),
-                        batch.source(), batch.person(), batch.context(),
-                        batch.featureVersion(), batch.ticks(), batch.tickChannels())
-                .thenApply(response -> {
-                    if (response == null) {
-                        plugin.uploads().offer(batch);
-                        return null;
-                    }
-                    return response.has("stored") ? response.get("stored").getAsInt() : rows.size();
-                });
+        return plugin.uploads().submit(batch);
     }
 
     private CompletableFuture<Integer> commitSchema(PlayerData data, String label, String person) {
@@ -385,18 +374,7 @@ public final class DatasetStore implements Service {
                     data.uuid().toString(), FeatureSchemas.names(version),
                     sliced(names, rows, version), true, "manual", person, context, version,
                     ticks, Detection.TICK_CHANNELS);
-            sends.add(plugin.api()
-                    .addSamples(batch.label(), batch.player(), batch.uuid(),
-                            batch.featureNames(), batch.rows(), batch.enabled(),
-                            batch.source(), batch.person(), batch.context(),
-                            batch.featureVersion(), batch.ticks(), batch.tickChannels())
-                    .thenApply(response -> {
-                        if (response == null) {
-                            plugin.uploads().offer(batch);
-                            return null;
-                        }
-                        return response.has("stored") ? response.get("stored").getAsInt() : rows.size();
-                    }));
+            sends.add(plugin.uploads().submit(batch));
         }
 
         return CompletableFuture.allOf(sends.toArray(new CompletableFuture[0]))

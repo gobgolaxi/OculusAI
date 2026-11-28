@@ -27,6 +27,9 @@ public final class PlayerData {
     }
 
     private final UUID uuid;
+    private final long sessionStartedAt = System.currentTimeMillis();
+    private final List<Double> topProbabilities = new ArrayList<>(3);
+    private final Deque<Integer> sensitivitySamples = new ArrayDeque<>();
     private volatile String name;
     private volatile Player player;
     private volatile int entityId;
@@ -42,26 +45,18 @@ public final class PlayerData {
     private final Deque<Double> scaleHistory = new ArrayDeque<>();
     private final Deque<AttackMoment> attackHistory = new ArrayDeque<>();
     private final RunningStats running;
-    /** Накопленные оценки групп признаков от сервиса (Rotation, Hits...) за
-     *  окна, которые поднимали буфер. Живут и сбрасываются вместе с буфером -
-     *  причина алерта должна говорить о том же отрезке боя. */
-    private final java.util.Map<String, Double> flagEvidence = new java.util.HashMap<>();
-
     private volatile double buffer;
     private volatile double probability;
     /** The model's answer before smoothing or the buffer. /oai math shows this
      *  instead of {@link #probability}, which stays smoothed. */
     private volatile double rawProbability;
-    /** Сколько последних окон усредняется для показа групп признаков. Одно
-     *  окно - это секунда боя с одним фликом, и R от него прыгал вверх и тут
-     *  же падал. */
-    public static final int GROUP_WINDOWS = 4;
-    /** Группы признаков последних окон по шкале честных (0..1), как их
-     *  прислал сервис. Пишутся на каждом окне, а не только на подозрительных. */
-    private final java.util.ArrayDeque<java.util.Map<String, Double>> recentGroups =
-            new java.util.ArrayDeque<>();
     private volatile long lastProbabilityMs;
     private volatile long lastAttackMs;
+    // A six-window model has a complete history on its sixth prediction.
+    private static final int AIM_WARMUP_WINDOWS = 5;
+    private int aimWarmupRemaining = AIM_WARMUP_WINDOWS;
+    private volatile UUID aimCombatId;
+    private volatile String aimModelId = "";
     private volatile int windowsAnalysed;
 
     private volatile boolean recording;
@@ -355,11 +350,6 @@ public final class PlayerData {
 
     public void applyProbability(double value, double suspicion, double gain, double decay,
                                  double leak, double max, double maxStep) {
-        long now = System.currentTimeMillis();
-        probability = value;
-        lastProbabilityMs = now;
-        windowsAnalysed++;
-
         buffer = SuspicionBuffer.add(buffer, value, suspicion, gain, decay, leak, max, maxStep);
 
         synchronized (bufferHistory) {
@@ -368,43 +358,19 @@ public final class PlayerData {
                 bufferHistory.pollFirst();
             }
         }
+        observeAimProbability(value);
+    }
+
+    public void observeAimProbability(double value) {
+        long now = System.currentTimeMillis();
+        probability = value;
+        lastProbabilityMs = now;
+        windowsAnalysed++;
         synchronized (readings) {
             readings.addLast(new Reading(now, value, buffer));
             while (readings.size() > MAX_READINGS) {
                 readings.pollFirst();
             }
-        }
-    }
-
-    /** Окно, поднимавшее буфер: его отклонения по группам ложатся в общий
-     *  счёт с весом вероятности. Старые окна затухают, так что причина
-     *  следует за тем, что игрок делает сейчас. */
-    public void noteFlags(java.util.Map<String, Double> scores, double weight) {
-        if (scores == null || scores.isEmpty()) {
-            return;
-        }
-        synchronized (flagEvidence) {
-            flagEvidence.replaceAll((name, value) -> value * 0.85D);
-            scores.forEach((name, score) -> {
-                if (score != null && Double.isFinite(score)) {
-                    flagEvidence.merge(name, score * weight, Double::sum);
-                }
-            });
-        }
-    }
-
-    /** Группа признаков, сильнее всех выбившаяся за текущий буфер, или null. */
-    public String strongestFlag() {
-        synchronized (flagEvidence) {
-            String best = null;
-            double top = 0.0D;
-            for (java.util.Map.Entry<String, Double> entry : flagEvidence.entrySet()) {
-                if (entry.getValue() > top) {
-                    top = entry.getValue();
-                    best = entry.getKey();
-                }
-            }
-            return best;
         }
     }
 
@@ -605,54 +571,73 @@ public final class PlayerData {
 
     public void rawProbability(double value) {
         rawProbability = value;
+        if (Double.isFinite(value) && value >= 0 && value <= 1) {
+            synchronized (topProbabilities) {
+                topProbabilities.add(value);
+                topProbabilities.sort(Collections.reverseOrder());
+                if (topProbabilities.size() > 3) {
+                    topProbabilities.remove(3);
+                }
+            }
+        }
+    }
+
+    public long sessionStartedAt() {
+        return sessionStartedAt;
+    }
+
+    public List<Double> topProbabilities() {
+        synchronized (topProbabilities) {
+            return List.copyOf(topProbabilities);
+        }
+    }
+
+    public void sampleSensitivity(double rotationStep, double error) {
+        // Vanilla Java's angular step is 8 * 0.15 * (0.6 * slider + 0.2)^3.
+        if (!Double.isFinite(rotationStep) || !(error <= 0.025D)
+                || rotationStep < 0.0095D || rotationStep > 0.615D) {
+            return;
+        }
+        int percent = (int) Math.round(200 * (Math.cbrt(rotationStep / 1.2D) - 0.2D) / 0.6D);
+        synchronized (sensitivitySamples) {
+            sensitivitySamples.addLast(percent);
+            if (sensitivitySamples.size() > 12) {
+                sensitivitySamples.removeFirst();
+            }
+        }
+    }
+
+    public int estimatedSensitivity() {
+        synchronized (sensitivitySamples) {
+            if (sensitivitySamples.size() < 5) {
+                return -1;
+            }
+            var sorted = sensitivitySamples.stream().sorted().toList();
+            int median = sorted.get(sorted.size() / 2);
+            long similar = sorted.stream().filter(value -> Math.abs(value - median) <= 2).count();
+            return similar >= 5 && similar * 4 >= sorted.size() * 3 ? median : -1;
+        }
     }
 
     public double rawProbability() {
         return rawProbability;
     }
 
-    public void lastGroups(java.util.Map<String, Double> groups) {
-        synchronized (recentGroups) {
-            recentGroups.addLast(groups == null ? java.util.Map.of() : java.util.Map.copyOf(groups));
-            while (recentGroups.size() > GROUP_WINDOWS) {
-                recentGroups.pollFirst();
-            }
-        }
-    }
-
-    /** Группы последнего окна как есть, без усреднения - для отладочной
-     *  ленты /oai monitor data. */
-    public java.util.Map<String, Double> latestGroups() {
-        synchronized (recentGroups) {
-            java.util.Map<String, Double> last = recentGroups.peekLast();
-            return last == null ? java.util.Map.of() : last;
-        }
-    }
-
-    /** Среднее каждой группы по последним {@link #GROUP_WINDOWS} окнам - по
-     *  тем из них, где сервис эту группу прислал. */
-    public java.util.Map<String, Double> lastGroups() {
-        java.util.Map<String, double[]> sums = new java.util.LinkedHashMap<>();
-        synchronized (recentGroups) {
-            for (java.util.Map<String, Double> window : recentGroups) {
-                window.forEach((name, value) -> {
-                    if (value != null && Double.isFinite(value)) {
-                        double[] sum = sums.computeIfAbsent(name, ignored -> new double[2]);
-                        sum[0] += value;
-                        sum[1]++;
-                    }
-                });
-            }
-        }
-        java.util.Map<String, Double> mean = new java.util.LinkedHashMap<>();
-        sums.forEach((name, sum) -> mean.put(name, sum[0] / sum[1]));
-        return mean;
-    }
-
     /** The probability a live display should print: the raw model answer in
      *  raw mode, the smoothed one otherwise. */
     public double displayProbability(boolean raw) {
+        if (lastProbabilityMs == 0L) {
+            return Double.NaN;
+        }
         return raw ? rawProbability : probability;
+    }
+
+    public boolean warmingAim() {
+        if (aimWarmupRemaining == 0) {
+            return false;
+        }
+        aimWarmupRemaining--;
+        return true;
     }
 
     public long lastProbabilityMs() {
@@ -670,13 +655,51 @@ public final class PlayerData {
                 || recordedCount() > 0;
     }
 
+    public UUID aimCombatId() {
+        return aimCombatId;
+    }
+
+    public UUID beginAimCombat() {
+        if (aimCombatId == null) {
+            aimCombatId = UUID.randomUUID();
+        }
+        return aimCombatId;
+    }
+
     public void resetBuffer() {
         crystal.resetBuffer();
+        resetAimBuffer();
+    }
+
+    public void resetAimBuffer() {
+        aimCombatId = null;
+        aimModelId = "";
+        resetAimEvidence();
+    }
+
+    public String aimModelId() {
+        return aimModelId;
+    }
+
+    public boolean useAimModel(String modelId) {
+        if (modelId.isEmpty() || modelId.equals(aimModelId)) {
+            return false;
+        }
+        boolean changed = !aimModelId.isEmpty();
+        aimModelId = modelId;
+        if (changed) {
+            resetAimEvidence();
+        }
+        return changed;
+    }
+
+    private void resetAimEvidence() {
+        aimWarmupRemaining = AIM_WARMUP_WINDOWS;
+        lastProbabilityMs = 0L;
+        probability = 0.0D;
+        rawProbability = 0.0D;
         buffer = 0.0D;
         probabilitySmoothing.reset();
-        synchronized (flagEvidence) {
-            flagEvidence.clear();
-        }
         synchronized (bufferHistory) {
             bufferHistory.clear();
         }
@@ -687,9 +710,6 @@ public final class PlayerData {
         resetBuffer();
         probability = 0.0D;
         rawProbability = 0.0D;
-        synchronized (recentGroups) {
-            recentGroups.clear();
-        }
         lastProbabilityMs = 0L;
         lastAttackMs = 0L;
         windowsAnalysed = 0;

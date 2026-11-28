@@ -61,7 +61,7 @@ dashboard:
     stored: "<white>Stored: <accent>%value%"
   cheater:
     name: "<white>Cheater windows"
-    line1: "<white>Recorded with <accent>/oai data train"
+    line1: "<white>Recorded with <accent>/ai ml data train"
     line2: "<white>then committed with <accent>add cheater"
   legit:
     name: "<white>Legit windows"
@@ -157,8 +157,8 @@ sessions:
   title: "Datasets"
   empty:
     name: "<white>No sessions"
-    line1: "<white>Record one with <accent>/oai data train "
-    line2: "<white>then commit it with <accent>/oai data add ..."
+    line1: "<white>Record one with <accent>/ai ml data train "
+    line2: "<white>then commit it with <accent>/ai ml data add ..."
   previous: "<white>← Back"
   next: "<white>Next →"
   windows: "<white>Windows: <accent>%value%"
@@ -308,6 +308,9 @@ journal:
 vanish:
   gamemode-blocked: "<white>You cannot change gamemode while vanished."
 player-cmd:
+  session-summary: "<gray>Online <white>%time% <dark_gray>· <gray>Client <white>%brand% <dark_gray>· <gray>Ping <white>%ping% ms <dark_gray>· <gray>Sensitivity <white>%sensitivity%"
+  detection-summary: "<gray>Buffer <white>%buffer%/%max% <dark_gray>· <gray>Score <accent>%current% <dark_gray>· <gray>Windows <white>%windows%"
+  top-summary: "<gray>Top 3 raw this session <accent>%top%"
   usage: "<white>Usage: <accent>%value%"
   header: "<gray><st>          <reset> <white>%player% <gray><st>          "
   buffer: "<white>Buffer: <accent>%value%<white>/<accent>%max%"
@@ -341,8 +344,8 @@ monitor-cmd:
   empty: "<dark_gray>Nothing yet."
   more: "<dark_gray>+%value% more"
   pvp-none: "<dark_gray>Nobody is fighting right now."
-  data-on: "<white>Window feed on: one line per model window. <accent>/oai monitor data<white> turns it off."
-  data-off: "<white>Window feed off."
+  feed-on: "<white>Aim and Crystal monitor enabled."
+  feed-off: "<white>Monitor disabled."
 prob:
   watching: "<white>Buffer <accent>%buffer%<white>, last reading <accent>%probability%<white>, windows analysed <accent>%windows%"
   no-data: "<white>Nothing analysed yet - readings only appear while they fight."
@@ -497,17 +500,17 @@ update:
 reload:
   done: "<white>Reloaded in <accent>%value%ms<white>."
 crystal-data:
-  usage: "<white>Usage: <accent>/oai datacrystal add cheater|legit &lt;player&gt;<white>, <accent>rem &lt;player&gt;<white>, <accent>train<white>, <accent>stop<white>, <accent>list"
+  usage: "<white>Usage: <accent>/ai ml crystal add cheater|legit &lt;player&gt;<white>, <accent>rem &lt;player&gt;<white>, <accent>train<white>, <accent>stop<white>, <accent>list"
   added: "<white>Added <accent>%player%<white> to the crystal capture as <accent>%label%"
   removed: "<white>Removed <accent>%player%<white> from the crystal capture"
   unknown: "<white><accent>%player%<white> is not in the crystal capture."
-  empty: "<white>Nobody is signed up. <accent>/oai datacrystal add cheater|legit &lt;player&gt;"
-  started: "<white>Crystal capture running for <accent>%value%<white> player(s). Windows are taken only around crystal places and hits. <accent>/oai datacrystal stop<white> saves."
+  empty: "<white>Nobody is signed up. <accent>/ai ml crystal add cheater|legit &lt;player&gt;"
+  started: "<white>Crystal capture running for <accent>%value%<white> player(s). Windows are taken only around crystal places and hits. <accent>/ai ml crystal stop<white> saves."
   nothing: "<white>Stopped. No windows - no crystals were placed or hit."
   sending: "<white>Stopped, sending <accent>%value%<white> capture(s)..."
   saved: "<accent>%player%<white>: <accent>%value%<white> windows saved"
   failed: "<accent>%player%<white>: the service did not answer; the capture is queued for retry."
-  service-old: "<white>The service does not accept the crystal schema (v8) yet. Windows are kept on the players - update the service and run <accent>/oai datacrystal stop<white> again."
+  service-old: "<white>The service does not accept the crystal schema (v8) yet. Windows are kept on the players - update the service and run <accent>/ai ml crystal stop<white> again."
   list-recording: "<white>Crystal capture <accent>running<white>:"
   list-idle: "<white>Crystal capture <accent>idle<white>:"
   list-line: "<white> - <accent>%player%<white> %label%, <accent>%value%<white> windows"

@@ -128,18 +128,7 @@ public final class CrystalDataset implements Service {
                     entry.uuid().toString(), CrystalSchema.COLUMNS, rows, true, "manual",
                     entry.uuid().toString(), List.of(), CrystalSchema.VERSION,
                     ticks, CrystalSchema.TICK_CHANNELS);
-            results.put(entry.name(), plugin.api()
-                    .addSamples(batch.label(), batch.player(), batch.uuid(),
-                            batch.featureNames(), batch.rows(), batch.enabled(),
-                            batch.source(), batch.person(), batch.context(),
-                            batch.featureVersion(), batch.ticks(), batch.tickChannels())
-                    .thenApply(response -> {
-                        if (response == null) {
-                            plugin.uploads().offer(batch);
-                            return null;
-                        }
-                        return response.has("stored") ? response.get("stored").getAsInt() : rows.size();
-                    }));
+            results.put(entry.name(), plugin.uploads().submit(batch));
         }
         return results;
     }

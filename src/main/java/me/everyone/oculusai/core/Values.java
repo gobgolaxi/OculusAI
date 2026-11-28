@@ -94,55 +94,6 @@ public final class Values {
         return String.format(java.util.Locale.ROOT, "%.2f", clamped).substring(1);
     }
 
-    /** Группы признаков в том порядке, в каком их называет сервис, и буква,
-     *  которой каждая подписана в action bar. */
-    private static final String[][] GROUPS = {
-            {"Rotation", "R"}, {"Aim", "A"}, {"Hits", "H"}, {"Crits", "C"}, {"SprintReset", "S"}};
-    /** "R0.42 A0.10 H0.33 C0.05 S0.00": насколько каждая группа редкая для
-     *  честных окон, 0..1 (шкалу строит сервис, см. ApiClient.Prediction), и
-     *  цвет по тому же числу. Группы, которых сервис не прислал, пропускаются. */
-    /** Те же группы короче - для строки ленты окон: "R.42 A.00 H.10". */
-    public static String groupsShort(java.util.Map<String, Double> scores) {
-        if (scores == null || scores.isEmpty()) {
-            return "<dark_gray>-";
-        }
-        StringBuilder line = new StringBuilder();
-        for (String[] group : GROUPS) {
-            Double score = scores.get(group[0]);
-            if (score == null || !Double.isFinite(score)) {
-                continue;
-            }
-            double value = Math.max(0.0D, Math.min(1.0D, score));
-            if (line.length() > 0) {
-                line.append(' ');
-            }
-            line.append("<gray>").append(group[1])
-                    .append('<').append(Msg.heatColour(value)).append('>').append(shortValue(value));
-        }
-        return line.length() == 0 ? "<dark_gray>-" : line.toString();
-    }
-
-    public static String groups(java.util.Map<String, Double> scores) {
-        if (scores == null || scores.isEmpty()) {
-            return "<dark_gray>-";
-        }
-        StringBuilder line = new StringBuilder();
-        for (String[] group : GROUPS) {
-            Double score = scores.get(group[0]);
-            if (score == null || !Double.isFinite(score)) {
-                continue;
-            }
-            double value = Math.max(0.0D, Math.min(1.0D, score));
-            if (line.length() > 0) {
-                line.append(' ');
-            }
-            line.append("<gray>").append(group[1])
-                    .append('<').append(Msg.heatColour(value)).append('>')
-                    .append(String.format(java.util.Locale.ROOT, "%.2f", value));
-        }
-        return line.length() == 0 ? "<dark_gray>-" : line.toString();
-    }
-
     /** The compact "p 82% | buf 4.1/10.0" block used by alerts. */
     public static String inline(Config config, double probability, double buffer) {
         return "<gray>p " + probability(config, probability)

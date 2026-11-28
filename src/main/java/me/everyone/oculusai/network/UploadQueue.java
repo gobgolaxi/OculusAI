@@ -14,6 +14,8 @@ import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Deque;
 import java.util.List;
+import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ScheduledFuture;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
@@ -36,14 +38,8 @@ import me.everyone.oculusai.OculusAI;
  * is most likely. Each held capture is written next to the plugin's data as a
  * JSON file, and the queue is rebuilt from those files when the plugin starts.
  *
- * What it deliberately does not do:
- *
- * <ul>
- *   <li><b>Guard against a double send.</b> A batch the service stored but
- *       whose answer never came back will be sent again, and the service has
- *       no way to tell the second copy from new data. Losing a capture was
- *       judged worse than storing one twice.</li>
- * </ul>
+ * A stable capture ID makes retries safe. Invalid payloads are kept in
+ * a separate directory so they cannot block subsequent captures.
  */
 public final class UploadQueue implements Service {
 
@@ -62,7 +58,16 @@ public final class UploadQueue implements Service {
                         List<String> featureNames, List<double[]> rows,
                         boolean enabled, String source, String person,
                         List<double[]> context, int featureVersion,
-                        List<double[]> ticks, List<String> tickChannels) {
+                        List<double[]> ticks, List<String> tickChannels, UUID captureId) {
+
+        public Batch(String label, String player, String uuid,
+                     List<String> featureNames, List<double[]> rows,
+                     boolean enabled, String source, String person,
+                     List<double[]> context, int featureVersion,
+                     List<double[]> ticks, List<String> tickChannels) {
+            this(label, player, uuid, featureNames, rows, enabled, source, person,
+                    context, featureVersion, ticks, tickChannels, UUID.randomUUID());
+        }
 
         /** Партия без сырых окон - так выглядит всё, что писалось до их
          *  появления, и так же читается с диска старая очередь. */
@@ -124,14 +129,30 @@ public final class UploadQueue implements Service {
         return folder;
     }
 
-    /** Takes a failed send. The batch is retried until the service accepts it. */
-    public void offer(Batch batch) {
+    public CompletableFuture<Integer> submit(Batch batch) {
+        if (batch.rows().isEmpty()) {
+            return CompletableFuture.completedFuture(0);
+        }
+        return CompletableFuture.supplyAsync(() -> write(batch), plugin.worker().executor())
+                .thenCompose(file -> plugin.api().addSamples(batch).thenApply(result -> {
+                    if (result.response() != null) {
+                        delete(file);
+                        return result.response().has("stored")
+                                ? result.response().get("stored").getAsInt() : batch.rows().size();
+                    }
+                    if (!result.rejected() || !archive(file, "HTTP " + result.status() + ": " + result.detail())) {
+                        offer(batch, file);
+                    }
+                    return null;
+                }));
+    }
+
+    private void offer(Batch batch, Path file) {
         if (batch.rows().isEmpty()) {
             return;
         }
         int waiting;
         boolean dropped = false;
-        Path file = null;
         synchronized (pending) {
             // The oldest goes, not the newest: a capture made twenty minutes
             // ago is the one most likely to be stale, and dropping what just
@@ -140,21 +161,42 @@ public final class UploadQueue implements Service {
                 Held oldest = pending.pollFirst();
                 dropped = true;
                 if (oldest != null) {
-                    delete(oldest.file());
+                    archive(oldest.file(), "retry queue capacity reached");
                 }
             }
-            file = write(batch);
             pending.addLast(new Held(batch, file));
             waiting = pending.size();
         }
         if (dropped) {
             plugin.getLogger().severe("Unsent captures hit the limit of " + MAX_BATCHES
-                    + "; the oldest was dropped. The service has been unreachable"
+                    + "; the oldest was moved out of the retry queue. The service has been unreachable"
                     + " for a long time - check that api.url is reachable");
         }
         plugin.getLogger().warning("Capture for " + batch.player() + " (" + batch.rows().size()
                 + " windows) was not accepted; retrying every " + RETRY_SECONDS
                 + "s, " + waiting + " waiting");
+    }
+
+    private boolean archive(Path file, String reason) {
+        if (file == null) {
+            return false;
+        }
+        try {
+            Path rejected = Files.createDirectories(folder().resolve("rejected"));
+            Path destination = rejected.resolve(file.getFileName());
+            Files.move(file, destination);
+            try {
+                Files.writeString(destination.resolveSibling(destination.getFileName() + ".reason.txt"), reason);
+            } catch (IOException failure) {
+                plugin.getLogger().log(Level.WARNING, "Could not save capture rejection reason", failure);
+            }
+            plugin.getLogger().warning("Capture " + destination.getFileName()
+                    + " moved to rejected: " + reason);
+            return true;
+        } catch (IOException failure) {
+            plugin.getLogger().log(Level.WARNING, "Could not archive rejected capture", failure);
+            return false;
+        }
     }
 
     /** How many captures are still waiting. */
@@ -186,13 +228,12 @@ public final class UploadQueue implements Service {
         }
         Batch batch = held.batch();
 
-        plugin.api().addSamples(batch.label(), batch.player(), batch.uuid(),
-                        batch.featureNames(), batch.rows(), batch.enabled(),
-                        batch.source(), batch.person(), batch.context(),
-                        batch.featureVersion(), batch.ticks(), batch.tickChannels())
-                .whenComplete((response, failure) -> {
+        plugin.api().addSamples(batch)
+                .whenComplete((result, failure) -> {
                     try {
-                        if (response == null) {
+                        if (result == null || (result.response() == null
+                                && !(result.rejected() && archive(held.file(),
+                                "HTTP " + result.status() + ": " + result.detail())))) {
                             return;
                         }
                         int left;
@@ -202,6 +243,9 @@ public final class UploadQueue implements Service {
                             // one was in flight must not be dropped by mistake.
                             pending.remove(held);
                             left = pending.size();
+                        }
+                        if (result.rejected()) {
+                            return;
                         }
                         delete(held.file());
                         plugin.getLogger().info("Held capture for " + batch.player()
@@ -219,15 +263,11 @@ public final class UploadQueue implements Service {
     /** Writes a held capture down, so a restart does not lose it. */
     private Path write(Batch batch) {
         Path folder = folder();
-        String stamp = java.time.LocalDateTime.now().toString()
-                .replace(':', '-').replace('.', '-');
-        Path file = folder.resolve(stamp + "-" + safe(batch.player()) + ".json");
-        int counter = 1;
-        while (Files.exists(file)) {
-            counter++;
-            file = folder.resolve(stamp + "-" + safe(batch.player()) + "-" + counter + ".json");
-        }
+        String stamp = java.time.LocalDateTime.now().toString().replace(':', '-');
+        Path file = folder.resolve(stamp + "-" + safe(batch.player()) + "-" + batch.captureId() + ".json");
+        Path temporary = file.resolveSibling(file.getFileName() + ".tmp");
         JsonObject json = new JsonObject();
+        json.addProperty("capture_id", batch.captureId().toString());
         json.addProperty("label", batch.label());
         json.addProperty("player", batch.player());
         json.addProperty("uuid", batch.uuid());
@@ -249,8 +289,10 @@ public final class UploadQueue implements Service {
             json.add("tick_channels", channels);
         }
         try {
-            Files.writeString(file, json.toString(), StandardCharsets.UTF_8);
+            Files.writeString(temporary, json.toString(), StandardCharsets.UTF_8);
+            Files.move(temporary, file);
         } catch (IOException failure) {
+            delete(temporary);
             plugin.getLogger().log(Level.SEVERE,
                     "Could not save an unsent capture to disk", failure);
         }
@@ -317,7 +359,9 @@ public final class UploadQueue implements Service {
                     json.has("person") ? json.get("person").getAsString() : "",
                     context,
                     json.has("feature_version") ? json.get("feature_version").getAsInt() : 5,
-                    ticks, channels);
+                    ticks, channels, json.has("capture_id")
+                    ? UUID.fromString(json.get("capture_id").getAsString())
+                    : UUID.nameUUIDFromBytes(path.getFileName().toString().getBytes(StandardCharsets.UTF_8)));
         } catch (Exception failure) {
             plugin.getLogger().log(Level.WARNING,
                     "Could not read an unsent capture: " + path.getFileName(), failure);

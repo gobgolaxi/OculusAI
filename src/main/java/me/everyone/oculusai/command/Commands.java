@@ -11,12 +11,12 @@ import me.everyone.oculusai.OculusAI;
 import me.everyone.oculusai.command.SubCommand;
 import me.everyone.oculusai.command.sub.BypassCommand;
 import me.everyone.oculusai.command.sub.ConnectCommand;
+import me.everyone.oculusai.command.sub.MlCommand;
 import me.everyone.oculusai.command.sub.DashboardCommand;
-import me.everyone.oculusai.command.sub.DataCommand;
 import me.everyone.oculusai.command.sub.ForgetCommand;
-import me.everyone.oculusai.command.sub.HelpCommand;
 import me.everyone.oculusai.command.sub.HistoryCommand;
 import me.everyone.oculusai.command.sub.JournalCommand;
+import me.everyone.oculusai.command.sub.MenuCommand;
 import me.everyone.oculusai.command.sub.MathCommand;
 import me.everyone.oculusai.command.sub.MonitorCommand;
 import me.everyone.oculusai.command.sub.NpcCommand;
@@ -45,7 +45,7 @@ public final class Commands implements Service, CommandExecutor, TabCompleter {
     @Override
     public void enable() {
         subCommands.clear();
-        subCommands.add(new HelpCommand(plugin, this));
+        subCommands.add(new MenuCommand(plugin));
         subCommands.add(new JournalCommand(plugin));
         subCommands.add(new HistoryCommand(plugin));
         subCommands.add(new ProbCommand(plugin));
@@ -56,8 +56,7 @@ public final class Commands implements Service, CommandExecutor, TabCompleter {
         subCommands.add(new ForgetCommand(plugin));
         subCommands.add(PunishCommand.kick(plugin));
         subCommands.add(PunishCommand.ban(plugin));
-        subCommands.add(new DataCommand(plugin));
-        subCommands.add(new me.everyone.oculusai.command.sub.CrystalDataCommand(plugin));
+        subCommands.add(new MlCommand(plugin));
         subCommands.add(new NpcCommand(plugin));
         subCommands.add(new ConnectCommand(plugin));
         subCommands.add(new DashboardCommand(plugin));
@@ -92,12 +91,13 @@ public final class Commands implements Service, CommandExecutor, TabCompleter {
 
     @Override
     public boolean onCommand(CommandSender sender, Command command, String label, String[] args) {
-        if (!allowed(sender, "oculusai.command")) {
+        if (!allowed(sender, "oculusai.command")
+                && (args.length == 0 || !(find(args[0]) instanceof MlCommand))) {
             sender.sendMessage(plugin.config().prefix() + plugin.lang().text("command.no-permission"));
             return true;
         }
         if (args.length == 0) {
-            find("help").execute(sender, new String[0]);
+            find("menu").execute(sender, new String[0]);
             return true;
         }
 
@@ -122,13 +122,14 @@ public final class Commands implements Service, CommandExecutor, TabCompleter {
 
     @Override
     public List<String> onTabComplete(CommandSender sender, Command command, String label, String[] args) {
-        if (!allowed(sender, "oculusai.command")) {
-            return List.of();
-        }
+        boolean fullAccess = allowed(sender, "oculusai.command");
         if (args.length <= 1) {
             String partial = args.length == 0 ? "" : args[0].toLowerCase(Locale.ROOT);
             List<String> names = new ArrayList<>();
             for (SubCommand subCommand : subCommands) {
+                if (!fullAccess && !(subCommand instanceof MlCommand)) {
+                    continue;
+                }
                 if (subCommand.permission() != null && !allowed(sender, subCommand.permission())) {
                     continue;
                 }
@@ -140,7 +141,7 @@ public final class Commands implements Service, CommandExecutor, TabCompleter {
         }
 
         SubCommand subCommand = find(args[0]);
-        if (subCommand == null
+        if (subCommand == null || (!fullAccess && !(subCommand instanceof MlCommand))
                 || (subCommand.permission() != null && !allowed(sender, subCommand.permission()))) {
             return List.of();
         }
@@ -155,4 +156,5 @@ public final class Commands implements Service, CommandExecutor, TabCompleter {
         }
         return null;
     }
+
 }

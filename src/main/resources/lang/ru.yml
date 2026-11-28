@@ -61,7 +61,7 @@ dashboard:
     stored: "<white>Сохранено: <accent>%value%"
   cheater:
     name: "<white>Окна читеров"
-    line1: "<white>Записываются через <accent>/oai data train"
+    line1: "<white>Записываются через <accent>/ai ml data train"
     line2: "<white>потом коммитятся как <accent>add cheater"
   legit:
     name: "<white>Окна легитов"
@@ -157,8 +157,8 @@ sessions:
   title: "Datasets"
   empty:
     name: "<white>Сессий нет"
-    line1: "<white>Запиши одну через <accent>/oai data train "
-    line2: "<white>потом закоммить через <accent>/oai data add ..."
+    line1: "<white>Запиши одну через <accent>/ai ml data train "
+    line2: "<white>потом закоммить через <accent>/ai ml data add ..."
   previous: "<white>← Назад"
   next: "<white>Вперёд →"
   windows: "<white>Окон: <accent>%value%"
@@ -306,6 +306,9 @@ journal:
 vanish:
   gamemode-blocked: "<white>Нельзя менять gamemode во время скрытого наблюдения."
 player-cmd:
+  session-summary: "<gray>В сети <white>%time% <dark_gray>· <gray>Клиент <white>%brand% <dark_gray>· <gray>Пинг <white>%ping% ms <dark_gray>· <gray>Сенса <white>%sensitivity%"
+  detection-summary: "<gray>Буфер <white>%buffer%/%max% <dark_gray>· <gray>Оценка <accent>%current% <dark_gray>· <gray>Окон <white>%windows%"
+  top-summary: "<gray>Топ-3 сырых за сессию <accent>%top%"
   usage: "<white>Использование: <accent>%value%"
   header: "<gray><st>          <reset> <white>%player% <gray><st>          "
   buffer: "<white>Буфер: <accent>%value%<white>/<accent>%max%"
@@ -342,8 +345,8 @@ monitor-cmd:
   empty: "<dark_gray>Пока пусто."
   more: "<dark_gray>+%value% ещё"
   pvp-none: "<dark_gray>Сейчас никто не дерётся."
-  data-on: "<white>Лента окон включена: строка на каждое окно модели. <accent>/oai monitor data<white> - выключить."
-  data-off: "<white>Лента окон выключена."
+  feed-on: "<white>Монитор Aim и Crystal включён."
+  feed-off: "<white>Монитор выключен."
 bypass:
   usage: "<white>Использование: <accent>%value%"
   enabled: "<white>Античит выключен для <accent>%player%"
@@ -495,17 +498,17 @@ update:
 reload:
   done: "<white>Перезагружено за <accent>%value%мс<white>."
 crystal-data:
-  usage: "<white>Использование: <accent>/oai datacrystal add cheater|legit &lt;ник&gt;<white>, <accent>rem &lt;ник&gt;<white>, <accent>train<white>, <accent>stop<white>, <accent>list"
+  usage: "<white>Использование: <accent>/ai ml crystal add cheater|legit &lt;ник&gt;<white>, <accent>rem &lt;ник&gt;<white>, <accent>train<white>, <accent>stop<white>, <accent>list"
   added: "<white>В кристалльную запись добавлен <accent>%player%<white> как <accent>%label%"
   removed: "<white>Из кристалльной записи убран <accent>%player%"
   unknown: "<white>Игрока <accent>%player%<white> нет в кристалльной записи."
-  empty: "<white>Никто не добавлен. <accent>/oai datacrystal add cheater|legit &lt;ник&gt;"
-  started: "<white>Кристалльная запись идёт у <accent>%value%<white> игроков. Окна пишутся только вокруг постановок и ударов по кристаллам. <accent>/oai datacrystal stop<white> - сохранить."
+  empty: "<white>Никто не добавлен. <accent>/ai ml crystal add cheater|legit &lt;ник&gt;"
+  started: "<white>Кристалльная запись идёт у <accent>%value%<white> игроков. Окна пишутся только вокруг постановок и ударов по кристаллам. <accent>/ai ml crystal stop<white> - сохранить."
   nothing: "<white>Остановлено. Окон нет - кристаллы не ставили и не били."
   sending: "<white>Остановлено, отправляю <accent>%value%<white> записей..."
   saved: "<accent>%player%<white>: сохранено окон <accent>%value%"
   failed: "<accent>%player%<white>: сервис не ответил, запись ушла в очередь повторов."
-  service-old: "<white>Сервис ещё не принимает кристалльную схему (v8). Окна сохранены у игроков - обнови сервис и снова напиши <accent>/oai datacrystal stop<white>."
+  service-old: "<white>Сервис ещё не принимает кристалльную схему (v8). Окна сохранены у игроков - обнови сервис и снова напиши <accent>/ai ml crystal stop<white>."
   list-recording: "<white>Кристалльная запись <accent>идёт<white>:"
   list-idle: "<white>Кристалльная запись <accent>стоит<white>:"
   list-line: "<white> - <accent>%player%<white> %label%, окон <accent>%value%"

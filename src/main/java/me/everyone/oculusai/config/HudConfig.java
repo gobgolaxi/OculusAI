@@ -26,10 +26,9 @@ public final class HudConfig implements Service {
     /** Прежние умолчания: до 2.3 и первый вариант с AVG. */
     static final java.util.List<String> LEGACY_COMPACT_FORMATS = java.util.List.of(
             "<white>%probability% %bar%", "<white>AVG: %avg% <dark_gray>| %recent%");
-    /** Строка над хотбаром: ник, показание, буфер и отклонение каждой группы
-     *  признаков (R - Rotation, A - Aim, H - Hits, C - Crits, S - SprintReset). */
+    /** Строка над хотбаром: ник, показание и буфер. */
     static final String ACTION_BAR_FORMAT = "%arrow% <white>%player% <dark_gray>| <white>%probability% "
-            + "<dark_gray>| <white>%buffer%<dark_gray>/<white>%max_buffer% <dark_gray>| %groups%";
+            + "<dark_gray>| <white>%buffer%<dark_gray>/<white>%max_buffer%";
     static final String LEGACY_ACTION_BAR_FORMAT = "%arrow% <white>%player% <dark_gray>| <gray>%probability% "
             + "<dark_gray>| <white>%buffer%<dark_gray>/<white>%max_buffer%";
 
@@ -69,14 +68,15 @@ public final class HudConfig implements Service {
         // A triangle for where the buffer is heading, then the name, then the
         // two numbers. The name stays here - unlike the hologram, this line
         // does not hang over the player it is about.
-        actionBarFormat = config.getString("actionbar", ACTION_BAR_FORMAT);
-        boolean changed = false;
-        if (LEGACY_ACTION_BAR_FORMAT.equals(actionBarFormat)) {
-            actionBarFormat = ACTION_BAR_FORMAT;
-            config.set("actionbar", ACTION_BAR_FORMAT);
-            changed = true;
+        String configuredActionBar = config.getString("actionbar", ACTION_BAR_FORMAT);
+        actionBarFormat = LEGACY_ACTION_BAR_FORMAT.equals(configuredActionBar)
+                ? ACTION_BAR_FORMAT : withoutGroups(configuredActionBar);
+        boolean changed = !actionBarFormat.equals(configuredActionBar);
+        if (changed) {
+            config.set("actionbar", actionBarFormat);
         }
-        hologramFormat = config.getStringList("hologram.format");
+        hologramFormat = config.getStringList("hologram.format").stream()
+                .map(HudConfig::withoutGroups).filter(line -> !line.isEmpty()).toList();
         if (hologramFormat.isEmpty()) {
             hologramFormat = List.of(
                     "<gray>⚡ <white>%probability% <dark_gray>| <gray>❤ buffer <white>%buffer%<dark_gray>/<white>%max_buffer%",
@@ -95,11 +95,11 @@ public final class HudConfig implements Service {
         // No name on the hologram: it floats over the player, whose own
         // nameplate is right under it. No labels and no buffer figure either -
         // the reading and the length of the bar say the same thing shorter.
-        hologramCompactFormat = config.getString("hologram.compact-format", COMPACT_FORMAT);
+        hologramCompactFormat = withoutGroups(config.getString("hologram.compact-format", COMPACT_FORMAT));
         // Нетронутый прежний формат из jar - это не выбор владельца, а
         // умолчание, которое сменилось: такой меняется на новое и пишется
         // обратно. Свой формат остаётся как есть.
-        if (LEGACY_COMPACT_FORMATS.contains(hologramCompactFormat)) {
+        if (hologramCompactFormat.isEmpty() || LEGACY_COMPACT_FORMATS.contains(hologramCompactFormat)) {
             hologramCompactFormat = COMPACT_FORMAT;
             config.set("hologram.compact-format", COMPACT_FORMAT);
             changed = true;
@@ -114,9 +114,18 @@ public final class HudConfig implements Service {
         // A window lands about every half second during a fight, so three
         // seconds of silence is a stop rather than a gap.
         staleSeconds = Math.max(1, config.getInt("hologram.stale-seconds", 3));
-        staleFormat = config.getString("hologram.stale-format", "&cno analysing");
+        staleFormat = withoutGroups(config.getString("hologram.stale-format", "&cno analysing"));
         hologramSeconds = Math.max(1, config.getInt("hologram.seconds", 300));
         hologramOffset = config.getDouble("hologram.offset", 1.1D);
+    }
+
+    static String withoutGroups(String format) {
+        if (!format.contains("%groups%")) {
+            return format;
+        }
+        return format.replaceAll("\\s*(?:<dark_gray>)?[|·]\\s*%groups%", "")
+                .replaceAll("%groups%\\s*(?:<dark_gray>)?[|·]\\s*", "")
+                .replace("%groups%", "").strip();
     }
 
     public String actionBarFormat() {

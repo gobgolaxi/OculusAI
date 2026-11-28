@@ -77,7 +77,7 @@ public final class CrystalDetection implements Service {
                     if (probability == null || Double.isNaN(probability)) {
                         return;
                     }
-                    plugin.mainThread().run(() -> accept(data, probability));
+                    plugin.platform().onEntity(data.player(), () -> accept(data, probability));
                 })
                 .whenComplete((ignored, failure) -> inFlight.remove(data.uuid()));
     }

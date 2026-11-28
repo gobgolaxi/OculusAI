@@ -18,7 +18,7 @@ public final class DataCommand extends SubCommand {
 
     public DataCommand(OculusAI plugin) {
         super(plugin, "data", List.of("dataset"), "oculusai.data",
-                "/oai data add|rem|train|stop|list ...", "Record and label training data.", false);
+                "/ai ml data add|rem|train|stop|list ...", "Record and label training data.", false);
     }
 
     @Override
@@ -41,7 +41,7 @@ public final class DataCommand extends SubCommand {
 
     private void add(CommandSender sender, String[] args) {
         if (args.length < 3 || !DatasetStore.isLabel(args[1])) {
-            reply(sender, "<white>Usage: <accent>/oai data add cheater|legit &lt;player&gt;");
+            reply(sender, "<white>Usage: <accent>/ai ml data add cheater|legit &lt;player&gt;");
             return;
         }
         PlayerData data = plugin.data().byName(args[2]);
@@ -55,12 +55,12 @@ public final class DataCommand extends SubCommand {
         reply(sender, "<white>Signed up <accent>" + data.name() + "<white> as <accent>" + label
                 + "<white>." + (plugin.datasets().collecting()
                 ? " <white>Recording already running, they joined it."
-                : " <white>Start with <accent>/oai data train<white>."));
+                : " <white>Start with <accent>/ai ml data train<white>."));
     }
 
     private void remove(CommandSender sender, String[] args) {
         if (args.length < 2) {
-            reply(sender, "<white>Usage: <accent>/oai data rem &lt;player&gt;");
+            reply(sender, "<white>Usage: <accent>/ai ml data rem &lt;player&gt;");
             return;
         }
         // The roster keeps a player after they log off, so the admin who wants
@@ -84,12 +84,12 @@ public final class DataCommand extends SubCommand {
         if (args.length > 1) {
             schema = DatasetStore.parseSchema(args[1]);
             if (schema == -1) {
-                reply(sender, "<white>Usage: <accent>/oai data train [both|old|new|auto]");
+                reply(sender, "<white>Usage: <accent>/ai ml data train [both|old|new|auto]");
                 return;
             }
         }
         if (plugin.datasets().roster().isEmpty()) {
-            reply(sender, "<white>Nobody is signed up. <accent>/oai data add cheater|legit &lt;player&gt;");
+            reply(sender, "<white>Nobody is signed up. <accent>/ai ml data add cheater|legit &lt;player&gt;");
             return;
         }
         plugin.datasets().setSchema(schema);
@@ -101,7 +101,7 @@ public final class DataCommand extends SubCommand {
         reply(sender, "<white>Recording <accent>" + started + "<white> player(s) as <accent>"
                 + shown
                 + "<white>. Windows are only taken while they fight - "
-                + "<accent>/oai data stop<white> saves everything.");
+                + "<accent>/ai ml data stop<white> saves everything.");
         if (schema == DatasetStore.SCHEMA_BOTH) {
             reply(sender, "<white>  One capture, two sessions: <accent>old<white> trains"
                     + " the column models, <accent>new<white> the trajectory one.");
@@ -142,7 +142,7 @@ public final class DataCommand extends SubCommand {
 
     private void delete(CommandSender sender, String[] args) {
         if (args.length < 3 || !DatasetStore.isLabel(args[1])) {
-            reply(sender, "<white>Usage: <accent>/oai data delete cheater|legit &lt;player&gt;");
+            reply(sender, "<white>Usage: <accent>/ai ml data delete cheater|legit &lt;player&gt;");
             return;
         }
         String label = args[1].toLowerCase(Locale.ROOT);
@@ -220,14 +220,14 @@ public final class DataCommand extends SubCommand {
 
     private void usage(CommandSender sender) {
         reply(sender, "<accent>1. <white>Sign the cast up:");
-        reply(sender, "   <accent>/oai data add cheater &lt;player&gt;");
-        reply(sender, "   <accent>/oai data add legit &lt;player&gt;");
-        reply(sender, "<accent>2. <white>Run it: <accent>/oai data train <white>... they fight ... <accent>/oai data stop");
+        reply(sender, "   <accent>/ai ml data add cheater &lt;player&gt;");
+        reply(sender, "   <accent>/ai ml data add legit &lt;player&gt;");
+        reply(sender, "<accent>2. <white>Run it: <accent>/ai ml data train <white>... they fight ... <accent>/ai ml data stop");
         reply(sender, "   <white>Stopping sends every capture to the service straight away.");
         reply(sender, "   <white>By default one capture becomes two sessions, one per schema:");
         reply(sender, "   <accent>old<white> is the window columns, which the column models read;");
         reply(sender, "   <accent>new<white> is those plus the raw ticks, which the trajectory model reads.");
-        reply(sender, "   <white>Name one - <accent>/oai data train old<white> - only to record just it.");
+        reply(sender, "   <white>Name one - <accent>/ai ml data train old<white> - only to record just it.");
         reply(sender, "   <white>Two or three short sessions per player beats one long one.");
         reply(sender, "<white>Also: <accent>list<white>, <accent>rem &lt;player&gt;<white> (off the roster),");
         reply(sender, "<white><accent>delete cheater|legit &lt;player&gt;<white> (drop stored data).");

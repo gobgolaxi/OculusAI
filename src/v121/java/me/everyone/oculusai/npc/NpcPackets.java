@@ -3,6 +3,7 @@ package me.everyone.oculusai.npc;
 import com.comphenix.protocol.PacketType;
 import com.comphenix.protocol.ProtocolLibrary;
 import com.comphenix.protocol.events.PacketContainer;
+import com.comphenix.protocol.utility.MinecraftVersion;
 import com.comphenix.protocol.wrappers.EnumWrappers.ItemSlot;
 import com.comphenix.protocol.wrappers.EnumWrappers.NativeGameMode;
 import com.comphenix.protocol.wrappers.EnumWrappers.PlayerInfoAction;
@@ -22,6 +23,8 @@ import org.bukkit.plugin.java.JavaPlugin;
 
 public final class NpcPackets implements NpcProtocol {
 
+    private static final int NPC_TAB_ORDER = -1;
+
     /** Packet types this server build will not let ProtocolLib construct.
      *
      * <p>ProtocolLib builds an outgoing packet by instantiating the server's
@@ -37,18 +40,23 @@ public final class NpcPackets implements NpcProtocol {
     private final Set<PacketType> unsupported = ConcurrentHashMap.newKeySet();
 
     @Override
-    public void spawn(Player viewer, Npc npc) {
+    public void spawn(Player viewer, Npc npc, String tabName) {
         PacketContainer info = packet(PacketType.Play.Server.PLAYER_INFO);
         if (info == null) {
             return;
         }
-        info.getPlayerInfoActions().write(0, EnumSet.of(
+        EnumSet<PlayerInfoAction> actions = EnumSet.of(
                 PlayerInfoAction.ADD_PLAYER,
                 PlayerInfoAction.UPDATE_LISTED,
-                PlayerInfoAction.UPDATE_GAME_MODE));
+                PlayerInfoAction.UPDATE_GAME_MODE,
+                PlayerInfoAction.UPDATE_DISPLAY_NAME);
+        if (MinecraftVersion.getCurrentVersion().isAtLeast(MinecraftVersion.v1_21_2)) {
+            actions.add(PlayerInfoAction.UPDATE_LIST_ORDER);
+        }
+        info.getPlayerInfoActions().write(0, actions);
         info.getPlayerInfoDataLists().write(1, List.of(new PlayerInfoData(
                 npc.uuid(), 0, true, NativeGameMode.SURVIVAL, npc.profile(),
-                WrappedChatComponent.fromText(npc.name()))));
+                WrappedChatComponent.fromText(tabName), NPC_TAB_ORDER, null)));
         send(viewer, info);
 
         PacketContainer spawn = packet(PacketType.Play.Server.SPAWN_ENTITY);
@@ -66,6 +74,19 @@ public final class NpcPackets implements NpcProtocol {
         send(viewer, spawn);
 
         look(viewer, npc);
+    }
+
+    @Override
+    public void tabName(Player viewer, Npc npc, String tabName) {
+        PacketContainer info = packet(PacketType.Play.Server.PLAYER_INFO);
+        if (info == null) {
+            return;
+        }
+        info.getPlayerInfoActions().write(0, EnumSet.of(PlayerInfoAction.UPDATE_DISPLAY_NAME));
+        info.getPlayerInfoDataLists().write(1, List.of(new PlayerInfoData(
+                npc.uuid(), 0, true, NativeGameMode.SURVIVAL, npc.profile(),
+                WrappedChatComponent.fromText(tabName))));
+        send(viewer, info);
     }
 
     @Override
@@ -114,7 +135,7 @@ public final class NpcPackets implements NpcProtocol {
         packet.getIntegers().write(0, npc.entityId());
         packet.getShorts().write(0, delta(dx)).write(1, delta(dy)).write(2, delta(dz));
         packet.getBytes().write(0, angle(npc.yaw())).write(1, angle(npc.pitch()));
-        packet.getBooleans().write(0, true);
+        packet.getBooleans().write(0, !npc.airborne());
         send(viewer, packet);
     }
 
@@ -131,7 +152,7 @@ public final class NpcPackets implements NpcProtocol {
         if (body != null) {
             body.getIntegers().write(0, npc.entityId());
             body.getBytes().write(0, angle(npc.yaw())).write(1, angle(npc.pitch()));
-            body.getBooleans().write(0, true);
+            body.getBooleans().write(0, !npc.airborne());
             send(viewer, body);
         }
     }

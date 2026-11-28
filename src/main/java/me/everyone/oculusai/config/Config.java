@@ -10,11 +10,22 @@ import org.bukkit.configuration.file.FileConfiguration;
 
 public final class Config implements Service {
 
+    public static final String DEFAULT_KICK_MESSAGE = "[oculusai.space] You are suspected of using cheats. "
+            + "If you believe this is a mistake, please contact a server administrator.";
+    private static final int DEFAULT_AIM_SMOOTH_WINDOWS = 2;
+    private static final double DEFAULT_BUFFER_GAIN = 8.0D;
+    private static final double DEFAULT_BUFFER_DECAY = 1.5D;
+    private static final double DEFAULT_BUFFER_MAX = 20.0D;
+    private static final double DEFAULT_ALERT_AT = 11.0D;
+    private static final double DEFAULT_PUNISH_AT = 15.0D;
+    private static final long DEFAULT_AIM_ALERT_COOLDOWN_MS = 2_000L;
+
     private final OculusAI plugin;
 
     private String prefix = "";
     private String language = "ru";
     private String apiUrl = "https://oculusai.space";
+    private String arenaUrl = apiUrl;
     private int apiTimeoutMs = 1500;
     private String apiKey = "";
     private String site = "https://oculusai.space";
@@ -26,27 +37,28 @@ public final class Config implements Service {
     private double minRotation = 5.0D;
     private double minAttackRotation = 2.5D;
     private int runningHorizon = 15;
-    private int smoothWindows = 3;
+    private int smoothWindows = DEFAULT_AIM_SMOOTH_WINDOWS;
     private boolean updateEnabled = true;
     private boolean updateDownload = true;
     private int updateCheckHours = 6;
     private int updateRemindSeconds = 15;
 
     private double suspicion = 0.5D;
-    private double gain = 1.0D;
-    private double decay = 1.4D;
+    private double gain = DEFAULT_BUFFER_GAIN;
+    private double decay = DEFAULT_BUFFER_DECAY;
     private double bufferLeak = 0.4D;
-    private double bufferMax = 10.0D;
+    private double bufferMax = DEFAULT_BUFFER_MAX;
     private double bufferMaxStep = 0.0D;
-    private double alertAt = 1.7D;
-    private double punishAt = 5.0D;
-    private long alertCooldownMs = 10000L;
+    private double alertAt = DEFAULT_ALERT_AT;
+    private double punishAt = DEFAULT_PUNISH_AT;
+    private long alertCooldownMs = DEFAULT_AIM_ALERT_COOLDOWN_MS;
     private String alertSound = "BLOCK_NOTE_BLOCK_BELL";
     private float alertSoundVolume = 1.0F;
     private float alertSoundPitch = 1.2F;
     private String alertSymbol = "⚠";
 
     private boolean punishmentEnabled = false;
+    private long firstJoinGraceMs = 300_000L;
     private String punishmentCommand = "";
     private String punishmentBroadcast = "";
     private long punishmentCooldownMs = 60_000L;
@@ -54,7 +66,7 @@ public final class Config implements Service {
     private boolean punishmentStrip = false;
     private int punishmentBanAfter = 0;
     private String punishmentBanCommand = "";
-    private String punishmentKickMessage = "Cheat detected";
+    private String punishmentKickMessage = DEFAULT_KICK_MESSAGE;
     private String punishmentAnimation = Animations.DEFAULT;
 
     private int progressSeconds = 15;
@@ -92,9 +104,9 @@ public final class Config implements Service {
     private long checkHitboxCooldownMs = 5000L;
     private boolean checkHitboxTestOnly = false;
     private boolean checkAimEnabled = true;
-    private int checkAimSmoothWindows = 3;
+    private int checkAimSmoothWindows = DEFAULT_AIM_SMOOTH_WINDOWS;
     private int checkAimConfirmations = 1;
-    private long checkAimCooldownMs = 10000L;
+    private long checkAimCooldownMs = DEFAULT_AIM_ALERT_COOLDOWN_MS;
     private boolean checkAimTestOnly = false;
     private boolean checkAimResetAfterCombat = true;
     private long checkAimResetAfterMs = 8000L;
@@ -139,6 +151,8 @@ public final class Config implements Service {
         // real API without editing anything, and a local instance is the case
         // that sets the field.
         apiUrl = sanitizeUrl(url == null || url.isBlank() ? site : url);
+        String arena = config.getString("api.arena-url", "");
+        arenaUrl = arena == null || arena.isBlank() ? apiUrl : sanitizeUrl(arena);
         apiTimeoutMs = Math.max(250, Math.min(60_000,
                 config.getInt("api.timeout-ms", 1500)));
         apiKey = config.getString("api.key", "");
@@ -151,7 +165,7 @@ public final class Config implements Service {
         minRotation = config.getDouble("analysis.min-rotation", 5.0D);
         minAttackRotation = config.getDouble("analysis.min-attack-rotation", 2.5D);
         runningHorizon = Math.max(0, config.getInt("analysis.running-horizon", 15));
-        smoothWindows = Math.max(1, config.getInt("buffer.smooth-windows", 3));
+        smoothWindows = Math.max(1, config.getInt("buffer.smooth-windows", DEFAULT_AIM_SMOOTH_WINDOWS));
         updateEnabled = config.getBoolean("update.enabled", true);
         updateDownload = config.getBoolean("update.download", true);
         updateCheckHours = Math.max(1, config.getInt("update.check-hours", 6));
@@ -160,20 +174,21 @@ public final class Config implements Service {
         updateRemindSeconds = Math.max(0, config.getInt("update.remind-seconds", 15));
 
         suspicion = clamp(config.getDouble("buffer.suspicion", 0.5D), 0.0D, 1.0D);
-        gain = Math.max(0.01D, config.getDouble("buffer.gain", 1.0D));
-        decay = Math.max(0.01D, config.getDouble("buffer.decay", 1.4D));
+        gain = Math.max(0.01D, config.getDouble("buffer.gain", DEFAULT_BUFFER_GAIN));
+        decay = Math.max(0.01D, config.getDouble("buffer.decay", DEFAULT_BUFFER_DECAY));
         bufferLeak = clamp(config.getDouble("buffer.leak", 0.4D), 0.0D, 0.95D);
-        bufferMax = Math.max(0.1D, config.getDouble("buffer.max", 10.0D));
+        bufferMax = Math.max(0.1D, config.getDouble("buffer.max", DEFAULT_BUFFER_MAX));
         bufferMaxStep = Math.max(0.0D, config.getDouble("buffer.max-step", 0.0D));
-        alertAt = Math.max(0.0D, config.getDouble("buffer.alert-at", 1.7D));
-        punishAt = Math.max(alertAt, config.getDouble("buffer.punish-at", 5.0D));
-        alertCooldownMs = Math.max(0L, config.getLong("buffer.alert-cooldown-ms", 10000L));
+        alertAt = Math.max(0.0D, config.getDouble("buffer.alert-at", DEFAULT_ALERT_AT));
+        punishAt = Math.max(alertAt, config.getDouble("buffer.punish-at", DEFAULT_PUNISH_AT));
+        alertCooldownMs = Math.max(0L, config.getLong("buffer.alert-cooldown-ms", DEFAULT_AIM_ALERT_COOLDOWN_MS));
         alertSound = config.getString("buffer.alert-sound", "BLOCK_NOTE_BLOCK_BELL");
         alertSoundVolume = (float) config.getDouble("buffer.alert-sound-volume", 1.0D);
         alertSoundPitch = (float) config.getDouble("buffer.alert-sound-pitch", 1.2D);
         alertSymbol = config.getString("display.alert-symbol", "⚠");
 
         punishmentEnabled = config.getBoolean("punishment.enabled", false);
+        firstJoinGraceMs = Math.max(0, config.getInt("punishment.time-for-suspicion", 300)) * 1000L;
         punishmentCommand = config.getString("punishment.command", "");
         punishmentBroadcast = config.getString("punishment.broadcast", "");
         punishmentCooldownMs = Math.max(0L,
@@ -183,7 +198,9 @@ public final class Config implements Service {
         punishmentStrip = config.getBoolean("punishment.strip", false);
         punishmentBanAfter = Math.max(0, config.getInt("punishment.ban-after", 0));
         punishmentBanCommand = config.getString("punishment.ban-command", "");
-        punishmentKickMessage = config.getString("punishment.kick-message", "Cheat detected");
+        String kickMessage = config.getString("punishment.kick-message", DEFAULT_KICK_MESSAGE);
+        punishmentKickMessage = kickMessage.isBlank() || kickMessage.trim().equals("Cheat detected")
+                ? DEFAULT_KICK_MESSAGE : kickMessage;
         punishmentAnimation = Animations.normalise(config.getString("punishment.animation", Animations.DEFAULT));
 
         progressSeconds = config.getInt("recording.progress-seconds", 15);
@@ -299,6 +316,10 @@ public final class Config implements Service {
 
     public String language() {
         return language;
+    }
+
+    public String arenaUrl() {
+        return arenaUrl;
     }
 
     public String apiUrl() {
@@ -428,6 +449,10 @@ public final class Config implements Service {
 
     public boolean punishmentEnabled() {
         return punishmentEnabled;
+    }
+
+    public long firstJoinGraceMs() {
+        return firstJoinGraceMs;
     }
 
     /** What the punished player is shown on their way out, and the reason

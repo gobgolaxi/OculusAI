@@ -1031,7 +1031,6 @@ public final class Hud implements Service {
         var readings = target.readings();
         placeholders.put("avg", me.everyone.oculusai.core.Values.average(readings));
         placeholders.put("recent", me.everyone.oculusai.core.Values.recent(readings));
-        placeholders.put("groups", me.everyone.oculusai.core.Values.groups(target.lastGroups()));
         placeholders.put("buffer", Msg.round(target.buffer(), 1));
         placeholders.put("max_buffer", Msg.round(plugin.config().bufferMax(), 0));
         placeholders.put("player", target.name());

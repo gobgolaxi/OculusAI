@@ -75,6 +75,7 @@ public final class CrystalTimeline {
     /** Последнее показание кристалльной модели и буфер подозрения по нему -
      *  свои, отдельно от аимовых. */
     private double probability = Double.NaN;
+    private long readingSequence;
     private double buffer;
 
     /** Кристаллы, о которых клиенту сказали: id -> x, y, z. */
@@ -428,7 +429,14 @@ public final class CrystalTimeline {
                                               double decay, double leak, double max,
                                               double maxStep) {
         probability = value;
+        readingSequence++;
         buffer = SuspicionBuffer.add(buffer, value, suspicion, gain, decay, leak, max, maxStep);
+    }
+
+    public record Reading(long sequence, double probability, double buffer) {}
+
+    public synchronized Reading reading() {
+        return new Reading(readingSequence, probability, buffer);
     }
 
     public synchronized double probability() {

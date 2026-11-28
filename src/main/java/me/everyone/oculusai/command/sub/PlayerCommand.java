@@ -2,11 +2,10 @@ package me.everyone.oculusai.command.sub;
 
 import java.util.List;
 import java.util.Map;
-import java.util.UUID;
+import java.util.stream.Collectors;
 import me.everyone.oculusai.OculusAI;
 import me.everyone.oculusai.command.SubCommand;
 import me.everyone.oculusai.player.PlayerData;
-import me.everyone.oculusai.storage.JournalStore;
 import me.everyone.oculusai.core.Msg;
 import org.bukkit.command.CommandSender;
 
@@ -30,72 +29,34 @@ public final class PlayerCommand extends SubCommand {
             return;
         }
 
-        double max = plugin.config().bufferMax();
-
-        replyKey(sender, "player-cmd.header", Map.of("player", data.name()));
-        replyKey(sender, "player-cmd.buffer", Map.of(
-                "value", Msg.round(data.buffer(), 1),
-                "max", Msg.round(max, 0)));
-        replyKey(sender, "player-cmd.probability", Map.of(
-                "value", Msg.probability(data.displayProbability(
-                        !plugin.detection().mathEnabled()))));
-        replyKey(sender, "player-cmd.windows", Map.of(
-                "value", Integer.toString(data.windowsAnalysed())));
-
-        if (data.inCombat(plugin.config().combatMs())) {
-            replyKey(sender, "player-cmd.in-combat");
-        } else {
-            replyKey(sender, "player-cmd.not-in-combat");
-        }
-
-        if (data.recording()) {
-            replyKey(sender, "player-cmd.recording", Map.of(
-                    "value", Integer.toString(data.recordedCount())));
-        }
-
-        List<Double> history = data.bufferHistory();
-        if (!history.isEmpty()) {
-            replyKey(sender, "player-cmd.buffer-history");
-            StringBuilder sb = new StringBuilder("<white>");
-            for (int i = 0; i < history.size(); i++) {
-                if (i > 0) sb.append("<white>, ");
-                sb.append("<accent>").append(Msg.round(history.get(i), 1));
-            }
-            reply(sender, sb.toString());
-        }
-
-        JournalStore.Entry entry = findJournalEntry(data.uuid());
-        if (entry != null) {
-            replyKey(sender, "player-cmd.journal-header");
-            replyKey(sender, "player-cmd.peak-buffer", Map.of(
-                    "value", Msg.round(entry.peakBuffer(), 1)));
-
-            List<JournalStore.Snapshot> snapshots = entry.history();
-            if (!snapshots.isEmpty()) {
-                replyKey(sender, "player-cmd.prob-history");
-                long now = System.currentTimeMillis();
-                for (JournalStore.Snapshot snap : snapshots) {
-                    long age = (now - snap.capturedAt()) / 1000;
-                    String ageStr = age < 60
-                            ? age + "s"
-                            : (age < 3600 ? (age / 60) + "m" : (age / 3600) + "h");
-                    reply(sender, "<white>- " + ageStr
-                            + " | <accent>" + Msg.probability(snap.probability())
-                            + "<white> | buf <accent>" + Msg.round(snap.buffer(), 1));
-                }
-            }
-        }
-
-        if (data.windowsAnalysed() == 0) {
-            replyKey(sender, "player-cmd.no-data");
-        }
+        plugin.platform().onEntity(data.player(), () -> show(sender, data));
     }
 
-    private JournalStore.Entry findJournalEntry(UUID uuid) {
-        for (JournalStore.Entry e : plugin.journal().entries()) {
-            if (e.uuid().equals(uuid)) return e;
+    private void show(CommandSender sender, PlayerData data) {
+        var player = data.player();
+        String brand = player.getClientBrandName();
+        if (brand != null) {
+            brand = brand.replaceAll("[^\\p{L}\\p{N}_.:/+ -]", "").strip();
+            brand = brand.substring(0, Math.min(brand.length(), 32));
         }
-        return null;
+        int sensitivity = data.estimatedSensitivity();
+        String top = data.topProbabilities().stream().map(Msg::probability)
+                .collect(Collectors.joining(" / "));
+        long seconds = Math.max(0, System.currentTimeMillis() - data.sessionStartedAt()) / 1000;
+        String duration = seconds >= 3600 ? "%dh %02dm".formatted(seconds / 3600, seconds / 60 % 60)
+                : "%dm %02ds".formatted(seconds / 60, seconds % 60);
+
+        replyKey(sender, "player-cmd.header", Map.of("player", data.name()));
+        replyKey(sender, "player-cmd.session-summary", Map.of(
+                "time", duration, "brand", brand == null || brand.isEmpty() ? "—" : brand,
+                "ping", Integer.toString(player.getPing()),
+                "sensitivity", sensitivity < 0 ? "—" : "~" + sensitivity + "%"));
+        replyKey(sender, "player-cmd.detection-summary", Map.of(
+                "buffer", Msg.round(data.buffer(), 1), "max", Msg.round(plugin.config().bufferMax(), 0),
+                "current", data.windowsAnalysed() == 0 ? "—" : Msg.probability(
+                        data.displayProbability(!plugin.detection().mathEnabled())),
+                "windows", Integer.toString(data.windowsAnalysed())));
+        replyKey(sender, "player-cmd.top-summary", Map.of("top", top.isEmpty() ? "—" : top));
     }
 
     @Override

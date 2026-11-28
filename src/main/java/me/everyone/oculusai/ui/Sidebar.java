@@ -42,8 +42,19 @@ public final class Sidebar {
     public Sidebar(String title) {
         this.board = Bukkit.getScoreboardManager().getNewScoreboard();
         this.objective = board.registerNewObjective("oai_side", "dummy", title);
+        hideScoreNumbers();
         this.objective.setDisplaySlot(DisplaySlot.SIDEBAR);
         this.title = title;
+    }
+
+    private void hideScoreNumbers() {
+        try {
+            Class<?> format = Class.forName("io.papermc.paper.scoreboard.numbers.NumberFormat");
+            Object blank = format.getMethod("blank").invoke(null);
+            Objective.class.getMethod("numberFormat", format).invoke(objective, blank);
+        } catch (ReflectiveOperationException ignored) {
+            // Older Paper versions render the score values.
+        }
     }
 
     /** Ставит доску игроку, если у него сейчас другая. */

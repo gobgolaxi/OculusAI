@@ -9,7 +9,7 @@ import org.bukkit.entity.Player;
 public final class DashboardCommand extends SubCommand {
 
     public DashboardCommand(OculusAI plugin) {
-        super(plugin, "dashboard", List.of("gui", "menu"), "oculusai.command",
+        super(plugin, "dashboard", List.of("gui"), "oculusai.command",
                 "/oai dashboard", "Open the moderation dashboard.", true);
     }
 

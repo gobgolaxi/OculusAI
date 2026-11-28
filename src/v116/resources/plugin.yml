@@ -8,7 +8,7 @@ author: everyone
 description: Aim analysis for Paper, backed by a neural network served over HTTP.
 
 depend: [ProtocolLib]
-softdepend: [WorldGuard, WorldEdit]
+softdepend: [WorldGuard, WorldEdit, TAB]
 
 commands:
   oculusai:
@@ -17,6 +17,9 @@ commands:
     aliases: [oai, ai]
 
 permissions:
+  oculusai.testserver.build:
+    description: Place crystals and place or break practice obsidian in Crystal Lab.
+    default: true
   oculusai.command:
     description: Access to /oai.
     default: false

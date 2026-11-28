@@ -43,6 +43,7 @@ public final class ResourcePack implements Service, Listener {
 
     /** Символ плашки PLAYER из пака. */
     public static final String PLAYER = "\uE0A3";
+    public static final String BOT = "\uE0A4";
 
     private static final String BUNDLED = "pack/OculusAI-pack.zip";
     /** Эндпоинт пака на сервисе; адрес сервиса - api.url. */
@@ -57,6 +58,7 @@ public final class ResourcePack implements Service, Listener {
     private final Set<UUID> loaded = ConcurrentHashMap.newKeySet();
     private volatile String url;
     private volatile byte[] hash;
+    private volatile boolean vanillaDelivery;
 
     public ResourcePack(OculusAI plugin) {
         this.plugin = plugin;
@@ -82,12 +84,21 @@ public final class ResourcePack implements Service, Listener {
 
     /** Логотип с пробелом для начала строки, или пусто, если пака у игрока нет. */
     public String logo(Player player) {
+        return logo(player.getUniqueId());
+    }
+
+    String logo(UUID playerId) {
         // Белым: глиф из пака умножается на цвет текста, и в цвете темы
         // серебряный логотип стал бы фиолетовым или золотым.
-        return loaded.contains(player.getUniqueId()) ? "§f" + LOGO + " " : "";
+        return loaded.contains(playerId) ? "§f" + LOGO + " " : "";
+    }
+
+    public String botPrefix(Player player) {
+        return loaded.contains(player.getUniqueId()) ? BOT + " " : "[BOT] ";
     }
 
     private void resolve() {
+        vanillaDelivery = plugin.getConfig().getBoolean("resource-pack.vanilla-delivery", false);
         String configured = plugin.config().packUrl();
         url = configured.isEmpty() ? plugin.config().apiUrl() + PACK_PATH : configured;
         String sha1 = plugin.config().packSha1();
@@ -143,7 +154,7 @@ public final class ResourcePack implements Service, Listener {
     }
 
     private void offer(Player player) {
-        if (!plugin.config().packEnabled() || url == null) {
+        if (!plugin.config().packEnabled() || vanillaDelivery || url == null) {
             return;
         }
         if (plugin.config().packArenaOnly() && !inArena(player)) {
@@ -175,7 +186,8 @@ public final class ResourcePack implements Service, Listener {
 
     @EventHandler(priority = EventPriority.MONITOR)
     public void onStatus(PlayerResourcePackStatusEvent event) {
-        if (!sent.contains(event.getPlayer().getUniqueId()) || !PackSender.ours(event, ID)) {
+        if (!plugin.config().packEnabled() || (!vanillaDelivery
+                && !sent.contains(event.getPlayer().getUniqueId())) || !PackSender.ours(event, ID)) {
             return;
         }
         // По имени, а не по константе: ACCEPTED, DOWNLOADED и прочие
@@ -184,9 +196,12 @@ public final class ResourcePack implements Service, Listener {
         UUID uuid = event.getPlayer().getUniqueId();
         if ("SUCCESSFULLY_LOADED".equals(status)) {
             loaded.add(uuid);
+            plugin.npcs().refreshTab(event.getPlayer());
         } else if (!"ACCEPTED".equals(status) && !"DOWNLOADED".equals(status)) {
             loaded.remove(uuid);
         }
+        plugin.getLogger().info("OculusAI resource pack for "
+                + event.getPlayer().getName() + ": " + status);
     }
 
     @EventHandler(priority = EventPriority.MONITOR)

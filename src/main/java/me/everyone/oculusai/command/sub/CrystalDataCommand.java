@@ -11,7 +11,7 @@ import me.everyone.oculusai.player.PlayerData;
 import me.everyone.oculusai.storage.CrystalDataset;
 import org.bukkit.command.CommandSender;
 
-/** /oai datacrystal - запись кристалльного датасета (схема 8).
+/** /ai ml crystal - запись кристалльного датасета (схема 8).
  *
  * <p>Повторяет /oai data, но со своим списком игроков и своим пулом: окна
  * режутся вокруг постановок и ударов по кристаллам, а не каждые полсекунды
@@ -22,7 +22,7 @@ public final class CrystalDataCommand extends SubCommand {
 
     public CrystalDataCommand(OculusAI plugin) {
         super(plugin, "datacrystal", List.of("crystaldata"), "oculusai.data",
-                "/oai datacrystal add|rem|train|stop|list",
+                "/ai ml crystal add|rem|train|stop|list",
                 "Record the crystal PvP dataset (CrystalAura, AutoCrystal).", false);
     }
 

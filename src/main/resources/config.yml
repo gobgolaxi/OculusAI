@@ -5,6 +5,8 @@ theme:
   name: "aurora"
 
 api:
+  # Optional separate API address for the official test-server sign-in and Dev.
+  arena-url: ""
   # Адрес сервиса. Пусто означает публичный сервис - тот же, что в api.site;
   # свой адрес нужен только для локального инстанса.
   url: "https://oculusai.space"
@@ -60,24 +62,18 @@ analysis:
   running-horizon: 15
 
 buffer:
-  # Сколько последних показаний брать медианой перед тем, как кормить буфер.
-  # Окно это полсекунды боя и может содержать один удар, а при одном ударе
-  # часть колонок вырождается - aim_error_std тождественно нуль - поэтому
-  # отдельное показание дрожит сильнее, чем поведение игрока. Медиана по трём
-  # окнам режет дрожание примерно вдвое и не стоит ничего: на всех записанных
-  # читерских сессиях кик по-прежнему наступает во всех 47 и с той же медианой
-  # в 5 секунд. 1 - без сглаживания.
-  smooth-windows: 3
+  # Запасное значение для checks.aim.smooth-windows. 1 — без сглаживания.
+  smooth-windows: 2
   suspicion: 0.5
-  gain: 1.5
-  decay: 1.4
+  gain: 8.0
+  decay: 1.5
   # Какую долю буфера теряет показание ниже порога подозрительности. Без
   # этого буфер, набранный за пару секунд читом, почти не спадал, пока
   # следующее окно было чуть ниже порога: расстояние до порога мало, значит
   # и вычиталось мало, и честный удар через секунду после чита уходил в алерт
   # с низкой вероятностью в строке. 0 - старое поведение без утечки.
   leak: 0.4
-  max: 10.0
+  max: 20.0
   # Потолок на то, сколько одно показание может прибавить к буферу.
   #
   # Без потолка одно-единственное окно может дотянуть буфер до алерта с нуля:
@@ -94,15 +90,18 @@ buffer:
   #
   # 0 - без потолка, ровно старое поведение.
   max-step: 0.0
-  alert-at: 1.7
-  punish-at: 5.0
-  alert-cooldown-ms: 10000
+  alert-at: 11.0
+  punish-at: 15.0
+  alert-cooldown-ms: 2000
 
 display:
   alert-symbol: "⚠"
 
 punishment:
   enabled: true
+  # Секунды после первого входа без автонаказаний. Анализ и алерты работают.
+  # Повторный вход таймер не сбрасывает. 0 — отключить защиту.
+  time-for-suspicion: 300
   # Выполняется от имени консоли. Пусто — наказание делает сам плагин: см.
   # strip ниже.
   command: ""
@@ -116,12 +115,11 @@ punishment:
   # Что видит наказанный на экране отключения, и с какой причиной
   # записывается бан, когда банит сам плагин. MiniMessage и те же
   # подстановки, что в broadcast: %player%, %probability%, %buffer%,
-  # %punishments%. Пусто — вернётся "Cheat detected": выкидывать игрока с
-  # пустым экраном хуже, чем со скучной строкой.
+  # %punishments%. Пустое поле использует сообщение плагина по умолчанию.
   #
   # Эта же строка идёт причиной по умолчанию для /oai kick и /oai ban, когда
   # причина не написана в команде.
-  kick-message: "Cheat detected"
+  kick-message: "[oculusai.space] You are suspected of using cheats. If you believe this is a mistake, please contact a server administrator."
   broadcast: "<red>%player% <gray>removed after <white>%buffer%<gray> buffer"
   # Не даёт одному и тому же игроку получать наказание на каждом алерте.
   cooldown-ms: 60000
@@ -187,8 +185,13 @@ history:
   retention-days: 30
 
 test-server:
+  require-site-login: false
+  # Offline clients are accepted only on a server bound to loopback.
+  allow-local-offline: false
   enabled: false
   world: "oculusai_test"
+  # Построить сланцевую цитадель вокруг X=1024, Z=1024 в выделенном мире арены.
+  built-in-arena: false
   scoreboard-refresh-ticks: 100
   model-refresh-seconds: 30
 
@@ -241,7 +244,7 @@ checks:
     # Smoothness: сколько последних окон усреднять перед подачей в буфер.
     # 1 - без сглаживания. Старый ключ buffer.smooth-windows читается как
     # запасной вариант, если этого ключа ещё нет.
-    smooth-windows: 3
+    smooth-windows: 2
     # Сбрасывать буфер, когда игрок затих: и новых окон нет, и он не бьёт
     # дольше reset-after-ms. Тогда старые показания больше не описывают то,
     # что он делает сейчас, и следующая драка начинается с нуля, а не с пика
@@ -255,7 +258,7 @@ checks:
     # меньше analysis.combat-ticks.
     reset-after-ms: 8000
     confirmations: 1
-    cooldown-ms: 10000
+    cooldown-ms: 2000
     test-only: false
 
 # Реплей последних секунд перед наказанием.

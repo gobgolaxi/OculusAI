@@ -38,12 +38,14 @@ public final class Monitor implements Service {
         private final String id;
         private final CommandSender sender;
         private final List<String> names;
+        private final boolean crystal;
         private int lines;
 
-        private Session(String id, CommandSender sender, List<String> names) {
+        private Session(String id, CommandSender sender, List<String> names, boolean crystal) {
             this.id = id;
             this.sender = sender;
             this.names = names;
+            this.crystal = crystal;
         }
     }
 
@@ -55,13 +57,8 @@ public final class Monitor implements Service {
      *  /oai monitor is a private feed per operator, not a staff broadcast and
      *  not a single feed two admins have to fight over. */
     private final Set<String> globalWatchers = ConcurrentHashMap.newKeySet();
-    /** Ticks since the watch was switched on - used to say "nobody" now and then. */
-    private int globalTicks;
-    /** Кто смотрит отладочную ленту /oai monitor data. Не сохраняется: это
-     *  инструмент на время разбора боя, а не постоянная подписка. */
-    private final Set<String> dataWatchers = ConcurrentHashMap.newKeySet();
-    /** Какое окно каждого игрока уже напечатано - строка идёт одна на окно. */
-    private final Map<UUID, Long> dataPrinted = new ConcurrentHashMap<>();
+    private final Map<UUID, Long> aimPrinted = new ConcurrentHashMap<>();
+    private final Map<UUID, Long> crystalPrinted = new ConcurrentHashMap<>();
 
     public Monitor(OculusAI plugin) {
         this.plugin = plugin;
@@ -70,7 +67,6 @@ public final class Monitor implements Service {
     @Override
     public void enable() {
         loadGlobalWatchers();
-        globalTicks = 0;
         task = plugin.ticks().every(PERIOD_TICKS, this::tick);
     }
 
@@ -79,7 +75,6 @@ public final class Monitor implements Service {
         // /oai reload keeps the watch the operator turned on; the state file
         // is the source of truth, config.yml is the first-run default.
         loadGlobalWatchers();
-        globalTicks = 0;
     }
 
     /** Reads who was watching when the server last stopped: one recipient per
@@ -139,8 +134,8 @@ public final class Monitor implements Service {
         }
         sessions.clear();
         globalWatchers.clear();
-        dataWatchers.clear();
-        dataPrinted.clear();
+        aimPrinted.clear();
+        crystalPrinted.clear();
     }
 
     /** Whether anybody at all is on the watch over everybody. */
@@ -167,7 +162,6 @@ public final class Monitor implements Service {
         if (on) {
             globalWatchers.add(id);
         }
-        globalTicks = 0;
         saveGlobal();
         return on;
     }
@@ -206,8 +200,27 @@ public final class Monitor implements Service {
     }
 
     public void start(CommandSender sender, List<String> names) {
-        Session session = new Session(idOf(sender), sender, List.copyOf(names));
+        start(sender, names, false);
+    }
+
+    public void startCrystal(CommandSender sender, List<String> names) {
+        start(sender, names, true);
+    }
+
+    private void start(CommandSender sender, List<String> names, boolean crystal) {
+        Session session = new Session(idOf(sender), sender, List.copyOf(names), crystal);
         sessions.put(session.id, session);
+    }
+
+    public boolean toggleCrystal(CommandSender sender) {
+        String id = idOf(sender);
+        Session current = sessions.get(id);
+        if (current != null && current.crystal) {
+            sessions.remove(id);
+            return false;
+        }
+        startCrystal(sender, List.of());
+        return true;
     }
 
     public boolean stop(CommandSender sender) {
@@ -216,24 +229,13 @@ public final class Monitor implements Service {
 
     public void forget(UUID uuid) {
         sessions.remove(uuid.toString());
-    }
-
-    /** Включает и выключает отладочную ленту для этого отправителя. */
-    public boolean toggleData(CommandSender sender) {
-        String id = idOf(sender);
-        boolean on = !dataWatchers.remove(id);
-        if (on) {
-            dataWatchers.add(id);
-        }
-        return on;
+        aimPrinted.remove(uuid);
+        crystalPrinted.remove(uuid);
     }
 
     private void tick() {
         if (!globalWatchers.isEmpty()) {
-            broadcastPvp();
-        }
-        if (!dataWatchers.isEmpty()) {
-            broadcastData();
+            broadcastCombat();
         }
         for (Session session : new ArrayList<>(sessions.values())) {
             if (session.sender instanceof Player player && !player.isOnline()) {
@@ -248,67 +250,6 @@ public final class Monitor implements Service {
         }
     }
 
-    /** The watch over everybody: who is fighting right now, and how they read.
-     *
-     * <p>Only hits on other players count - the plugin does not record a swing
-     * at a mob as combat at all - so this is the list of people actually in a
-     * fight, not the list of people swinging at things. */
-    private void broadcastPvp() {
-        // A watcher may be offline - they logged off with the watch on, and it
-        // is kept so it comes back with them. With none of them reachable
-        // there is nobody to write to, and sorting every fighter once a second
-        // for a discarded string is work for nothing.
-        List<CommandSender> targets = new ArrayList<>();
-        for (String id : globalWatchers) {
-            CommandSender watcher = senderOf(id);
-            if (watcher != null) {
-                targets.add(watcher);
-            }
-        }
-        if (targets.isEmpty()) {
-            return;
-        }
-
-        List<PlayerData> rows = new ArrayList<>();
-        long window = plugin.config().monitorPvpMs();
-        for (PlayerData data : plugin.data().all()) {
-            if (data.inCombat(window)) {
-                rows.add(data);
-            }
-        }
-        rows.sort(Comparator.comparingDouble(PlayerData::buffer).reversed());
-
-        String frame;
-        if (rows.isEmpty()) {
-            // Nothing happens most of the time. Saying so every second would
-            // bury the chat, so it is said once in a while - enough to show
-            // that the watch is alive.
-            if (globalTicks % 5 != 0) {
-                globalTicks++;
-                return;
-            }
-            frame = Msg.parse(plugin.config().prefix() + plugin.lang().text("monitor-cmd.pvp-none"));
-        } else {
-            // Без заголовка: в чате нужны сами строки, а не счётчик над ними.
-            StringBuilder out = new StringBuilder();
-            for (int i = 0; i < rows.size(); i++) {
-                if (i > 0) {
-                    out.append('\n');
-                }
-                out.append(pvpRow(rows.get(i)));
-            }
-            frame = Msg.parse(out.toString());
-        }
-        globalTicks++;
-
-        // This is a private chat watch: only the operators who turned it on
-        // get the frames. The console is among them only when the console
-        // itself asked for the watch with /oai monitor.
-        for (CommandSender watcher : targets) {
-            watcher.sendMessage(frame);
-        }
-    }
-
     /** Префикс античита, модель, ник и показание числом в цвете детекта. */
     private String pvpRow(PlayerData data) {
         double probability = shownProbability(data);
@@ -316,18 +257,15 @@ public final class Monitor implements Service {
                 ? "<dark_gray>-"
                 : "<" + Msg.heatColour(probability) + ">" + Msg.probability(probability);
         return plugin.config().prefix() + Msg.parse(plugin.theme().resolveAccent(
-                "<accent>" + modelName() + " <white>" + data.name() + " " + value));
+                "<accent>" + modelName(data) + " <white>" + data.name() + " " + value));
     }
 
-    /** Одна строка на каждое новое окно каждого, кто в бою: ник, сглаженное
-     *  и сырое показание, буфер, группы признаков этого окна и номер окна.
-     *  Окна приходят чаще раза в секунду, поэтому за тик печатается только
-     *  последнее - промежуточные видны по номеру. */
-    private void broadcastData() {
+    /** One line per player and check for the latest new prediction. */
+    private void broadcastCombat() {
         List<CommandSender> targets = new ArrayList<>();
-        for (String id : dataWatchers) {
+        for (String id : globalWatchers) {
             CommandSender watcher = senderOf(id);
-            if (watcher != null) {
+            if (watcher != null && watcher.hasPermission("oculusai.alerts")) {
                 targets.add(watcher);
             }
         }
@@ -338,14 +276,18 @@ public final class Monitor implements Service {
         List<String> lines = new ArrayList<>();
         for (PlayerData data : plugin.data().all()) {
             long at = data.lastProbabilityMs();
-            if (at <= 0L || !data.inCombat(window)) {
-                continue;
+            if (at > 0L && data.inCombat(window)
+                    && !Long.valueOf(at).equals(aimPrinted.put(data.uuid(), at))) {
+                lines.add(aimRow(data));
             }
-            Long printed = dataPrinted.put(data.uuid(), at);
-            if (printed != null && printed == at) {
-                continue;
+            var crystal = data.crystal().reading();
+            if (Double.isFinite(crystal.probability())
+                    && !Long.valueOf(crystal.sequence()).equals(crystalPrinted.put(data.uuid(), crystal.sequence()))) {
+                lines.add("<accent>Crystal <white>" + data.name()
+                        + " <gray>p <" + Msg.heatColour(crystal.probability()) + ">"
+                        + Msg.probability(crystal.probability())
+                        + " <gray>buf <white>" + Msg.round(crystal.buffer(), 1));
             }
-            lines.add(dataRow(data));
         }
         if (lines.isEmpty()) {
             return;
@@ -356,21 +298,25 @@ public final class Monitor implements Service {
         }
     }
 
-    private String dataRow(PlayerData data) {
+    private String aimRow(PlayerData data) {
         double smoothed = data.probability();
         double raw = data.rawProbability();
-        // Коротко, чтобы строка не переносилась: сглаженное/сырое, буфер,
-        // группы окна, номер окна. "CleanBug_9 .24/.31 b1.2 | R.42 A.00 ... #184"
-        return "<accent>" + data.name()
-                + " <" + Msg.heatColour(smoothed) + ">" + me.everyone.oculusai.core.Values.shortValue(smoothed)
-                + "<dark_gray>/<" + Msg.heatColour(raw) + ">" + me.everyone.oculusai.core.Values.shortValue(raw)
-                + " <gray>b<white>" + Msg.round(data.buffer(), 1)
-                + " <dark_gray>| " + me.everyone.oculusai.core.Values.groupsShort(data.latestGroups())
+        return "<accent>Aim <white>" + data.name()
+                + " <gray>p <" + Msg.heatColour(smoothed) + ">" + Msg.probability(smoothed)
+                + " <gray>raw <" + Msg.heatColour(raw) + ">" + Msg.probability(raw)
+                + " <gray>buf <white>" + Msg.round(data.buffer(), 1)
                 + " <dark_gray>#" + data.windowsAnalysed();
     }
 
-    /** Имя модели, которой сервис считает этот сервер. */
-    private String modelName() {
+    /** Dev назначается конкретному игроку, остальные используют модель сервера. */
+    private String modelName(PlayerData data) {
+        if (!plugin.testServer().devModel(data.uuid()).isEmpty()) {
+            return "Oculus Dev";
+        }
+        String active = plugin.api().activeModelName();
+        if (!active.isBlank()) {
+            return active.replace("<", "").replace(">", "");
+        }
         String tier = plugin.api().serviceModel();
         if ("fast".equalsIgnoreCase(tier)) {
             return "Monolith Fast";
@@ -385,7 +331,9 @@ public final class Monitor implements Service {
         List<PlayerData> rows = new ArrayList<>();
         if (session.names.isEmpty()) {
             for (PlayerData data : plugin.data().all()) {
-                if (data.windowsAnalysed() > 0 || data.buffer() > 0.0D) {
+                if (session.crystal
+                        ? (!Double.isNaN(data.crystal().probability()) || data.crystal().buffer() > 0.0D)
+                        : (data.windowsAnalysed() > 0 || data.buffer() > 0.0D)) {
                     rows.add(data);
                 }
             }
@@ -397,7 +345,9 @@ public final class Monitor implements Service {
                 }
             }
         }
-        rows.sort(Comparator.comparingDouble(PlayerData::buffer).reversed());
+        rows.sort(session.crystal
+                ? Comparator.comparingDouble((PlayerData data) -> data.crystal().buffer()).reversed()
+                : Comparator.comparingDouble(PlayerData::buffer).reversed());
 
         StringBuilder out = new StringBuilder();
         if (session.lines % HEADER_EVERY == 0) {
@@ -418,7 +368,7 @@ public final class Monitor implements Service {
             if (shown >= MAX_ROWS) {
                 break;
             }
-            out.append('\n').append(row(data));
+            out.append('\n').append(session.crystal ? crystalRow(data) : row(data));
             shown++;
         }
         if (shown < rows.size()) {
@@ -432,7 +382,20 @@ public final class Monitor implements Service {
         return pvpRow(data);
     }
 
+    private String crystalRow(PlayerData data) {
+        double probability = data.crystal().probability();
+        String value = Double.isNaN(probability)
+                ? "<dark_gray>-"
+                : "<" + Msg.heatColour(probability) + ">" + Msg.probability(probability);
+        return plugin.config().prefix() + Msg.parse(plugin.theme().resolveAccent(
+                "<accent>Crystal <white>" + data.name() + " " + value
+                        + " <gray>buffer <white>" + Msg.round(data.crystal().buffer(), 1)));
+    }
+
     private double shownProbability(PlayerData data) {
+        if (!plugin.api().acceptsModel(data.uuid(), data.aimModelId())) {
+            return Double.NaN;
+        }
         return data.displayProbability(!plugin.detection().mathEnabled());
     }
 

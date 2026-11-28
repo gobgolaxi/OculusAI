@@ -22,7 +22,7 @@ public final class NpcCommand extends SubCommand {
         Player player = (Player) sender;
 
         if (args.length > 0 && (args[0].equalsIgnoreCase("clear") || args[0].equalsIgnoreCase("off"))) {
-            plugin.testServer().clearDummies();
+            plugin.npcs().clearOwned(player.getUniqueId());
             replyKey(sender, "npc.cleared");
             return;
         }

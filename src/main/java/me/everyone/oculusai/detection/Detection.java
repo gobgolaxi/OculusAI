@@ -70,39 +70,43 @@ public final class Detection implements Service {
         }
         for (PlayerData data : plugin.data().all()) {
             Player player = data.player();
-            if (!player.isOnline()) {
-                continue;
-            }
-            // A buffer is evidence about the last few seconds, not a
-            // permanent record, so a player who has stopped fighting must not
-            // carry their peak into the next fight.
-            //
-            // Both halves are needed, and the swing is the important one.
-            // Readings alone stopping does not mean the fight stopped: a
-            // window is dropped whenever it falls under min-rotation, under
-            // min-attack-rotation or under min-attacks, which happens
-            // constantly in a real fight - chasing, missing, drinking, waiting
-            // out a cooldown. Keyed on readings alone and measured against the
-            // two-second combat window, this threw away a buffer of 6.9 in the
-            // middle of a PvP fight, which is also exactly how a cheater who
-            // pauses every few seconds would never reach the punishment
-            // threshold at all.
-            long quiet = plugin.config().checkAimResetAfterMs();
-            if (plugin.config().checkAimResetAfterCombat()
-                    && data.buffer() > 0.0D
-                    && data.idle(quiet)
-                    && !data.inCombat(quiet)) {
-                data.resetBuffer();
-                plugin.alerts().reset(data.uuid(), "aim");
-            }
-            if (plugin.bypass().isBypassed(player)) {
-                continue;
-            }
-            if (plugin.api().excluded(player)) {
-                continue;
-            }
-            analyse(data);
+            plugin.platform().onEntity(player, () -> tickPlayer(data, player));
         }
+    }
+
+    private void tickPlayer(PlayerData data, Player player) {
+        if (!player.isOnline()) {
+            return;
+        }
+        // A buffer is evidence about the last few seconds, not a
+        // permanent record, so a player who has stopped fighting must not
+        // carry their peak into the next fight.
+        //
+        // Both halves are needed, and the swing is the important one.
+        // Readings alone stopping does not mean the fight stopped: a
+        // window is dropped whenever it falls under min-rotation, under
+        // min-attack-rotation or under min-attacks, which happens
+        // constantly in a real fight - chasing, missing, drinking, waiting
+        // out a cooldown. Keyed on readings alone and measured against the
+        // two-second combat window, this threw away a buffer of 6.9 in the
+        // middle of a PvP fight, which is also exactly how a cheater who
+        // pauses every few seconds would never reach the punishment
+        // threshold at all.
+        long quiet = plugin.config().checkAimResetAfterMs();
+        if (plugin.config().checkAimResetAfterCombat()
+                && data.aimCombatId() != null
+                && data.idle(quiet)
+                && !data.inCombat(quiet)) {
+            data.resetBuffer();
+            plugin.alerts().reset(data.uuid(), "aim");
+        }
+        if (plugin.bypass().isBypassed(player)) {
+            return;
+        }
+        if (plugin.api().excluded(player)) {
+            return;
+        }
+        analyse(data);
     }
 
     /** Имена каналов сырого окна, в том порядке, в каком их кладёт
@@ -217,11 +221,14 @@ public final class Detection implements Service {
         data.running().add(aimValues(vector));
         features.putAll(data.running().toMap());
 
-        if (!data.recording() && rotation < plugin.config().minRotation()) {
+        if (rotation < plugin.config().minRotation()) {
             return;
         }
-        if (!data.recording() && attackLinkedRotation(window) < plugin.config().minAttackRotation()) {
+        if (attackLinkedRotation(window) < plugin.config().minAttackRotation()) {
             return;
+        }
+        if (vector.quantaPerTick() > 0) {
+            data.sampleSensitivity(scale / vector.quantaPerTick(), vector.quantumError());
         }
 
         // A window being recorded is written down first and analysed anyway.
@@ -258,20 +265,34 @@ public final class Detection implements Service {
         // Тики едут только если их читает модель на слоте. Сервис говорит это
         // в настройках: 512 чисел на запрос, которые колоночная модель не
         // смотрит, - это трафик раз в секунду на каждого бойца.
-        boolean wantsTicks = plugin.api().predictWantsTicks();
-        CompletableFuture<ApiClient.Prediction> answer = plugin.api().predict(data.uuid(), features,
+        boolean wantsTicks = plugin.api().predictWantsTicks() || plugin.testServer().devWantsTicks(data.uuid());
+        UUID combatId = data.beginAimCombat();
+        CompletableFuture<ApiClient.Prediction> answer = plugin.api().predict(data.uuid(), combatId, features,
                 wantsTicks ? ticks : null, wantsTicks ? TICK_CHANNELS.size() : 0);
         answer.thenAccept(prediction -> {
             if (prediction == null || Double.isNaN(prediction.probability())) {
                 return;
             }
             double probability = prediction.probability();
-            plugin.mainThread().run(() -> {
-                if (!data.recording() && probability < plugin.config().suspicion()) {
+            plugin.platform().onEntity(data.player(), () -> {
+                if (!combatId.equals(data.aimCombatId()) || !data.player().isOnline()
+                        || !plugin.api().acceptsModel(data.uuid(), prediction.modelId())) {
+                    return;
+                }
+                if (data.useAimModel(prediction.modelId())) {
+                    plugin.alerts().reset(data.uuid(), "aim");
+                }
+                data.rawProbability(probability);
+                double smoothed = data.smooth(probability);
+                if (data.warmingAim()) {
+                    data.observeAimProbability(smoothed);
+                    data.scoreRecorded(epoch, row, probability, data.buffer());
+                    return;
+                }
+                if (probability < plugin.config().suspicion()) {
                     data.recordScale(scale);
                 }
-                data.lastGroups(prediction.groups());
-                accept(data, probability, prediction.flags());
+                accept(data, smoothed);
                 // After accept(), so the buffer on the row is the buffer this
                 // window produced rather than the one it started from. The
                 // service derives peak_buffer from this column: taken before,
@@ -312,19 +333,12 @@ public final class Detection implements Service {
         return total;
     }
 
-    private void accept(PlayerData data, double probability, Map<String, Double> flags) {
+    private void accept(PlayerData data, double smoothed) {
         // The buffer integrates the smoothed reading, not the raw one. Recording
         // still gets the raw value - a session is a record of what was measured
         // - but the thing that decides a kick should not be swayed by one
         // degenerate window. This path never depends on mathEnabled: that flag
         // only chooses which probability a live display prints.
-        data.rawProbability(probability);
-        double smoothed = data.smooth(probability);
-        // Причина считается только по окнам, которые буфер поднимают: за них и
-        // будет алерт.
-        if (smoothed >= plugin.config().suspicion()) {
-            data.noteFlags(flags, probability);
-        }
         data.applyProbability(smoothed,
                 plugin.config().suspicion(),
                 plugin.config().gain(),

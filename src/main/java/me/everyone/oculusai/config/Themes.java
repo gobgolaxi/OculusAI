@@ -15,7 +15,7 @@ public final class Themes implements Service {
 
     private final OculusAI plugin;
     private final Map<String, Theme> themes = new LinkedHashMap<>();
-    private Theme current;
+    private volatile Theme current;
 
     public Themes(OculusAI plugin) {
         this.plugin = plugin;
@@ -65,8 +65,9 @@ public final class Themes implements Service {
     }
 
     public String title(String suffix) {
-        return Msg.parse("<gradient:" + current.primary() + ":" + current.secondary()
-                + "><bold>ᴏᴄᴜʟᴜsᴀɪ</bold></gradient> <dark_gray>- <white>" + suffix);
+        String name = "<gradient:" + current.primary() + ":" + current.secondary()
+                + "><bold>ᴏᴄᴜʟᴜsᴀɪ</bold></gradient>";
+        return Msg.parse(suffix.isEmpty() ? name : name + " <dark_gray>- <white>" + suffix);
     }
 
     /** Заменяет тег {@code <accent>} на цвет акцента текущей темы.

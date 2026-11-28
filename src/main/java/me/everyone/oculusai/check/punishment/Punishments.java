@@ -12,6 +12,7 @@ import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.IntConsumer;
 import me.everyone.oculusai.OculusAI;
+import me.everyone.oculusai.config.Config;
 import me.everyone.oculusai.player.PlayerData;
 import me.everyone.oculusai.core.Msg;
 import org.bukkit.Location;
@@ -72,6 +73,13 @@ public final class Punishments implements Service {
             return;
         }
         long now = System.currentTimeMillis();
+        long grace = plugin.config().firstJoinGraceMs();
+        if (grace > 0L) {
+            long firstPlayed = data.player().getFirstPlayed();
+            if (firstPlayed <= 0L || now - firstPlayed < grace) {
+                return;
+            }
+        }
         long cooldown = plugin.config().punishmentCooldownMs();
         Long previous = lastPunished.get(data.uuid());
         if (previous != null && now - previous < cooldown) {
@@ -402,7 +410,7 @@ public final class Punishments implements Service {
      *  with an empty screen. */
     private String reason(Map<String, String> placeholders) {
         String configured = Msg.fill(plugin.config().punishmentKickMessage(), placeholders).trim();
-        return configured.isBlank() ? "Cheat detected" : configured;
+        return configured.isBlank() ? Config.DEFAULT_KICK_MESSAGE : configured;
     }
 
     private void kick(Player player, String reason) {

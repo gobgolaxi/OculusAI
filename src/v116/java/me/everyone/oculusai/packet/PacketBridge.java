@@ -64,11 +64,7 @@ public final class PacketBridge implements Service {
         if (data == null) {
             return;
         }
-        // While the send-off is playing the cheater is frozen: attacks,
-        // looks and positions are all dropped here, so nothing they do from
-        // the moment of the verdict counts. Their own client keeps swinging
-        // and turning on screen - no server can stop that - but the server
-        // never hears any of it.
+        // Freeze server-side input while the send-off controls the view.
         if (plugin.punishments().isHeld(player.getUniqueId())) {
             event.setCancelled(true);
             return;

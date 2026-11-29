@@ -56,7 +56,8 @@ public final class TestServer implements Service, Listener {
     private World world;
     private final List<Entity> welcomeGuide = new CopyOnWriteArrayList<>();
     private final java.util.Map<UUID, EnderCrystal> arenaCrystals = new java.util.concurrent.ConcurrentHashMap<>();
-    private static final double MAX_CRYSTAL_DAMAGE = 6.0D;
+    // Two health points are one heart before armor and enchantments.
+    private static final double MAX_CRYSTAL_DAMAGE = 2.0D;
     private static final String BUILD_PERMISSION = "oculusai.testserver.build";
     private CitadelArena citadel;
     private TickLoop.Handle crystalSweep;
@@ -337,7 +338,7 @@ public final class TestServer implements Service, Listener {
         });
     }
 
-    private static final int REGEN_AMPLIFIER = 254;
+    private static final int REGEN_AMPLIFIER = 1;
 
     void enterArena(Player player) {
         resetPlayer(player);
@@ -580,7 +581,6 @@ public final class TestServer implements Service, Listener {
             }
             return;
         }
-        boolean recording = plugin.datasets().collecting();
         // Логотип слева от заголовка - только тем, у кого загружен пак с ним:
         // у остальных на его месте был бы пустой квадрат.
         // Доска одна на игрока и не подменяется: новая доска на каждое
@@ -592,7 +592,7 @@ public final class TestServer implements Service, Listener {
                 section("Вход на сервер"),
                 sidebarValue("Сайт", "oculusai.space"),
                 Msg.parse("<gray>  Открой ссылку в чате"),
-                Msg.parse("<gray>  и введи код из Minecraft")) : arenaLines(player, profile, model, recording));
+                Msg.parse("<gray>  и введи код из Minecraft")) : arenaLines(player, profile, model));
         sidebar.show(player);
     }
 
@@ -616,7 +616,7 @@ public final class TestServer implements Service, Listener {
         return Msg.parse("<gray>  " + label + " <dark_gray>» ") + plugin.theme().accent(value);
     }
 
-    private List<String> arenaLines(Player player, ArenaAccess.Profile profile, String model, boolean recording) {
+    private List<String> arenaLines(Player player, ArenaAccess.Profile profile, String model) {
         List<String> lines = new java.util.ArrayList<>();
         lines.add(" ");
         lines.add(section("Oculus"));
@@ -626,9 +626,7 @@ public final class TestServer implements Service, Listener {
             lines.add(" ");
             lines.addAll(profileLines(profile));
         }
-        if (recording) {
-            lines.addAll(recordingLines(player));
-        }
+        lines.addAll(recordingLines(player));
         lines.add(plugin.theme().accentSoft("  oculusai.space"));
         return lines;
     }
@@ -648,21 +646,46 @@ public final class TestServer implements Service, Listener {
         return profile != null && profile.devWantsTicks();
     }
 
-    private java.util.List<String> recordingLines(Player viewer) {
+    private List<String> recordingLines(Player viewer) {
         DatasetStore datasets = plugin.datasets();
-        long elapsedSeconds = Math.max(0L,
-                (System.currentTimeMillis() - datasets.collectingSinceMs()) / 1000L);
+        var crystals = plugin.crystalData();
+        boolean aimRecording = datasets.collecting();
+        boolean crystalRecording = crystals.collecting();
+        if (!aimRecording && !crystalRecording) {
+            return List.of();
+        }
+        String crystalOwn = crystals.entry(viewer.getUniqueId()) == null ? "Not enrolled"
+                : Integer.toString(Math.max(0, crystals.recorded(viewer.getUniqueId())));
+        if (!aimRecording) {
+            return List.of(" ", section("Recording · Crystal"),
+                    sidebarValue("Time", recordingTime(crystals.collectingSinceMs())),
+                    sidebarValue("Players", Integer.toString(crystals.roster().size())),
+                    sidebarValue("You", crystalOwn),
+                    sidebarValue("Windows", Integer.toString(crystals.totalRecorded())));
+        }
 
         DatasetStore.RosterEntry own = datasets.entry(viewer.getUniqueId());
         PlayerData ownData = own == null ? null : plugin.data().get(viewer.getUniqueId());
-        return List.of(
-                " ",
-                section("Recording"),
-                sidebarValue("Time", formatDuration(elapsedSeconds)),
+        String aimOwn = own == null ? "Not enrolled"
+                : Integer.toString(ownData == null ? 0 : ownData.recordedCount());
+        if (crystalRecording) {
+            return List.of(" ", section("Recording"),
+                    sidebarValue("Aim", datasets.totalRecorded() + " · " + recordingTime(datasets.collectingSinceMs())),
+                    sidebarValue("You (Aim)", aimOwn),
+                    sidebarValue("Crystal", crystals.totalRecorded() + " · " + recordingTime(crystals.collectingSinceMs())),
+                    sidebarValue("You (Crystal)", crystalOwn));
+        }
+        return List.of(" ", section("Recording"),
+                sidebarValue("Time", recordingTime(datasets.collectingSinceMs())),
                 sidebarValue("Players", Integer.toString(datasets.roster().size())),
-                sidebarValue("You", own == null ? "Not enrolled"
-                        : Long.toString(ownData == null ? 0 : ownData.recordedCount())),
-                sidebarValue("Windows", Long.toString(datasets.totalRecorded())));
+                sidebarValue("You", aimOwn),
+                sidebarValue("Windows", Integer.toString(datasets.totalRecorded())));
+    }
+
+    private static String recordingTime(long since) {
+        long elapsedSeconds = Math.max(0L,
+                (System.currentTimeMillis() - since) / 1000L);
+        return formatDuration(elapsedSeconds);
     }
 
     private static String formatDuration(long totalSeconds) {

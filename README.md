@@ -12,6 +12,11 @@ OculusAI — античит для Minecraft Java на Paper и Folia. Моде�
 
 ## Установка
 
+Для Minecraft 26.2 скачайте отдельный `OculusAI-*-26.2.jar` и используйте Java 25.
+Проверенный ProtocolLib: [5.5.0-SNAPSHOT, сборка 770 (Spigot JAR)](https://ci.dmulloy2.net/job/ProtocolLib/770/artifact/build/libs/ProtocolLib-Spigot.jar).
+ProtocolLib 5.4.0 не подходит для 26.2. В `plugins/` должна оставаться одна сборка
+ProtocolLib и одна сборка OculusAI. После замены нужен полный перезапуск сервера.
+
 1. Paper (или форк) 1.16.5+ и ProtocolLib. Folia поддерживается целиком —
    подробности ниже.
 2. Положить jar и ProtocolLib в `plugins/`, запустить сервер.

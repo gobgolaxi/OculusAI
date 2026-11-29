@@ -5,14 +5,11 @@ import java.util.List;
 import java.util.Locale;
 import java.util.concurrent.ThreadLocalRandom;
 import org.bukkit.Color;
-import org.bukkit.FireworkEffect;
 import org.bukkit.Location;
 import org.bukkit.Particle;
 import org.bukkit.Sound;
 import org.bukkit.World;
-import org.bukkit.entity.Firework;
 import org.bukkit.entity.Player;
-import org.bukkit.inventory.meta.FireworkMeta;
 import org.bukkit.util.Vector;
 
 /** The send-off the plugin plays when it punishes somebody itself.
@@ -74,6 +71,14 @@ public final class Animations {
      *  map and finish the show somewhere nobody is watching. */
     private static final double LAUNCH = 0.9D;
     private static final double LIFT = 0.12D;
+    private static final Particle DUST = particle("DUST", "REDSTONE");
+    private static final Color WHITE = Color.fromRGB(0xE6F9FF);
+    private static final Color CYAN = Color.fromRGB(0x38BDF8);
+    private static final Color INDIGO = Color.fromRGB(0x818CF8);
+    private static final Color AMBER = Color.fromRGB(0xFBBF24);
+    private static final Color EMBER = Color.fromRGB(0xFB7185);
+    private static final Color VIOLET = Color.fromRGB(0xA78BFA);
+    private static final Color PURPLE = Color.fromRGB(0x6D28D9);
 
     /** What {@code random} drew last time, so it does not draw it again.
      *
@@ -138,6 +143,7 @@ public final class Animations {
             return;
         }
         // Everybody gets the whoosh of being thrown; the rest is per show.
+        ring(world, where.clone().add(0.0D, 0.12D, 0.0D), 0.9D, 0.0D, 16, accent(chosen));
         play(world, where, 0.9F, 1.6F, "ENTITY_BLAZE_SHOOT");
         switch (chosen) {
             case ASCEND -> play(world, where, 1.0F, 1.4F, "ENTITY_ENDER_DRAGON_FLAP");
@@ -167,15 +173,26 @@ public final class Animations {
             return;
         }
         Location centre = where.clone().add(0.0D, 1.0D, 0.0D);
+        double progress = (double) tick / total;
+        double turn = tick * 0.32D;
+        double radius = 1.05D + 0.4D * Math.sin(Math.PI * progress);
+        Color accent = accent(chosen);
+        Color highlight = highlight(chosen);
+        for (int offset = 0; offset < 4; offset++) {
+            double angle = turn - offset * 0.18D;
+            double height = 0.35D * Math.sin(angle);
+            dot(world, centre, radius, angle, height, accent, 1.15F);
+            dot(world, centre, radius, angle + Math.PI, -height, highlight, 0.85F);
+        }
+        if (tick % 5 == 0) {
+            ring(world, centre, 1.8D - progress * 0.65D, turn, 12, accent);
+        }
         switch (chosen) {
             case ASCEND -> {
-                spawn(world, centre, 6, 0.35D, particle("CRIT", "CRIT"));
-                spawn(world, centre, 4, 0.3D, particle("CLOUD", "CLOUD"));
-                // A rising ladder of chimes: the pitch climbs with the player,
-                // so the ear follows them up without a second effect.
+                spawn(world, centre, 3, 0.28D, particle("END_ROD", "CRIT"));
                 if (tick % 5 == 0) {
                     play(world, where, 0.7F, 0.8F + (1.2F * tick) / total,
-                            "ENTITY_ITEM_PICKUP");
+                            "BLOCK_AMETHYST_BLOCK_CHIME", "BLOCK_NOTE_BLOCK_CHIME", "ENTITY_ITEM_PICKUP");
                 }
             }
             case EXPLODE -> {
@@ -192,14 +209,11 @@ public final class Animations {
                 }
             }
             case LIGHTNING -> {
-                if (tick % 8 == 0) {
-                    world.strikeLightningEffect(around(where, 2.5D));
-                }
-                spawn(world, centre, 3, 0.3D, particle("ELECTRIC_SPARK", "CRIT"));
+                spawn(world, centre, 6, 0.5D, particle("ELECTRIC_SPARK", "CRIT"));
             }
             case FIREWORK -> {
                 if (tick % 12 == 0) {
-                    firework(world, around(where, 1.5D).add(0.0D, 1.0D, 0.0D), false);
+                    fireworks(world, centre, false);
                     play(world, where, 0.8F, 1.0F, "ENTITY_FIREWORK_ROCKET_LAUNCH");
                 }
             }
@@ -222,6 +236,8 @@ public final class Animations {
             return;
         }
         Location centre = where.clone().add(0.0D, 1.0D, 0.0D);
+        ring(world, centre, 2.25D, 0.0D, 28, accent(chosen));
+        ring(world, centre.clone().add(0.0D, 0.45D, 0.0D), 1.35D, Math.PI / 20.0D, 20, highlight(chosen));
         switch (chosen) {
             case ASCEND -> {
                 spawn(world, centre, 40, 0.6D, particle("CLOUD", "CLOUD"));
@@ -233,7 +249,7 @@ public final class Animations {
                 play(world, where, 1.0F, 1.0F, "ENTITY_GENERIC_EXPLODE");
             }
             case LIGHTNING -> world.strikeLightningEffect(where);
-            case FIREWORK -> firework(world, centre, true);
+            case FIREWORK -> fireworks(world, centre, true);
             case WITHER -> {
                 spawn(world, centre, 50, 0.6D, particle("SMOKE_LARGE", "LARGE_SMOKE"));
                 play(world, where, 1.0F, 0.6F, "ENTITY_WITHER_DEATH", "ENTITY_WITHER_SPAWN");
@@ -286,27 +302,49 @@ public final class Animations {
                 random.nextDouble(-0.35D, 0.35D));
     }
 
-    private static Location around(Location where, double radius) {
-        ThreadLocalRandom random = ThreadLocalRandom.current();
-        return where.clone().add(
-                random.nextDouble(-radius, radius), 0.0D, random.nextDouble(-radius, radius));
+    private static Color accent(String chosen) {
+        return switch (chosen) {
+            case EXPLODE -> EMBER;
+            case FIREWORK -> VIOLET;
+            case WITHER -> PURPLE;
+            default -> CYAN;
+        };
     }
 
-    private static void firework(World world, Location where, boolean big) {
-        Firework rocket = world.spawn(where, Firework.class);
-        FireworkMeta meta = rocket.getFireworkMeta();
-        meta.addEffect(FireworkEffect.builder()
-                .withColor(Color.RED, Color.ORANGE)
-                .withFade(Color.WHITE)
-                .with(big ? FireworkEffect.Type.BALL_LARGE : FireworkEffect.Type.BALL)
-                .withFlicker()
-                .withTrail()
-                .build());
-        meta.setPower(0);
-        rocket.setFireworkMeta(meta);
-        // Straight away, not after a flight: the rocket would otherwise drift
-        // off the spot everybody is looking at, and outlive the point.
-        rocket.detonate();
+    private static Color highlight(String chosen) {
+        return switch (chosen) {
+            case ASCEND, WITHER -> INDIGO;
+            case EXPLODE, FIREWORK -> AMBER;
+            default -> WHITE;
+        };
+    }
+
+    private static void ring(World world, Location centre, double radius, double turn, int points, Color color) {
+        double step = 2.0D * Math.PI / points;
+        for (int index = 0; index < points; index++) {
+            dot(world, centre, radius, turn + index * step, 0.0D, color, 0.9F);
+        }
+    }
+
+    private static void dot(World world, Location centre, double radius, double angle,
+                            double height, Color color, float size) {
+        if (DUST != null) {
+            world.spawnParticle(DUST, centre.getX() + Math.cos(angle) * radius,
+                    centre.getY() + height, centre.getZ() + Math.sin(angle) * radius,
+                    1, 0.0D, 0.0D, 0.0D, 0.0D, new Particle.DustOptions(color, size));
+        }
+    }
+
+    private static void fireworks(World world, Location centre, boolean finale) {
+        Particle sparks = particle("FIREWORK", "FIREWORKS_SPARK");
+        if (sparks != null) {
+            world.spawnParticle(sparks, centre, finale ? 48 : 12, 0.16D, 0.18D, 0.16D,
+                    finale ? 0.22D : 0.10D);
+        }
+        if (finale) {
+            play(world, centre, 0.9F, 1.1F, "ENTITY_FIREWORK_ROCKET_LARGE_BLAST",
+                    "ENTITY_FIREWORK_ROCKET_BLAST");
+        }
     }
 
     private static void spawn(World world, Location where, int count, double spread,

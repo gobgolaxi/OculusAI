@@ -29,6 +29,7 @@ public final class CrystalDataset implements Service {
     private final OculusAI plugin;
     private final Map<UUID, Entry> roster = new ConcurrentHashMap<>();
     private volatile boolean collecting;
+    private volatile long collectingSinceMs;
 
     public CrystalDataset(OculusAI plugin) {
         this.plugin = plugin;
@@ -77,8 +78,20 @@ public final class CrystalDataset implements Service {
         return roster.values();
     }
 
+    public Entry entry(UUID uuid) {
+        return roster.get(uuid);
+    }
+
     public boolean collecting() {
         return collecting;
+    }
+
+    public long collectingSinceMs() {
+        return collectingSinceMs;
+    }
+
+    public int totalRecorded() {
+        return roster.keySet().stream().mapToInt(uuid -> Math.max(0, recorded(uuid))).sum();
     }
 
     /** Окон записано у этого игрока прямо сейчас; -1 - не в сети. */
@@ -89,6 +102,9 @@ public final class CrystalDataset implements Service {
 
     /** Начинает запись у всех из списка, кто в сети. */
     public int start() {
+        if (!collecting) {
+            collectingSinceMs = System.currentTimeMillis();
+        }
         collecting = true;
         int started = 0;
         for (Entry entry : roster.values()) {

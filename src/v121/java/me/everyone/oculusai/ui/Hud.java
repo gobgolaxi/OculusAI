@@ -1,6 +1,7 @@
 package me.everyone.oculusai.ui;
 
 
+import me.everyone.oculusai.protocol.SpawnEntityPackets;
 import me.everyone.oculusai.core.Platform;
 import me.everyone.oculusai.core.Service;
 import me.everyone.oculusai.core.TickLoop;
@@ -748,14 +749,7 @@ public final class Hud implements Service {
     }
 
     private PacketContainer spawnPacket(int entityId, UUID uuid, Location location) {
-        PacketContainer packet = protocolManager.createPacket(PacketType.Play.Server.SPAWN_ENTITY, true);
-        packet.getIntegers().write(0, entityId);
-        packet.getUUIDs().write(0, uuid);
-        packet.getEntityTypeModifier().write(0, EntityType.TEXT_DISPLAY);
-        packet.getDoubles().write(0, location.getX());
-        packet.getDoubles().write(1, location.getY());
-        packet.getDoubles().write(2, location.getZ());
-        return packet;
+        return SpawnEntityPackets.create(protocolManager, entityId, uuid, EntityType.TEXT_DISPLAY, location);
     }
 
     private PacketContainer metadataPacket(int entityId, String line, float translationY) {

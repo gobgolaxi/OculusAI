@@ -91,7 +91,7 @@ public final class Npcs implements Service, Listener {
         plugin.getServer().getPluginManager().registerEvents(this, plugin);
 
         listener = new PacketAdapter(plugin, ListenerPriority.HIGHEST,
-                PacketType.Play.Client.USE_ENTITY) {
+                UseActions.types()) {
             @Override
             public void onPacketReceiving(PacketEvent event) {
                 try {

@@ -9,8 +9,9 @@ import com.comphenix.protocol.events.ListenerPriority;
 import com.comphenix.protocol.events.PacketAdapter;
 import com.comphenix.protocol.events.PacketEvent;
 import com.comphenix.protocol.events.PacketListener;
-import com.comphenix.protocol.wrappers.EnumWrappers;
 import java.util.logging.Level;
+import java.util.ArrayList;
+import java.util.List;
 import me.everyone.oculusai.OculusAI;
 import me.everyone.oculusai.detection.AimGeometry;
 import me.everyone.oculusai.player.PlayerData;
@@ -29,8 +30,7 @@ public final class PacketBridge implements Service {
 
     @Override
     public void enable() {
-        listener = new PacketAdapter(plugin, ListenerPriority.HIGHEST,
-                PacketType.Play.Client.USE_ENTITY,
+        List<PacketType> packets = new ArrayList<>(List.of(
                 // Махнул рукой, никого не ударив. Килоаура обычно машет
                 // только по цели; человек промахивается и бьёт по воздуху.
                 PacketType.Play.Client.ARM_ANIMATION,
@@ -40,7 +40,9 @@ public final class PacketBridge implements Service {
                 // Движение без позиции и поворота - только флаг земли. На
                 // 1.21 это GROUND; прежняя константа здесь не
                 // зарегистрирована, и подписка на неё молча ничего не ловила.
-                PacketType.Play.Client.GROUND) {
+                PacketType.Play.Client.GROUND));
+        packets.addAll(List.of(UseActions.types()));
+        listener = new PacketAdapter(plugin, ListenerPriority.HIGHEST, packets.toArray(PacketType[]::new)) {
             @Override
             public void onPacketReceiving(PacketEvent event) {
                 try {
@@ -85,12 +87,11 @@ public final class PacketBridge implements Service {
             return;
         }
 
-        if (type == PacketType.Play.Client.USE_ENTITY) {
+        if (UseActions.matches(type)) {
             if (event.isCancelled()) {
                 return;
             }
-            var wrapped = event.getPacket().getEnumEntityUseActions().readSafely(0);
-            if (wrapped != null && wrapped.getAction() == EnumWrappers.EntityUseAction.ATTACK) {
+            if ("ATTACK".equals(UseActions.of(event.getPacket()))) {
                 int targetEntityId = event.getPacket().getIntegers().read(0);
                 // Любой удар, до фильтра по игрокам: кристалл не игрок,
                 // а увидеть его удар можно только здесь (CrystalPredict).

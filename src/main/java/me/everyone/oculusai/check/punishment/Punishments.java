@@ -32,14 +32,7 @@ public final class Punishments implements Service {
 
     private final OculusAI plugin;
     private final Map<UUID, Long> lastPunished = new ConcurrentHashMap<>();
-    /** Players whose send-off is playing right now.
-     *
-     *  <p>{@code PacketBridge} drops everything these send while they are in
-     *  here, which is what "they cannot do anything" means in practice: a
-     *  cancelled attack never lands, and a cancelled look or position never
-     *  reaches the server, so the cheater is frozen where the show put them.
-     *  The client will still swing and turn on its own screen - no server can
-     *  prevent that - but nothing it does from here counts. */
+    // PacketBridge ignores combat and movement input while the send-off runs.
     private final Set<UUID> held = ConcurrentHashMap.newKeySet();
 
     public Punishments(OculusAI plugin) {
@@ -284,7 +277,14 @@ public final class Punishments implements Service {
             return;
         }
 
+        KickCamera camera = new KickCamera();
         plugin.platform().onEntity(player, () -> {
+            if (!player.isOnline()) {
+                return;
+            }
+            if (isHeld(player.getUniqueId())) {
+                camera.start(player, plugin.getLogger());
+            }
             Animations.start(player, chosen);
             if (onStart != null) {
                 onStart.run();
@@ -294,6 +294,7 @@ public final class Punishments implements Service {
         AtomicInteger tick = new AtomicInteger();
         Platform.Cancellable frames = plugin.platform().entityRepeating(player, 1L, 1L, () -> {
             int now = tick.incrementAndGet();
+            camera.frame(player, plugin.getLogger(), now, total);
             Animations.frame(player, chosen, now, total);
             if (onFrame != null) {
                 onFrame.accept(now);

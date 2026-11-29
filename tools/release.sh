@@ -19,7 +19,7 @@ set -euo pipefail
 
 HERE="$(cd "$(dirname "$0")/.." && pwd)"
 PROPS="$HERE/gradle.properties"
-FLAVOURS=("1.21.11" "1.16.5")
+FLAVOURS=("26.2" "1.21.11" "1.16.5")
 
 cd "$HERE"
 
@@ -108,6 +108,7 @@ if [ -n "${RELEASE_NOTES:-}" ]; then
 fi
 
 gh release create "v$next" --title "$title" --latest "${notes_arg[@]}" \
+    "build/libs/OculusAI-$next-26.2.jar" \
     "build/libs/OculusAI-$next-1.21.11.jar" \
     "build/libs/OculusAI-$next-1.16.5.jar" \
     "build/libs/OculusAI-$next-plugin-src.zip" \

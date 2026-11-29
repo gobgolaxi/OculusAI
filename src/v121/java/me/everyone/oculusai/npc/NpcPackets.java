@@ -54,7 +54,7 @@ public final class NpcPackets implements NpcProtocol {
             actions.add(PlayerInfoAction.UPDATE_LIST_ORDER);
         }
         info.getPlayerInfoActions().write(0, actions);
-        info.getPlayerInfoDataLists().write(1, List.of(new PlayerInfoData(
+        info.getPlayerInfoDataLists().write(PlayerInfoLayout.entriesIndex(info.getPlayerInfoDataLists().size()), List.of(new PlayerInfoData(
                 npc.uuid(), 0, true, NativeGameMode.SURVIVAL, npc.profile(),
                 WrappedChatComponent.fromText(tabName), NPC_TAB_ORDER, null)));
         send(viewer, info);
@@ -83,7 +83,7 @@ public final class NpcPackets implements NpcProtocol {
             return;
         }
         info.getPlayerInfoActions().write(0, EnumSet.of(PlayerInfoAction.UPDATE_DISPLAY_NAME));
-        info.getPlayerInfoDataLists().write(1, List.of(new PlayerInfoData(
+        info.getPlayerInfoDataLists().write(PlayerInfoLayout.entriesIndex(info.getPlayerInfoDataLists().size()), List.of(new PlayerInfoData(
                 npc.uuid(), 0, true, NativeGameMode.SURVIVAL, npc.profile(),
                 WrappedChatComponent.fromText(tabName))));
         send(viewer, info);
@@ -207,8 +207,9 @@ public final class NpcPackets implements NpcProtocol {
             JavaPlugin.getProvidingPlugin(NpcPackets.class).getLogger().log(Level.WARNING,
                     "ProtocolLib cannot create " + type.name() + " packets on this server"
                             + " build, so the sparring manikin will do without that effect."
-                            + " ProtocolLib 5.4.0 supports Minecraft up to 1.21.8; a newer"
-                            + " build of ProtocolLib fixes this. Reported once.", failure);
+                            + " Installed ProtocolLib: " + ProtocolLibrary.getPlugin().getDescription().getVersion()
+                            + ". Use a ProtocolLib build supporting the running Minecraft version."
+                            + " Reported once.", failure);
             return null;
         }
     }

@@ -1,6 +1,7 @@
 package me.everyone.oculusai.npc;
 
 import com.comphenix.protocol.PacketType;
+import me.everyone.oculusai.protocol.SpawnEntityPackets;
 import com.comphenix.protocol.ProtocolLibrary;
 import com.comphenix.protocol.events.PacketContainer;
 import com.comphenix.protocol.utility.MinecraftVersion;
@@ -59,18 +60,9 @@ public final class NpcPackets implements NpcProtocol {
                 WrappedChatComponent.fromText(tabName), NPC_TAB_ORDER, null)));
         send(viewer, info);
 
-        PacketContainer spawn = packet(PacketType.Play.Server.SPAWN_ENTITY);
-        if (spawn == null) {
-            return;
-        }
-        spawn.getIntegers().write(0, npc.entityId());
-        spawn.getUUIDs().write(0, npc.uuid());
-        spawn.getEntityTypeModifier().write(0, EntityType.PLAYER);
-        spawn.getDoubles().write(0, npc.x()).write(1, npc.y()).write(2, npc.z());
-        spawn.getBytes()
-                .write(0, angle(npc.pitch()))
-                .write(1, angle(npc.yaw()))
-                .write(2, angle(npc.yaw()));
+        PacketContainer spawn = SpawnEntityPackets.create(ProtocolLibrary.getProtocolManager(),
+                npc.entityId(), npc.uuid(), EntityType.PLAYER,
+                new org.bukkit.Location(null, npc.x(), npc.y(), npc.z(), npc.yaw(), npc.pitch()));
         send(viewer, spawn);
 
         look(viewer, npc);

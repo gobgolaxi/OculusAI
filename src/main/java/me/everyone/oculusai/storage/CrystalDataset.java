@@ -14,13 +14,6 @@ import me.everyone.oculusai.detection.crystal.CrystalSchema;
 import me.everyone.oculusai.network.UploadQueue;
 import me.everyone.oculusai.player.PlayerData;
 
-/** Запись кристалльного датасета (схема 8) - /oai datacrystal.
- *
- * <p>Свой список игроков, отдельный от /oai data: аимовый и кристалльный
- * пулы пишутся независимо и могут писаться одновременно. Окна копит
- * {@link me.everyone.oculusai.detection.crystal.CrystalTimeline} игрока, здесь -
- * только кто записывается и отправка.
- */
 public final class CrystalDataset implements Service {
 
     public record Entry(UUID uuid, String name, String label) {
@@ -37,9 +30,6 @@ public final class CrystalDataset implements Service {
 
     @Override
     public void disable() {
-        // Незакрытая запись не теряется молча: окна остаются у игроков до
-        // следующего stop, а при выключении сервера - пропадают, как и
-        // аимовые. Здесь просто перестаём копить.
         for (Entry entry : roster.values()) {
             PlayerData data = plugin.data().get(entry.uuid());
             if (data != null) {
@@ -94,13 +84,11 @@ public final class CrystalDataset implements Service {
         return roster.keySet().stream().mapToInt(uuid -> Math.max(0, recorded(uuid))).sum();
     }
 
-    /** Окон записано у этого игрока прямо сейчас; -1 - не в сети. */
     public int recorded(UUID uuid) {
         PlayerData data = plugin.data().get(uuid);
         return data == null ? -1 : data.crystal().recorded();
     }
 
-    /** Начинает запись у всех из списка, кто в сети. */
     public int start() {
         if (!collecting) {
             collectingSinceMs = System.currentTimeMillis();
@@ -117,14 +105,11 @@ public final class CrystalDataset implements Service {
         return started;
     }
 
-    /** Сервис ещё не знает схему 8 - отправлять нечего и некуда. */
     public boolean serviceAccepts() {
         Set<Integer> offered = plugin.api().serviceSchemas();
         return offered.isEmpty() || offered.contains(CrystalSchema.VERSION);
     }
 
-    /** Останавливает запись и отправляет окна; имя -> сколько окон сохранено
-     *  (null - сервис не ответил, окна ушли в очередь повторов). */
     public Map<String, CompletableFuture<Integer>> stop() {
         collecting = false;
         Map<String, CompletableFuture<Integer>> results = new LinkedHashMap<>();

@@ -28,8 +28,6 @@ public final class UseActions {
 
     public static String of(PacketContainer packet) {
         if (packet.getType() == ATTACK_PACKET) return "ATTACK";
-        // With split attack packets, USE_ENTITY only represents right-click interaction.
-        // Its former action enum no longer exists on 26.2.
         if (ATTACK_PACKET != null && ATTACK_PACKET.isSupported()) return "INTERACT";
         WrappedEnumEntityUseAction wrapped = packet.getEnumEntityUseActions().readSafely(0);
         return wrapped == null || wrapped.getAction() == null ? null : wrapped.getAction().name();

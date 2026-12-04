@@ -21,7 +21,6 @@ public final class HistoryMenu extends Menu {
 
     private static final int SLOT_TARGET = 4;
     private static final int SLOT_BACK = 49;
-    /** Клеток внутри рамки 6-рядного меню: 4 ряда по 7. */
     private static final int PER_PAGE = 28;
 
     private static final int SLOT_PREVIOUS = 45;
@@ -110,9 +109,6 @@ public final class HistoryMenu extends Menu {
                 Map.of("value", Integer.toString(plugin.history().windowsAnalysed(targetId)))));
         lore.add(plugin.lang().text("history.target.readings",
                 Map.of("value", Integer.toString(ordered.size()))));
-        // Счётчики за всё время. Они переживают перезапуск и не обрезаются
-        // вместе с лентой событий, поэтому «алертов 240» здесь значит ровно
-        // то, что написано, а не «столько влезло в ленту».
         HistoryStore.Tally tally = plugin.history().tally(targetId);
         lore.add(plugin.lang().text("history.target.peak-prob",
                 Map.of("value", Msg.probability(tally.peakProbability()))));
@@ -226,7 +222,6 @@ public final class HistoryMenu extends Menu {
         return Msg.parse("<" + detectColour(reading.probability()) + ">" + clock(reading.capturedAt()));
     }
 
-    /** Две строки: показание с буфером и время. Цвет числа - по детекту. */
     private List<String> lore(PlayerData.Reading reading) {
         List<String> lore = new ArrayList<>();
         lore.add(plugin.lang().textOr("history.reading.summary",
@@ -239,8 +234,6 @@ public final class HistoryMenu extends Menu {
         return lore;
     }
 
-    /** Ступени цвета те же, что у стекла: ниже порога сомнения - зелёный,
-     *  дальше жёлтый, оранжевый и красный от 0.9. */
     private String detectColour(double probability) {
         if (probability < plugin.config().suspicion()) {
             return "green";

@@ -140,11 +140,6 @@ class RunningStatsTest {
     @Test
     @DisplayName("old history stops deciding the mean once the horizon decays")
     void decayingForgetsTheAlibi() {
-        // The point of the horizon: a long honest session must not be able to
-        // swallow a change in behaviour. Cumulatively it does - after a
-        // thousand windows at zero, twenty windows at one barely move the
-        // mean - and that is how a cheat switched on late used to dissolve in
-        // its own player's history.
         RunningStats cumulative = new RunningStats(NAMES, 0);
         RunningStats decaying = new RunningStats(NAMES, 15);
         for (int i = 0; i < 1000; i++) {
@@ -180,16 +175,12 @@ class RunningStatsTest {
     @DisplayName("both schemas name the same columns, in the order the service expects")
     void schemasMatchTheService() {
         List<String> columns = FeatureSchemas.names(FeatureSchemas.COLUMNS);
-        // 16 колонок вращения, 14 удара, затем бегущие среднее и разброс по
-        // колонкам вращения - по 16 каждое.
         assertEquals(62, columns.size());
         assertEquals("scale_vs_baseline", columns.get(0));
         assertEquals("crit_rate", columns.get(16));
         assertEquals("scale_vs_baseline_run_mean", columns.get(30));
         assertEquals("aim_error_min_run_std", columns.get(61));
 
-        // Схемы различаются не колонками, а тем, что лежит под строкой:
-        // v2 требует сырых тиков, v1 - нет.
         assertEquals(columns, FeatureSchemas.names(FeatureSchemas.TICKS));
         assertFalse(FeatureSchemas.needsTicks(FeatureSchemas.COLUMNS));
         assertTrue(FeatureSchemas.needsTicks(FeatureSchemas.TICKS));
@@ -211,7 +202,6 @@ class RunningStatsTest {
         assertEquals(62, sliced.size());
         assertEquals(1.0D, sliced.get("scale_vs_baseline"));
         assertEquals(1.0D, sliced.get("scale_vs_baseline_run_mean"));
-        // Выброшенная колонка не возвращается, даже если её кто-то прислал.
         assertEquals(null, sliced.get("attacks_per_second"));
 
         Map<String, Double> missing = FeatureSchemas.slice(Map.of(), FeatureSchemas.COLUMNS);

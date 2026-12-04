@@ -10,24 +10,12 @@ import org.bukkit.Material;
 import org.bukkit.entity.Player;
 import org.bukkit.inventory.ItemStack;
 
-/** Everything that happens to a caught cheater, on one screen.
- *
- * <p>The dashboard used to carry a single button that stepped to the next
- * effect. Stepping is a poor way to choose from seven things and had nowhere
- * to put the rest of it, so the settings that belong together - whether to
- * punish at all, whether to strip, how many punishments earn a ban, and what
- * the send-off looks like - are here instead, each where it can be read
- * rather than discovered by clicking. */
 public final class PunishmentMenu extends Menu {
 
     private static final int SLOT_HEADER = 4;
 
-    /** One slot per effect, in the order {@link Animations#ALL} lists them. */
     private static final int[] ANIMATION_SLOTS = {10, 11, 12, 13, 14, 15, 16};
 
-    // Three groups on one screen: what the send-off looks like across the
-    // middle row, then the kick on the left of the row below and the ban on
-    // the right, with a gap between them doing the separating.
     private static final int SLOT_ENABLED = 19;
     private static final int SLOT_STRIP = 20;
     private static final int SLOT_BAN_AFTER = 24;
@@ -72,9 +60,6 @@ public final class PunishmentMenu extends Menu {
                 lore.add("");
                 lore.add(plugin.lang().text("punish-menu.random-note"));
             }
-            // The strip toggle decides whether the inventory actually comes
-            // out, so an effect promising flying items while it is off would
-            // be promising something that does not happen.
             if (id.equals(Animations.ASCEND) && !strip) {
                 lore.add("");
                 lore.add(plugin.lang().text("punish-menu.ascend-needs-strip"));
@@ -113,16 +98,12 @@ public final class PunishmentMenu extends Menu {
                         plugin.lang().text("punish-menu.ban.shift"))),
                 click -> {
                     int step = click.shift() ? 5 : 1;
-                    // Never below zero, which is the off position, and never
-                    // so high that the number stops meaning anything.
                     int next = Math.max(0, Math.min(100,
                             banAfter + (click.right() ? -step : step)));
                     plugin.getConfig().set("punishment.ban-after", next);
                     save();
                 });
 
-        // Not a button: the command is edited in config.yml, and a click
-        // that silently did nothing would read as a broken control.
         set(SLOT_BAN_WITH, item(Material.WRITABLE_BOOK,
                 plugin.lang().text("punish-menu.ban.command-name"),
                 List.of(plugin.lang().text("punish-menu.ban.with",
@@ -166,8 +147,6 @@ public final class PunishmentMenu extends Menu {
         return command.length() <= 28 ? command : command.substring(0, 25) + "...";
     }
 
-    /** Materials that exist on both generations: no lightning rod, which
-     *  arrived in 1.17 and would be air on the 1.16 jar. */
     private static Material icon(String id) {
         return switch (id) {
             case Animations.ASCEND -> Material.FEATHER;

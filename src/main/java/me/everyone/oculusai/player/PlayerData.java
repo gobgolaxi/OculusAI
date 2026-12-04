@@ -6,6 +6,7 @@ import java.util.Collections;
 import java.util.Deque;
 import java.util.List;
 import java.util.UUID;
+import java.util.concurrent.TimeUnit;
 import me.everyone.oculusai.detection.AttackMoment;
 import me.everyone.oculusai.detection.FeatureSchemas;
 import me.everyone.oculusai.detection.AimGeometry;
@@ -50,17 +51,16 @@ public final class PlayerData {
     private volatile double rawProbability;
     private volatile long lastProbabilityMs;
     private volatile long lastAttackMs;
-    // A six-window model has a complete history on its sixth prediction.
     private static final int AIM_WARMUP_WINDOWS = 5;
     private int aimWarmupRemaining = AIM_WARMUP_WINDOWS;
     private volatile UUID aimCombatId;
+    private volatile UUID aimDiagnosticId;
     private volatile String aimModelId = "";
     private volatile int windowsAnalysed;
 
     private volatile boolean recording;
     private volatile String recordingLabel;
     private final List<double[]> recorded = new ArrayList<>();
-    // One flattened raw window per recorded feature row.
     private final List<double[]> recordedTicks = new ArrayList<>();
     private final me.everyone.oculusai.detection.crystal.CrystalTimeline crystal =
             new me.everyone.oculusai.detection.crystal.CrystalTimeline();
@@ -69,12 +69,10 @@ public final class PlayerData {
     private volatile boolean attackedThisTick;
     private volatile double aimErrorThisTick = Double.NaN;
     private volatile AttackMoment momentThisTick;
-    // The next movement sample will include a server-driven teleport.
     private volatile boolean teleportPending;
-    // The raw tick schema uses 255 before the first attack and as the saturation limit.
     private volatile int ticksSinceAttack = 255;
     private volatile boolean swungEmptyThisTick;
-    private volatile long lastSampleAtMs;
+    private volatile long lastSampleAtNanos;
     private volatile long airborneSinceMs;
     private volatile long sprintDroppedAtMs;
     private volatile boolean sprinting;
@@ -152,9 +150,9 @@ public final class PlayerData {
         ticksSinceAttack = attacked ? 0
                 : (ticksSinceAttack >= 255 ? 255 : ticksSinceAttack + 1);
 
-        long now = System.currentTimeMillis();
-        long since = lastSampleAtMs == 0L ? 50L : now - lastSampleAtMs;
-        lastSampleAtMs = now;
+        long now = System.nanoTime();
+        long previous = lastSampleAtNanos;
+        long since = previous == 0L ? 50L : TimeUnit.NANOSECONDS.toMillis(Math.max(0L, now - previous));
 
         boolean swung = swungEmptyThisTick;
         swungEmptyThisTick = false;
@@ -171,6 +169,7 @@ public final class PlayerData {
 
         synchronized (window) {
             window.addLast(sample);
+            lastSampleAtNanos = now;
             while (window.size() > windowSize) {
                 window.pollFirst();
             }
@@ -196,9 +195,15 @@ public final class PlayerData {
         }
     }
 
+    public boolean aimSamplesStale(long maxAgeMs) {
+        long last = lastSampleAtNanos;
+        return last == 0L || System.nanoTime() - last >= TimeUnit.MILLISECONDS.toNanos(maxAgeMs);
+    }
+
     public void clearWindow() {
         synchronized (window) {
             window.clear();
+            lastSampleAtNanos = 0L;
         }
         crystal.reset();
     }
@@ -238,11 +243,6 @@ public final class PlayerData {
         return (int) Math.min(1200L, Math.max(0L, elapsed / 50L));
     }
 
-    /** Пустой свинг: пакет анимации руки, за которым не пришла атака.
-     *
-     *  <p>Ставится флагом, а не пишется сразу: тик закрывается следующим
-     *  пакетом движения, и до него неизвестно, прилетит ли за этим свингом
-     *  удар. Сбрасывается тем же тиком, что его прочитал. */
     public void noteEmptySwing() {
         if (!attackedThisTick) {
             swungEmptyThisTick = true;
@@ -285,31 +285,16 @@ public final class PlayerData {
         return System.currentTimeMillis() - lastAttackMs <= combatMs;
     }
 
-    /** Whether windows are actually arriving for this player right now.
-     *
-     * <p>False covers every reason a reading can stop, and they are all worth
-     * showing rather than hiding behind a stale number: the player is out of
-     * combat, is not swinging, their rotation is below the gate, their world is
-     * excluded, they hold the bypass permission, or the service is not
-     * answering. A probability left on screen from twenty seconds ago looks
-     * exactly like a live one and is the thing most likely to mislead whoever
-     * is watching.
-     *
-     * <p>A window arrives about every half second while a fight is going, so a
-     * few seconds of silence is already a stop rather than a gap. */
     public boolean analysing(long staleMs) {
         return windowsAnalysed > 0
                 && System.currentTimeMillis() - lastProbabilityMs <= staleMs;
     }
 
-    /** True when the last reading is old enough that the buffer behind it is
-     *  no longer evidence about what the player is doing now. */
     public boolean idle(long staleMs) {
         return lastProbabilityMs > 0L
                 && System.currentTimeMillis() - lastProbabilityMs > staleMs;
     }
 
-    /** The reading the buffer should integrate: see {@link MedianWindow}. */
     public double smooth(double value) {
         return probabilitySmoothing.add(value);
     }
@@ -317,14 +302,23 @@ public final class PlayerData {
     public void applyProbability(double value, double suspicion, double gain, double decay,
                                  double leak, double max, double maxStep) {
         buffer = SuspicionBuffer.add(buffer, value, suspicion, gain, decay, leak, max, maxStep);
+        rememberBuffer();
+        observeAimProbability(value);
+    }
 
+    public void relaxAimBuffer(double leak) {
+        double fraction = Double.isFinite(leak) ? Math.max(0.0D, Math.min(leak, 0.1D)) : 0.0D;
+        buffer *= 1.0D - fraction;
+        rememberBuffer();
+    }
+
+    private void rememberBuffer() {
         synchronized (bufferHistory) {
             bufferHistory.addLast(buffer);
             while (bufferHistory.size() > MAX_HISTORY) {
                 bufferHistory.pollFirst();
             }
         }
-        observeAimProbability(value);
     }
 
     public void observeAimProbability(double value) {
@@ -379,9 +373,6 @@ public final class PlayerData {
         }
     }
 
-    /** The newest reading without copying the whole window. History uses this
-     *  on every prediction; copying two hundred readings to read one was pure
-     *  allocation on the server thread. */
     public Reading latestReading() {
         synchronized (readings) {
             return readings.peekLast();
@@ -411,13 +402,8 @@ public final class PlayerData {
     }
 
     private final List<double[]> recordedContext = new ArrayList<>();
-    // A delayed prediction may only update a row from the capture it was sent for.
     private volatile int recordedEpoch;
 
-    /** Writes one measured window down.
-     *
-     *  @return the row's index, for {@link #scoreRecorded} to fill in once the
-     *          model has answered for it */
     public int record(List<String> names, double[] values) {
         return record(names, values, null, Double.NaN, Double.NaN);
     }
@@ -491,7 +477,6 @@ public final class PlayerData {
             recordedTicks.clear();
             recordedContext.clear();
             recordedNames.clear();
-            // Any score still in flight belongs to rows that no longer exist.
             recordedEpoch++;
         }
     }
@@ -540,7 +525,6 @@ public final class PlayerData {
     }
 
     public void sampleSensitivity(double rotationStep, double error) {
-        // Vanilla Java's angular step is 8 * 0.15 * (0.6 * slider + 0.2)^3.
         if (!Double.isFinite(rotationStep) || !(error <= 0.025D)
                 || rotationStep < 0.0095D || rotationStep > 0.615D) {
             return;
@@ -570,8 +554,6 @@ public final class PlayerData {
         return rawProbability;
     }
 
-    /** The probability a live display should print: the raw model answer in
-     *  raw mode, the smoothed one otherwise. */
     public double displayProbability(boolean raw) {
         if (lastProbabilityMs == 0L) {
             return Double.NaN;
@@ -606,6 +588,26 @@ public final class PlayerData {
         return aimCombatId;
     }
 
+    public UUID aimDiagnosticId() {
+        return aimDiagnosticId;
+    }
+
+    public boolean aimTimingUnstable() {
+        return aimDiagnosticId != null;
+    }
+
+    public void setAimTimingUnstable(boolean unstable) {
+        if (unstable == aimTimingUnstable()) {
+            return;
+        }
+        aimDiagnosticId = unstable ? UUID.randomUUID() : null;
+        if (unstable) {
+            aimCombatId = null;
+            aimWarmupRemaining = AIM_WARMUP_WINDOWS;
+            probabilitySmoothing.reset();
+        }
+    }
+
     public UUID beginAimCombat() {
         if (aimCombatId == null) {
             aimCombatId = UUID.randomUUID();
@@ -620,6 +622,7 @@ public final class PlayerData {
 
     public void resetAimBuffer() {
         aimCombatId = null;
+        aimDiagnosticId = null;
         aimModelId = "";
         resetAimEvidence();
     }

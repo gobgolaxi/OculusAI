@@ -35,12 +35,6 @@ public final class HistoryStore implements Service {
     public record Event(long at, String type, String detail) {
     }
 
-    /** Сколько раз с игроком что-то случилось за всё время.
-     *
-     *  Считается отдельно от ленты событий, а не выводится из неё: лента
-     *  обрезана последними шестьюдесятью записями, и игрок, которого
-     *  предупреждали триста раз, по ней выглядел бы как предупреждённый
-     *  шестьдесят. Счётчик не обнуляется ничем, кроме /oai forget. */
     public record Tally(int alerts, int punishments, int quits, double peakProbability) {
     }
 
@@ -112,7 +106,6 @@ public final class HistoryStore implements Service {
         }
         loadIndex();
 
-        // Retention is a directory scan; keep it off the enable path.
         plugin.worker().execute(() -> {
             lastPurgeAt = System.currentTimeMillis();
             purgeOldFiles();
@@ -128,9 +121,6 @@ public final class HistoryStore implements Service {
             flushTask.cancel(false);
             flushTask = null;
         }
-        // The worker is still alive here (it is shut down after every service),
-        // and shutdown waits for it. Writing the last dirty records there keeps
-        // the server's stop from doing file I/O on the tick thread.
         plugin.worker().execute(() -> {
             flushAll();
             records.clear();
@@ -140,9 +130,6 @@ public final class HistoryStore implements Service {
         });
     }
 
-    /** Loads a stored record on the worker before the first prediction or
-     *  before the history menu opens. Without this the first touch of a
-     *  player read a JSON file on the tick thread. */
     public void preload(UUID uuid, String name) {
         load(uuid, name);
     }
@@ -199,8 +186,6 @@ public final class HistoryStore implements Service {
             record.changed();
         }
         remember(uuid, name, now);
-        // No synchronous flush here: an alert on the main thread must not wait
-        // for a JSON write. The worker flushes dirty records every period.
     }
 
     private void remember(UUID uuid, String name, long seenAt) {
@@ -275,7 +260,6 @@ public final class HistoryStore implements Service {
         return record.peakBuffer;
     }
 
-    /** Счётчики за всё время. Для игрока, о котором нечего сказать, нули. */
     public Tally tally(UUID uuid) {
         Record record = records.get(uuid);
         if (record == null) {
@@ -408,9 +392,6 @@ public final class HistoryStore implements Service {
             record.peakProbability = root.has("peak_probability")
                     ? root.get("peak_probability").getAsDouble() : 0.0D;
             record.windowsAnalysed = root.has("windows") ? root.get("windows").getAsInt() : 0;
-            // Файл, записанный до появления счётчиков, их не содержит: ноль -
-            // честный ответ, выводить их задним числом из обрезанной ленты
-            // значило бы выдумать число и показать его как измеренное.
             record.alerts = root.has("alerts") ? root.get("alerts").getAsInt() : 0;
             record.punishments = root.has("punishments") ? root.get("punishments").getAsInt() : 0;
             record.quits = root.has("quits") ? root.get("quits").getAsInt() : 0;
@@ -444,8 +425,6 @@ public final class HistoryStore implements Service {
         }
     }
 
-    /** Queues a single record for the worker. Kept public because history
-     *  mutations outside this class (none today) must not write on the caller. */
     public void flush(UUID uuid) {
         plugin.worker().execute(() -> {
             Record record = records.get(uuid);
@@ -517,9 +496,6 @@ public final class HistoryStore implements Service {
         }
     }
 
-    /** Keeps the in-memory cache bounded. Only clean records are dropped: a
-     *  dirty one is due to be written by the same pass, so dropping it here
-     *  would lose data. A dropped record is re-read from disk next time. */
     private void pruneMemory() {
         int max = plugin.config().historyMaxPlayers();
         if (max <= 0 || records.size() <= max) {
@@ -537,9 +513,6 @@ public final class HistoryStore implements Service {
         }
     }
 
-    /** Deletes history files older than the configured retention. Runs on the
-     *  worker; records still loaded are left alone so an online player's
-     *  in-memory data cannot be deleted from under them. */
     private void purgeOldFiles() {
         int days = plugin.config().historyRetentionDays();
         if (days <= 0) {
@@ -564,7 +537,6 @@ public final class HistoryStore implements Service {
                             lastSeen.remove(uuid);
                             Files.deleteIfExists(path);
                         } catch (IOException | IllegalArgumentException ignored) {
-                            // One unreadable name must not stop the sweep.
                         }
                     });
             writeIndex();

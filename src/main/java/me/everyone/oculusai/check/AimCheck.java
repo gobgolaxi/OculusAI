@@ -6,13 +6,6 @@ import me.everyone.oculusai.player.PlayerData;
 import me.everyone.oculusai.core.Msg;
 import me.everyone.oculusai.core.Values;
 
-/** The neural aim check.
- *
- * <p>The model and the buffer live in {@code detection}: this class is the
- * check that reads their result. A reading above the alert threshold fails
- * the check, and the rest - confirmations, cooldown, the alert line, history
- * and the service report - is handled by {@link Alerts} like for every other
- * check. */
 public final class AimCheck implements PlayerCheck {
 
     private final OculusAI plugin;

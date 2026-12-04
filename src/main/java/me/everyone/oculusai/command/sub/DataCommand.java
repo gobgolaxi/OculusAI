@@ -63,8 +63,6 @@ public final class DataCommand extends SubCommand {
             reply(sender, "<white>Usage: <accent>/ai ml data rem &lt;player&gt;");
             return;
         }
-        // The roster keeps a player after they log off, so the admin who wants
-        // somebody off it is usually looking at somebody who is not online.
         DatasetStore.RosterEntry entry = rosterEntry(args[1]);
         if (entry == null) {
             reply(sender, "<white>Nobody called <accent>" + args[1] + "<white> is on the roster.");
@@ -76,10 +74,6 @@ public final class DataCommand extends SubCommand {
     }
 
     private void start(CommandSender sender, String[] args) {
-        // Умолчание - обе схемы сразу. Схемы различаются не колонками, а тем,
-        // что лежит под строкой, и одна запись годится для обеих: выбирать в
-        // момент записи нечего, а выбрав одну, оператор узнаёт об этом через
-        // полчаса боёв, когда моделям другого вида учиться уже не на чем.
         int schema = DatasetStore.SCHEMA_BOTH;
         if (args.length > 1) {
             schema = DatasetStore.parseSchema(args[1]);
@@ -146,8 +140,6 @@ public final class DataCommand extends SubCommand {
             return;
         }
         String label = args[1].toLowerCase(Locale.ROOT);
-        // Stored data outlives the session, so the player whose data is being
-        // dropped is often not online any more.
         DatasetStore.RosterEntry entry = rosterEntry(args[2]);
         if (entry != null) {
             deleteStored(sender, entry.uuid(), entry.name(), label);
@@ -169,12 +161,6 @@ public final class DataCommand extends SubCommand {
                         + "<white> windows for <accent>" + name + "<white>."));
     }
 
-    /** The roster entry a name belongs to, online or not.
-     *
-     * <p>The name is looked for on the roster first, then among the players
-     * the server still knows about: that way a rename does not strand the
-     * entry, and a player who already left can still be taken off the
-     * roster. */
     private DatasetStore.RosterEntry rosterEntry(String name) {
         DatasetStore.RosterEntry entry = plugin.datasets().entryByName(name);
         if (entry != null) {
@@ -184,10 +170,6 @@ public final class DataCommand extends SubCommand {
         return uuid == null ? null : plugin.datasets().entry(uuid);
     }
 
-    /** The UUID of a player, online or not.
-     *
-     * <p>Only the cached name is asked for: a fresh lookup would go out to the
-     * Mojang API and hold the server thread while it waits. */
     private UUID uuidOf(String name) {
         if (name == null || name.isBlank()) {
             return null;
@@ -200,13 +182,10 @@ public final class DataCommand extends SubCommand {
             OfflinePlayer cached = plugin.getServer().getOfflinePlayerIfCached(name);
             return cached == null ? null : cached.getUniqueId();
         } catch (IllegalArgumentException refused) {
-            // The server turns down names it cannot look up, a name that is
-            // empty or too long for a profile for instance.
             return null;
         }
     }
 
-    /** The names on the roster that start with what has been typed. */
     private List<String> rosterNames(String partial) {
         String lower = partial.toLowerCase(Locale.ROOT);
         List<String> names = new ArrayList<>();
@@ -251,11 +230,6 @@ public final class DataCommand extends SubCommand {
         boolean needsLabel = args[0].equalsIgnoreCase("add") || args[0].equalsIgnoreCase("delete");
         if (args.length == 2) {
             if (args[0].equalsIgnoreCase("rem") || args[0].equalsIgnoreCase("remove")) {
-                // Only the roster, and not the players who happen to be
-                // online: rem answers "nobody called that is on the roster"
-                // for anybody else, so offering those names was offering
-                // rejections. The roster keeps a player after they log off,
-                // which is the usual case for taking somebody off it.
                 return rosterNames(args[1]);
             }
             if (!needsLabel) {
@@ -266,15 +240,11 @@ public final class DataCommand extends SubCommand {
             return labels;
         }
         if (args.length == 3 && needsLabel) {
-            // Signing up needs a player who is here; dropping stored data
-            // does not.
             return args[0].equalsIgnoreCase("delete") ? knownNames(args[2]) : onlineNames(args[2]);
         }
         return List.of();
     }
 
-    /** The names that can be picked: the players online and the ones the
-     *  server still knows about, the roster included. */
     private List<String> knownNames(String partial) {
         List<String> names = new ArrayList<>(rosterNames(partial));
         for (String name : onlineNames(partial)) {

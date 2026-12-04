@@ -42,7 +42,6 @@ public final class ApiClient implements Service {
     private HttpClient client;
     private ScheduledFuture<?> probeTask;
     private final AnalysisExclusions exclusions = new AnalysisExclusions();
-    // Empty until the service reports its supported schemas.
     private volatile Set<Integer> serviceSchemas = Set.of();
     private volatile Boolean predictWantsTicks;
     private volatile boolean crystalModel;
@@ -56,7 +55,6 @@ public final class ApiClient implements Service {
     private volatile String activeModelName = "";
     private volatile boolean datasetAccess;
     private volatile boolean modelDemoted;
-    // Written by the server tick, read by the HTTP worker.
     private volatile int onlinePlayers;
     private volatile int analysedPlayers;
     private TickLoop.Handle presenceTask;
@@ -108,7 +106,6 @@ public final class ApiClient implements Service {
         String arenaSession = player == null ? "" : plugin.testServer().arenaSession(player);
         body.addProperty("expected_model_id", devModel.isEmpty() ? activeModelId : devModel);
         if (ticks != null && ticks.length > 0 && tickChannels > 0) {
-            // Use the no-arg constructor for compatibility with Paper 1.16's Gson.
             JsonArray window = new JsonArray();
             for (double value : ticks) {
                 window.add(value);
@@ -138,7 +135,6 @@ public final class ApiClient implements Service {
         return exclusions.matches(player);
     }
 
-    // Include ticks until the slot advertises its requirements.
     public boolean predictWantsTicks() {
         Boolean wants = predictWantsTicks;
         return wants == null || wants;
@@ -361,13 +357,6 @@ public final class ApiClient implements Service {
         return send(builder(path, plugin.config().apiKey()).GET().build(), false);
     }
 
-    /** Sends one replay up for the panel to play back.
-     *
-     *  <p>On the dataset timeout rather than the ordinary one. A replay is a
-     *  few hundred kilobytes that the service has to write to disk before it
-     *  answers, and the ordinary timeout is a second and a half: sending this
-     *  on it would time out on a slow link, and a timeout on the predict path
-     *  is what marks the service unreachable. This one does not vote. */
     public CompletableFuture<JsonObject> uploadReplay(JsonObject replay) {
         HttpRequest.Builder builder = builder("/replays", plugin.config().apiKey())
                 .timeout(Duration.ofMillis(Math.max(plugin.config().apiTimeoutMs(),
@@ -449,7 +438,6 @@ public final class ApiClient implements Service {
         return send(builder.build(), false);
     }
 
-    /** Only prediction is allowed to decide that the service is down. */
     private CompletableFuture<JsonObject> postVoting(String path, JsonObject body) {
         HttpRequest.Builder builder = builder(path, plugin.config().apiKey())
                 .header("Content-Type", "application/json")
@@ -506,7 +494,6 @@ public final class ApiClient implements Service {
         return builder;
     }
 
-    // Only health and prediction requests affect reachability.
     private CompletableFuture<JsonObject> send(HttpRequest request, boolean votes) {
         return client.sendAsync(request, HttpResponse.BodyHandlers.ofString())
                 .thenApply(response -> {

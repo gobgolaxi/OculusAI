@@ -16,7 +16,6 @@ import org.bukkit.event.inventory.InventoryClickEvent;
 
 public final class SessionsMenu extends Menu {
 
-    /** Клеток внутри рамки 6-рядного меню: 4 ряда по 7. */
     private static final int PER_PAGE = 28;
     private static final int SLOT_PREVIOUS = 45;
     private static final int SLOT_BACK = 49;

@@ -14,8 +14,6 @@ class LanguageMigrationTest {
         return config;
     }
 
-    /** Языковой файл 2.1.0 и старше: секции, число и нетронутые имена. Именно
-     *  на нём 2.2.0 и 2.2.1 падали при включении. */
     @Test
     void renamesUntouchedNamesInAFileWithSectionsAndNumbers() throws Exception {
         YamlConfiguration lang = yaml("""
@@ -54,8 +52,6 @@ class LanguageMigrationTest {
         assertEquals("Нейро-аим", lang.getString("check.name.aim"));
     }
 
-    /** Сообщение, оставшееся ровно таким, каким его выпустил прошлый jar,
-     *  обновляется до нового текста. */
     @Test
     void migratesAnUntouchedOldMessage() throws Exception {
         YamlConfiguration lang = yaml("""
@@ -71,7 +67,6 @@ class LanguageMigrationTest {
         assertEquals("<white>Забыл игрока <accent>%player%", lang.getString("forget.done"));
     }
 
-    /** Переписанное владельцем сервера сообщение миграция не трогает. */
     @Test
     void keepsARewrittenMessage() throws Exception {
         YamlConfiguration lang = yaml("forget:\n  done: \"<red>Готово\"\n");
@@ -81,8 +76,6 @@ class LanguageMigrationTest {
         assertEquals("<red>Готово", lang.getString("forget.done"));
     }
 
-    /** Строка, равная любому прежнему выпуску из lang/legacy, обновляется;
-     *  переписанная и уже актуальная остаются как есть. */
     @Test
     void migratesAnyValueFromAnEarlierRelease() throws Exception {
         YamlConfiguration lang = yaml("""
@@ -115,8 +108,6 @@ class LanguageMigrationTest {
         assertEquals(3, lang.getInt("npc.limit"));
     }
 
-    /** Каждый ключ истории есть в текущем файле, а текущее значение в
-     *  историю не попало - иначе миграция заменяла бы строку на неё же. */
     @Test
     void bundledHistoryMatchesTheBundledFiles() throws Exception {
         for (String name : new String[] {"en.yml", "ru.yml"}) {

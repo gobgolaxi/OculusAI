@@ -10,12 +10,6 @@ import org.bukkit.Material;
 import org.bukkit.entity.Player;
 import org.bukkit.inventory.ItemStack;
 
-/** Settings for one registered check.
- *
- * <p>Number rows use left click to increase and right click to decrease;
- * shift multiplies the step by five. Boolean rows toggle with left click.
- * Every row writes straight to config.yml and reloads the plugin, matching the
- * rest of the dashboard. */
 public final class CheckSettingsMenu extends Menu {
 
     private static final int SLOT_HEADER = 4;

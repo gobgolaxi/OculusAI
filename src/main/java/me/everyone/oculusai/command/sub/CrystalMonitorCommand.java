@@ -7,7 +7,6 @@ import me.everyone.oculusai.OculusAI;
 import me.everyone.oculusai.command.SubCommand;
 import org.bukkit.command.CommandSender;
 
-/** Continuously prints the latest crystal-model reading. */
 public final class CrystalMonitorCommand extends SubCommand {
 
     public CrystalMonitorCommand(OculusAI plugin) {

@@ -49,7 +49,6 @@ public final class PlayerRegistry implements Service {
         players.remove(uuid);
     }
 
-    /** Re-applies settings that were captured when a player joined. */
     public void reconfigure() {
         int smoothWindows = plugin.config().checkAimSmoothWindows();
         for (PlayerData data : players.values()) {

@@ -132,8 +132,6 @@ public final class OculusAI extends JavaPlugin {
         register(new me.everyone.oculusai.packet.CrystalPackets(this));
         commands = register(new Commands(this));
         npcs = register(new Npcs(this));
-        // After the punishment service, which is what asks it to freeze, and
-        // after the player registry, whose tracked players it samples.
         replays = register(new ReplayRecorder(this));
         testServer = register(new TestServer(this));
         readBuild();
@@ -197,8 +195,6 @@ public final class OculusAI extends JavaPlugin {
         return buildFlavour;
     }
 
-    /** The installed jar, or null when it cannot be located. A staged update
-     *  has to carry the same file name for the server to apply it. */
     public java.nio.file.Path pluginJar() {
         java.io.File file = getFile();
         return file == null ? null : file.toPath();
@@ -265,7 +261,6 @@ public final class OculusAI extends JavaPlugin {
         return network.api();
     }
 
-    /** Captures the service has not accepted yet, retried on a timer. */
     public UploadQueue uploads() {
         return network.uploads();
     }
@@ -298,7 +293,6 @@ public final class OculusAI extends JavaPlugin {
         return storage.datasets();
     }
 
-    /** Запись кристалльного датасета, схема 8: /oai datacrystal. */
     public me.everyone.oculusai.storage.CrystalDataset crystalData() {
         return crystalData;
     }
@@ -331,7 +325,6 @@ public final class OculusAI extends JavaPlugin {
         return punishments;
     }
 
-    /** Punishments collected towards a ban, per player. */
     public BanCounter banCounter() {
         return banCounter;
     }

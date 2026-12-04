@@ -60,8 +60,6 @@ public final class ProbCommand extends SubCommand {
         }
     }
 
-    /** The model's raw answer when /oai math is off, the smoothed one that
-     *  feeds the buffer otherwise. The buffer number is unaffected. */
     private double shownProbability(PlayerData target) {
         return target.displayProbability(!plugin.detection().mathEnabled());
     }

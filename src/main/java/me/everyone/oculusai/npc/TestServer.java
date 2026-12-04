@@ -1,5 +1,7 @@
 package me.everyone.oculusai.npc;
 
+import com.destroystokyo.paper.event.player.PlayerAdvancementCriterionGrantEvent;
+
 
 import me.everyone.oculusai.core.Service;
 import me.everyone.oculusai.core.TickLoop;
@@ -56,7 +58,6 @@ public final class TestServer implements Service, Listener {
     private World world;
     private final List<Entity> welcomeGuide = new CopyOnWriteArrayList<>();
     private final java.util.Map<UUID, EnderCrystal> arenaCrystals = new java.util.concurrent.ConcurrentHashMap<>();
-    // Two health points are one heart before armor and enchantments.
     private static final double MAX_CRYSTAL_DAMAGE = 2.0D;
     private static final String BUILD_PERMISSION = "oculusai.testserver.build";
     private CitadelArena citadel;
@@ -66,16 +67,10 @@ public final class TestServer implements Service, Listener {
     private TickLoop.Handle scoreboardTask;
     private Runnable unregisterTabStyle = () -> {};
     private me.everyone.oculusai.core.Platform.Cancellable mobSweep;
-    /** So the "no scoreboards here" line is logged once rather than per
-     *  player per refresh. */
     private final java.util.concurrent.atomic.AtomicBoolean scoreboardWarned =
             new java.util.concurrent.atomic.AtomicBoolean();
-    /** How far around the arena's spawn the mob sweep reaches on Folia. One
-     *  region's worth; the arena is a flat square and nothing lives outside
-     *  it. */
     private static final double PURGE_RADIUS = 96.0D;
     private final ArenaAccess access;
-    /** Сайдбар каждого игрока - один на всё время, обновляется на месте. */
     private final java.util.Map<UUID, Sidebar> sidebars = new java.util.concurrent.ConcurrentHashMap<>();
 
     public TestServer(OculusAI plugin) {
@@ -92,9 +87,6 @@ public final class TestServer implements Service, Listener {
         plugin.getServer().getPluginManager().registerEvents(this, plugin);
         world = flatWorld();
         if (world == null) {
-            // Folia with no arena world present. Said once, plainly: this is a
-            // thing the admin can fix in a minute, and silence here reads as
-            // the arena being broken.
             plugin.getLogger().warning("The test arena is on but world \""
                     + plugin.config().testServerWorld() + "\" is not loaded, and Folia"
                     + " cannot create a world while running. Folia loads the world named"
@@ -142,11 +134,6 @@ public final class TestServer implements Service, Listener {
         scoreboardTask = plugin.ticks().every(ticks, this::refreshAll);
         crystalSweep = plugin.ticks().every(200L, this::clearCrystals);
 
-        // The mobs are swept where they stand. On Paper that is the one thread
-        // that owns the world; on Folia it is the arena's own region, and the
-        // sweep is bounded to the ring around spawn that a region may legally
-        // read. Spawning is cancelled outright anyway - this is for whatever
-        // was already standing there.
         Location at = sweepCenter;
         plugin.platform().onRegion(at, () -> purge(at));
         mobSweep = plugin.platform().regionRepeating(at, 20L, 20L, () -> purge(at));
@@ -179,11 +166,12 @@ public final class TestServer implements Service, Listener {
         clearDummies();
     }
 
-    @EventHandler(priority = EventPriority.MONITOR)
+    @EventHandler(priority = EventPriority.HIGHEST)
     public void onJoin(PlayerJoinEvent event) {
         if (!plugin.config().testServerEnabled() || world == null) {
             return;
         }
+        event.setJoinMessage(null);
         Player player = event.getPlayer();
         if (access.enabled()) {
             access.join(player);
@@ -197,6 +185,13 @@ public final class TestServer implements Service, Listener {
     public void onQuit(PlayerQuitEvent event) {
         access.forget(event.getPlayer());
         sidebars.remove(event.getPlayer().getUniqueId());
+    }
+
+    @EventHandler(priority = EventPriority.HIGHEST, ignoreCancelled = true)
+    public void onArenaAdvancement(PlayerAdvancementCriterionGrantEvent event) {
+        if (plugin.config().testServerEnabled() && event.getPlayer().getWorld() == world) {
+            event.setCancelled(true);
+        }
     }
 
     @EventHandler(priority = EventPriority.HIGH)
@@ -214,8 +209,13 @@ public final class TestServer implements Service, Listener {
         if (!plugin.config().testServerEnabled() || world == null) {
             return;
         }
-        event.setRespawnLocation(spawnLocation());
         Player player = event.getPlayer();
+        if (access.locked(player)) {
+            Location waitingSpawn = access.waitingSpawn();
+            if (waitingSpawn != null) event.setRespawnLocation(waitingSpawn);
+            return;
+        }
+        event.setRespawnLocation(spawnLocation());
         plugin.mainThread().run(() -> resetPlayer(player));
     }
 
@@ -293,7 +293,6 @@ public final class TestServer implements Service, Listener {
             citadel.clearPracticeBlocks();
         }
         if (!plugin.platform().folia()) {
-            // Includes crystals restored before the plugin registered its listeners.
             for (EnderCrystal crystal : world.getEntitiesByClass(EnderCrystal.class)) {
                 crystal.remove();
             }
@@ -345,20 +344,14 @@ public final class TestServer implements Service, Listener {
     }
 
     private void resetPlayer(Player player) {
-        // Asynchronous teleport on both servers: the arena is another world
-        // than the one a player joins into, and on Folia a plain teleport
-        // between them is refused outright.
         arenaBuild.thenRun(() -> plugin.platform().onEntity(player, () -> {
-            if (!player.isOnline()) {
+            if (!player.isOnline() || access.locked(player)) {
                 return;
             }
             plugin.platform().teleport(player, spawnLocation(), () -> {
                 if (access.enabled()) access.enter(player);
                 kitOut(player);
-                if (citadelSpawn != null) {
-                    player.sendMessage(plugin.config().prefix() + Msg.parse(plugin.theme().resolveAccent(
-                            "<accent>/ai npc <white>— спарринг · <accent>/ai npc still <white>— мишень")));
-                }
+                applyScoreboard(player);
             });
         }));
     }
@@ -396,11 +389,6 @@ public final class TestServer implements Service, Listener {
             return existing;
         }
         if (plugin.platform().folia()) {
-            // Folia refuses to make a world after startup: every region thread
-            // would have to be told about it mid-tick. And it loads only
-            // level-name plus that world's nether and end, so there is no
-            // "put the folder there and it appears" either - the arena has to
-            // *be* the server's world. The caller says so and leaves it off.
             return null;
         }
 
@@ -418,8 +406,6 @@ public final class TestServer implements Service, Listener {
         return created;
     }
 
-    /** Clears mobs out of the arena. Runs on the thread that owns
-     *  {@code around}, and reads no further than it may from there. */
     private void purge(Location around) {
         if (world == null || around == null) {
             return;
@@ -432,9 +418,6 @@ public final class TestServer implements Service, Listener {
             }
             return;
         }
-        // One region's worth around spawn. Asking the world for every living
-        // entity is a read across every region there is, which is exactly what
-        // Folia refuses - and an arena is one small flat place anyway.
         for (org.bukkit.entity.Entity entity
                 : world.getNearbyEntities(around, PURGE_RADIUS, PURGE_RADIUS, PURGE_RADIUS)) {
             if (entity instanceof LivingEntity && !(entity instanceof Player) && !welcomeGuide.contains(entity)) {
@@ -521,9 +504,6 @@ public final class TestServer implements Service, Listener {
 
     private void refreshAll() {
         for (Player player : plugin.getServer().getOnlinePlayers()) {
-            // Each player's effects and scoreboard are that player's own, so
-            // each goes to the thread that owns them. On Paper that is this
-            // thread and the work runs inline, exactly as before.
             plugin.platform().onEntity(player, () -> {
                 access.refresh(player);
                 if (access.enabled() && access.profile(player.getUniqueId()) == null) {
@@ -559,15 +539,6 @@ public final class TestServer implements Service, Listener {
         }
     }
 
-    /** The arena's sidebar.
-     *
-     *  <p>Not on Folia: the whole scoreboard API is unsupported there, and
-     *  {@code getScoreboardManager().getNewScoreboard()} throws rather than
-     *  degrading - which it did, on every player, every five seconds, from
-     *  inside the per-player refresh. Nothing is drawn instead: the action bar
-     *  is where {@code /oai monitor} and the hologram readout already live,
-     *  and the arena's sidebar is a convenience, not a finding. Said once in
-     *  the log so an operator who misses it knows why. */
     private void applyScoreboard(Player player) {
         ArenaAccess.Profile profile = access.profile(player.getUniqueId());
         boolean pending = access.enabled() && profile == null;
@@ -581,18 +552,14 @@ public final class TestServer implements Service, Listener {
             }
             return;
         }
-        // Логотип слева от заголовка - только тем, у кого загружен пак с ним:
-        // у остальных на его месте был бы пустой квадрат.
-        // Доска одна на игрока и не подменяется: новая доска на каждое
-        // обновление - это сайдбар, который на миг пропадает, то есть мерцает.
         Sidebar sidebar = sidebars.computeIfAbsent(player.getUniqueId(), ignored -> new Sidebar(title));
         sidebar.title(title);
-        sidebar.lines(pending ? List.of(
+        sidebar.lines(pending && access.localLogin() ? List.of(
+                " ", section("Вход на сервер"), Msg.parse("<white>  " + access.passwordCommand(player)))
+                : pending ? List.of(
                 " ",
                 section("Вход на сервер"),
-                sidebarValue("Сайт", "oculusai.space"),
-                Msg.parse("<gray>  Открой ссылку в чате"),
-                Msg.parse("<gray>  и введи код из Minecraft")) : arenaLines(player, profile, model));
+                sidebarValue("Сайт", "oculusai.space")) : arenaLines(player, profile, model));
         sidebar.show(player);
     }
 
@@ -622,7 +589,7 @@ public final class TestServer implements Service, Listener {
         lines.add(section("Oculus"));
         lines.add(sidebarValue("AI model", model));
         lines.add(sidebarValue("PL ver", plugin.getDescription().getVersion()));
-        if (profile != null) {
+        if (profile != null && !profile.email().isEmpty()) {
             lines.add(" ");
             lines.addAll(profileLines(profile));
         }

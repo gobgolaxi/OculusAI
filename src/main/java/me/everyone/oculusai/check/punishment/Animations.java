@@ -12,29 +12,6 @@ import org.bukkit.World;
 import org.bukkit.entity.Player;
 import org.bukkit.util.Vector;
 
-/** The send-off the plugin plays when it punishes somebody itself.
- *
- * <p>A show runs over a span of ticks rather than in one: the cheater is
- * lifted off the ground and held there while it plays, and only when it ends
- * are they disconnected. Kicking first and showing afterwards meant nobody
- * ever saw the thing - the punished player least of all, since they were
- * already at the server list.
- *
- * <p>Holding somebody still is not this class's job. It only draws; the freeze
- * and the disconnect belong to {@link Punishments}, which owns the sequence.
- *
- * <p>Nothing here touches the world. The explosion is particles and a sound
- * rather than {@code createExplosion}, and the lightning is
- * {@code strikeLightningEffect} rather than a real bolt: a punishment that
- * also blew a hole in somebody's base or set it alight would be a far more
- * expensive mistake than the false positive that caused it.
- *
- * <p>Particle and sound constants are looked up by name instead of being
- * written as enum constants. The plugin ships one jar per Minecraft
- * generation from the same shared source, and these two enums were renamed
- * between them - {@code SMOKE_LARGE} became {@code LARGE_SMOKE},
- * {@code EXPLOSION_LARGE} became {@code EXPLOSION}. A constant that exists in
- * only one of the two would not compile for the other. */
 public final class Animations {
 
     public static final String NONE = "none";
@@ -45,30 +22,17 @@ public final class Animations {
     public static final String WITHER = "wither";
     public static final String RANDOM = "random";
 
-    /** The default, and the one the rest are shaped after: the cheater is
-     *  thrown upwards and everything they carried comes out of them. */
     public static final String DEFAULT = ASCEND;
 
-    /** The order the dashboard cycles through. {@code random} is last so a
-     *  click past the end of the real ones lands on it deliberately. */
     public static final List<String> ALL =
             List.of(NONE, ASCEND, EXPLODE, LIGHTNING, FIREWORK, WITHER, RANDOM);
 
-    /** Everything {@code random} may pick, which is the real effects only. */
     private static final List<String> PICKABLE =
             List.of(ASCEND, EXPLODE, LIGHTNING, FIREWORK, WITHER);
 
-    /** How long each show runs, in ticks. Long enough that somebody across
-     *  the square turns to look, short enough that a cheater is not left
-     *  hanging in the air while the server waits on them. */
     private static final int SHORT = 40;
     private static final int LONG = 50;
 
-    /** The throw that starts a show, and the lift that keeps them up.
-     *
-     *  <p>The per-tick lift is deliberately small and purely vertical. A
-     *  player who kept the velocity of the throw would sail off across the
-     *  map and finish the show somewhere nobody is watching. */
     private static final double LAUNCH = 0.9D;
     private static final double LIFT = 0.12D;
     private static final Particle DUST = particle("DUST", "REDSTONE");
@@ -80,11 +44,6 @@ public final class Animations {
     private static final Color VIOLET = Color.fromRGB(0xA78BFA);
     private static final Color PURPLE = Color.fromRGB(0x6D28D9);
 
-    /** What {@code random} drew last time, so it does not draw it again.
-     *
-     *  <p>One shared value rather than one per player: the point is that two
-     *  punishments in a row on the same server look different, and the people
-     *  watching are the same people either way. */
     private static volatile String lastDrawn = "";
 
     private Animations() {
@@ -95,23 +54,16 @@ public final class Animations {
         return ALL.contains(lower) ? lower : DEFAULT;
     }
 
-    /** The id after this one, for a button that cycles. */
     public static String next(String id) {
         int index = ALL.indexOf(normalise(id));
         return ALL.get((index + 1) % ALL.size());
     }
 
-    /** Resolves {@code random} to the effect this particular punishment gets,
-     *  so the whole sequence draws one show rather than a new one per tick. */
     public static String pick(String id) {
         String chosen = normalise(id);
         if (!chosen.equals(RANDOM)) {
             return chosen;
         }
-        // Drawn from everything except what came last. With five to choose
-        // from, a plain draw repeats itself one time in five, and two
-        // identical send-offs in a row are exactly what "random always gives
-        // the same one" looks like from the outside.
         List<String> pool = PICKABLE;
         if (PICKABLE.size() > 1 && PICKABLE.contains(lastDrawn)) {
             pool = new ArrayList<>(PICKABLE);
@@ -122,7 +74,6 @@ public final class Animations {
         return drawn;
     }
 
-    /** How many ticks {@link #pick} 's result runs for. */
     public static int ticks(String chosen) {
         return switch (chosen) {
             case NONE -> 0;
@@ -131,7 +82,6 @@ public final class Animations {
         };
     }
 
-    /** Throws the player up and opens the show. Runs on the owning thread. */
     public static void start(Player player, String chosen) {
         if (chosen.equals(NONE)) {
             return;
@@ -142,7 +92,6 @@ public final class Animations {
         if (world == null) {
             return;
         }
-        // Everybody gets the whoosh of being thrown; the rest is per show.
         ring(world, where.clone().add(0.0D, 0.12D, 0.0D), 0.9D, 0.0D, 16, accent(chosen));
         play(world, where, 0.9F, 1.6F, "ENTITY_BLAZE_SHOOT");
         switch (chosen) {
@@ -158,13 +107,10 @@ public final class Animations {
         }
     }
 
-    /** One frame. {@code tick} counts from 1 to {@code total}. */
     public static void frame(Player player, String chosen, int tick, int total) {
         if (chosen.equals(NONE) || !player.isOnline()) {
             return;
         }
-        // Held up for the whole show: without this they are back on the
-        // ground a second in, and the rest plays over a corpse on the floor.
         player.setVelocity(new Vector(0.0D, LIFT, 0.0D));
 
         Location where = player.getLocation();
@@ -196,13 +142,9 @@ public final class Animations {
                 }
             }
             case EXPLODE -> {
-                // Builds towards the burst: the last ticks are visibly busier
-                // than the first, so the end reads as an end.
                 int count = 2 + (10 * tick) / total;
                 spawn(world, centre, count, 0.4D, particle("SMOKE_NORMAL", "SMOKE"));
                 spawn(world, centre, count / 2, 0.3D, particle("FLAME", "FLAME"));
-                // A fuse that quickens: every fifth tick to begin with, every
-                // other one by the end.
                 int fuse = Math.max(2, 6 - (4 * tick) / total);
                 if (tick % fuse == 0) {
                     play(world, where, 0.5F, 1.4F, "ENTITY_TNT_PRIMED");
@@ -229,8 +171,6 @@ public final class Animations {
         }
     }
 
-    /** The last beat, played where the player stood. Takes a location rather
-     *  than the player because by now they may be dead. */
     public static void finish(World world, Location where, String chosen) {
         if (world == null || chosen.equals(NONE)) {
             return;
@@ -259,14 +199,6 @@ public final class Animations {
         }
     }
 
-    /** How often the inventory should let go of another handful, in ticks,
-     *  or 0 for "all of it at once".
-     *
-     *  <p>The number is each show's own repeating beat - the chime ladder, the
-     *  fuse, the rocket, the portal - so the items come out on the sound
-     *  rather than beside it. A show with no beat of its own has nothing to
-     *  fall in time with, and dribbling items out in silence looks like a lag
-     *  spike, so it empties them in one go instead. */
     public static int spillEvery(String chosen) {
         return switch (chosen) {
             case ASCEND -> 5;
@@ -278,10 +210,6 @@ public final class Animations {
         };
     }
 
-    /** The sound of a cheater's inventory coming out of them: the chest
-     *  opening under the clatter of what was in it. Played once for the lot
-     *  rather than once per stack - forty items each firing their own pickup
-     *  sound is a wall of noise, not an effect. */
     public static void spilled(World world, Location where) {
         if (world == null) {
             return;
@@ -291,9 +219,6 @@ public final class Animations {
         play(world, where, 0.8F, 0.6F, "BLOCK_ANVIL_LAND");
     }
 
-    /** The push given to an item coming out of a punished player: up and
-     *  away, so the inventory visibly leaves them rather than appearing in a
-     *  heap under their feet. */
     public static Vector spill() {
         ThreadLocalRandom random = ThreadLocalRandom.current();
         return new Vector(
@@ -362,13 +287,11 @@ public final class Animations {
         }
     }
 
-    /** The first of these constants this server's API actually has. */
     private static Particle particle(String... names) {
         for (String name : names) {
             try {
                 return Particle.valueOf(name);
             } catch (IllegalArgumentException absent) {
-                // Try the name the other generation uses.
             }
         }
         return null;
@@ -379,7 +302,6 @@ public final class Animations {
             try {
                 return Sound.valueOf(name);
             } catch (IllegalArgumentException absent) {
-                // Try the name the other generation uses.
             }
         }
         return null;

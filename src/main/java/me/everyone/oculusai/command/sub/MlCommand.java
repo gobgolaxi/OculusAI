@@ -11,7 +11,6 @@ import me.everyone.oculusai.network.ApiClient.ModelChoice;
 import org.bukkit.command.CommandSender;
 import org.bukkit.command.ConsoleCommandSender;
 
-/** Routes ML captures through the selected dataset type. */
 public final class MlCommand extends SubCommand {
     private static final List<String> TYPES = List.of("default", "crystal", "both");
     private final DataCommand aim;

@@ -30,8 +30,6 @@ public final class Monitor implements Service {
     private static final int MAX_ROWS = 12;
 
     private static final String CONSOLE = "console";
-    /** A tiny state file rather than config.yml: saving Bukkit's config on
-     *  every toggle rewrites the file and can drop its comments. */
     private static final String STATE_FILE = "monitor.state";
 
     private static final class Session {
@@ -52,10 +50,6 @@ public final class Monitor implements Service {
     private final OculusAI plugin;
     private final Map<String, Session> sessions = new ConcurrentHashMap<>();
     private TickLoop.Handle task;
-    /** Everybody who asked for the watch over all of pvp, by player UUID or
-     *  {@link #CONSOLE}. Each of them gets the frames and nobody else does:
-     *  /oai monitor is a private feed per operator, not a staff broadcast and
-     *  not a single feed two admins have to fight over. */
     private final Set<String> globalWatchers = ConcurrentHashMap.newKeySet();
     private final Map<UUID, Long> aimPrinted = new ConcurrentHashMap<>();
     private final Map<UUID, Long> crystalPrinted = new ConcurrentHashMap<>();
@@ -72,16 +66,9 @@ public final class Monitor implements Service {
 
     @Override
     public void reload() {
-        // /oai reload keeps the watch the operator turned on; the state file
-        // is the source of truth, config.yml is the first-run default.
         loadGlobalWatchers();
     }
 
-    /** Reads who was watching when the server last stopped: one recipient per
-     *  line, either {@link #CONSOLE} or a player UUID. A line that is neither
-     *  is skipped - older versions wrote a plain "on", which names nobody, and
-     *  turning that into a console feed would spam a console that never asked
-     *  for one. */
     private void loadGlobalWatchers() {
         globalWatchers.clear();
         Path state = plugin.getDataFolder().toPath().resolve(STATE_FILE);
@@ -99,7 +86,6 @@ public final class Monitor implements Service {
                     try {
                         globalWatchers.add(UUID.fromString(value).toString());
                     } catch (IllegalArgumentException notAWatcher) {
-                        // An "on" from an older state file, or a hand-edit.
                     }
                 }
                 return;
@@ -138,24 +124,14 @@ public final class Monitor implements Service {
         crystalPrinted.clear();
     }
 
-    /** Whether anybody at all is on the watch over everybody. */
     public boolean globalWatching() {
         return !globalWatchers.isEmpty();
     }
 
-    /** Whether this sender is. */
     public boolean globalWatching(CommandSender sender) {
         return globalWatchers.contains(idOf(sender));
     }
 
-    /** Switches the watch over everybody on or off for this sender, and only
-     *  for them. Returns their new state.
-     *
-     *  <p>Two admins watching at once is the normal case on a staffed server,
-     *  so this is a per-operator subscription: one of them turning it off
-     *  cannot turn it off for the other, and turning it on cannot take the
-     *  feed away from them either. The list is saved, so a restart - or the
-     *  operator reconnecting - does not quietly stop the watch. */
     public boolean toggleGlobal(CommandSender sender) {
         String id = idOf(sender);
         boolean on = !globalWatchers.remove(id);
@@ -166,8 +142,6 @@ public final class Monitor implements Service {
         return on;
     }
 
-    /** The console, an online player, or null when that id is nobody who can
-     *  be written to right now. */
     private CommandSender senderOf(String id) {
         if (id == null) {
             return null;
@@ -250,7 +224,6 @@ public final class Monitor implements Service {
         }
     }
 
-    /** Префикс античита, модель, ник и показание числом в цвете детекта. */
     private String pvpRow(PlayerData data) {
         double probability = shownProbability(data);
         String value = Double.isNaN(probability)
@@ -260,7 +233,6 @@ public final class Monitor implements Service {
                 "<accent>" + modelName(data) + " <white>" + data.name() + " " + value));
     }
 
-    /** One line per player and check for the latest new prediction. */
     private void broadcastCombat() {
         List<CommandSender> targets = new ArrayList<>();
         for (String id : globalWatchers) {
@@ -305,10 +277,10 @@ public final class Monitor implements Service {
                 + " <gray>p <" + Msg.heatColour(smoothed) + ">" + Msg.probability(smoothed)
                 + " <gray>raw <" + Msg.heatColour(raw) + ">" + Msg.probability(raw)
                 + " <gray>buf <white>" + Msg.round(data.buffer(), 1)
+                + (data.aimTimingUnstable() ? " <yellow>lag" : "")
                 + " <dark_gray>#" + data.windowsAnalysed();
     }
 
-    /** Dev назначается конкретному игроку, остальные используют модель сервера. */
     private String modelName(PlayerData data) {
         if (!plugin.testServer().devModel(data.uuid()).isEmpty()) {
             return "Oculus Dev";

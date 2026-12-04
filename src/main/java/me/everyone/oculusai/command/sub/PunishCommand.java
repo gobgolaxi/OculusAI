@@ -8,14 +8,6 @@ import me.everyone.oculusai.command.SubCommand;
 import org.bukkit.command.CommandSender;
 import org.bukkit.entity.Player;
 
-/** Kick or ban by hand, through the anticheat's own send-off.
- *
- * <p>The point is the show. A server that punishes cheats with a visible
- * effect should not break the pattern the moment a human is the one deciding:
- * {@code /oai kick} and {@code /oai ban} throw the player up, spill their
- * inventory and remove them exactly like a detection does, so players cannot
- * tell the plugin's judgement from the staff's - which is the whole reason an
- * admin would use these instead of vanilla /kick and /ban. */
 public final class PunishCommand extends SubCommand {
 
     private final boolean ban;
@@ -46,8 +38,6 @@ public final class PunishCommand extends SubCommand {
 
         Player target = plugin.getServer().getPlayerExact(args[0]);
         if (target == null) {
-            // Only online players: the send-off needs somebody to play it on.
-            // An offline ban is vanilla /ban and already works.
             replyKey(sender, "shared.player-offline");
             return;
         }
@@ -56,9 +46,6 @@ public final class PunishCommand extends SubCommand {
             return;
         }
 
-        // No reason typed means the one the plugin uses on its own, so a
-        // server that worded punishment.kick-message gets that wording here
-        // too rather than a second hardcoded string.
         String reason = args.length > 1
                 ? String.join(" ", Arrays.copyOfRange(args, 1, args.length)).trim()
                 : plugin.config().punishmentKickMessage();

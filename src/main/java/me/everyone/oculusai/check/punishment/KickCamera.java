@@ -51,7 +51,6 @@ final class KickCamera {
         PacketContainer packet = protocol.createPacket(PacketType.Play.Server.LOOK_AT);
         packet.getDoubles().write(0, target.getX()).write(1, target.getY()).write(2, target.getZ());
         packet.getBooleans().write(0, false);
-        // The two anchor fields follow the three coordinates and the entity id in both versions.
         packet.getEnumModifier(Anchor.class, 4).write(0, Anchor.EYES);
         protocol.sendServerPacket(player, packet, false);
     }

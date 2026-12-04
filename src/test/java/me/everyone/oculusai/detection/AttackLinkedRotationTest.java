@@ -15,10 +15,6 @@ class AttackLinkedRotationTest {
     @Test
     @DisplayName("a flick before the attack sample still counts")
     void flickBeforeHit() {
-        // The client can send the look that sets up the hit before the attack
-        // packet. The attack flag then lands one sample later, and looking only
-        // at the marked sample left the flick out - a fast hit-and-turn was
-        // never analysed.
         List<RotationSample> window = List.of(
                 sample(0.0F, false),
                 sample(35.0F, false),

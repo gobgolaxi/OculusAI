@@ -19,14 +19,7 @@ import org.bukkit.configuration.file.YamlConfiguration;
 
 public final class Language implements Service {
 
-    /** The old aim reason printed both placeholders literally because the
-     *  check used to return it without a placeholder map. Existing language
-     *  files keep custom translations, but this known bundled value is safe
-     *  to replace with the current line. */
     private static final String LEGACY_AIM_REASON = "prob %probability%, buffer %buffer%";
-    /** The old HitBox reason described the target's dimensions. The check no
-     *  longer produces those values, so an unchanged language file would show
-     *  the placeholders literally. */
     private static final String LEGACY_HITBOX_REASON_EN =
             "target hitbox %width%x%height% exceeds %max-width%x%max-height%";
     private static final String LEGACY_HITBOX_REASON_RU =
@@ -35,8 +28,6 @@ public final class Language implements Service {
             "<gray>Hits a target whose hitbox is larger than allowed.";
     private static final String LEGACY_HITBOX_DESC_RU =
             "<gray>Удар по цели с увеличенным хитбоксом.";
-    /** Прежнее имя нейросетевой проверки. Строку, где оно стоит нетронутым,
-     *  можно смело заменить новым из jar; переведённую руками - нельзя. */
     private static final List<String> LEGACY_AIM_NAMES =
             List.of("Neuro Aim", "<light_purple>Neuro Aim");
     private static final List<String> REMOVED_KEYS = List.of(
@@ -51,17 +42,12 @@ public final class Language implements Service {
             "connect.asking",
             "forget.dropped",
             "update.notes",
-            // Команды guide, report, animations, checks и diag убраны: то же
-            // самое делается из меню.
             "guide",
             "report",
             "animations",
             "checks",
             "help.command.checks");
 
-    /** Строки, которые менялись между версиями. Совпадающее значение - это
-     *  нетронутый текст из прежнего jar, и его можно заменить новым; строку,
-     *  переписанную владельцем сервера, миграция не трогает. */
     private static final Map<String, List<String>> LEGACY_MESSAGES = Map.of(
             "update.available", List.of(
                     "<gold>Вышла новая версия <white><bold>%version%<gold> — обновите античит. "
@@ -96,7 +82,6 @@ public final class Language implements Service {
     private final OculusAI plugin;
     private YamlConfiguration lang;
     private YamlConfiguration defaults;
-    /** Every value each key has shipped with before, from lang/legacy/. */
     private YamlConfiguration legacy;
 
     public Language(OculusAI plugin) {
@@ -213,9 +198,6 @@ public final class Language implements Service {
         }
     }
 
-    /** Заменяет прежние bundled-тексты новыми, но только когда значение
-     *  осталось ровно таким, каким его выпустил jar. Возвращает число
-     *  заменённых строк. */
     static int migrateMessages(YamlConfiguration lang, YamlConfiguration defaults) {
         int migrated = 0;
         for (Map.Entry<String, List<String>> entry : LEGACY_MESSAGES.entrySet()) {
@@ -230,15 +212,6 @@ public final class Language implements Service {
         return migrated;
     }
 
-    /** Обновляет каждую строку, которая всё ещё равна тексту из какого-то
-     *  прежнего jar, на текущий текст из этого.
-     *
-     *  <p>lang/legacy/ собран из истории репозитория: для каждого ключа - все
-     *  значения, с которыми он когда-либо выходил. Совпадение означает, что
-     *  владелец сервера строку не трогал, и замена ничего у него не отнимает;
-     *  переписанную руками строку не найти в истории, и она остаётся как есть.
-     *  Без этого смена оформления доходила бы только до новых серверов: файл
-     *  языка копируется один раз, а дальше в него лишь добавляются ключи. */
     static int migrateHistory(YamlConfiguration lang, YamlConfiguration defaults,
                               YamlConfiguration legacy) {
         if (legacy == null) {
@@ -260,13 +233,9 @@ public final class Language implements Service {
         return migrated;
     }
 
-    /** Меняет нетронутое прежнее имя нейросетевой проверки на новое из jar.
-     *  Возвращает, сколько строк заменено. */
     static int migrateAimNames(YamlConfiguration lang, YamlConfiguration defaults) {
         int migrated = 0;
         for (String key : lang.getKeys(true)) {
-            // Секции и числа пропускаются до contains: List.of на null не
-            // отвечает false, а бросает NPE - и плагин не включался вовсе.
             if (!lang.isString(key)) {
                 continue;
             }
@@ -342,9 +311,6 @@ public final class Language implements Service {
 
         migrated += migrateAimNames(lang, defaults);
 
-        // Строка алерта - только ник и проверка. Раньше здесь дописывался
-        // %metrics% в любую строку без него; это вернуло бы проб с буфером
-        // в строку, где их убрали намеренно.
 
         if (added == 0 && removed == 0 && migrated == 0) {
             return;
@@ -384,10 +350,6 @@ public final class Language implements Service {
         return Msg.parse(themed(raw(key, fallback)));
     }
 
-    /** Resolves the theme's {@code <accent>} tag before the message is
-     *  colourized. Msg only knows fixed colour names, so an unexpanded
-     *  {@code <accent>} would otherwise be dropped and the text would come out
-     *  in whatever colour was active before it. */
     private String themed(String value) {
         Themes themes = plugin.theme();
         return themes == null ? value : themes.resolveAccent(value);

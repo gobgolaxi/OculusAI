@@ -1,6 +1,5 @@
 package me.everyone.oculusai.npc;
 
-/** Selects player entries across the old collection and new list-only ProtocolLib modifiers. */
 public final class PlayerInfoLayout {
     private PlayerInfoLayout() {}
 

@@ -4,13 +4,11 @@ import java.util.List;
 
 public final class RotationWindowCodec {
 
-    // Wire order shared by aim windows and the prefix of crystal windows.
     public static final List<String> CHANNELS =
             List.of("yaw", "pitch", "attacked", "aim_error", "ticks_since_attack", "teleport",
                     "target_angle", "target_edge_angle", "target_distance", "target_id", "targets_near",
                     "swung_empty", "on_ground", "sprinting", "speed", "since_last_ms");
 
-    // Missing values must survive strict JSON parsing.
     public static final double MISSING = -1.0D;
 
     private RotationWindowCodec() {}

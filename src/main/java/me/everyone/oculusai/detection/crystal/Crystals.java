@@ -30,37 +30,21 @@ import org.bukkit.event.player.PlayerItemHeldEvent;
 import org.bukkit.inventory.ItemStack;
 import org.bukkit.util.Vector;
 
-/** Кристалльные события игроков - в их {@link CrystalTimeline}.
- *
- * <p>Через события Bukkit, а не пакеты: так одинаково на 1.16.5 и 1.21 и без
- * разбора пакета постановки, который между версиями отличается. Чего так не
- * увидеть - удара по кристаллу, которого клиент ещё не мог видеть, - то
- * будет отдельной проверкой на пакетах.
- *
- * <p>Урон от взрыва записывается тому, кто разбил кристалл: по другим - как
- * нанесённый, по себе - как полученный. Кто разбил, помнится по кристаллу
- * несколько секунд - взрыв приходит сразу после удара.
- */
 public final class Crystals implements Service, Listener {
 
     private static final long BREAKER_MS = 5_000L;
     private static final int BREAKER_LIMIT = 4_096;
 
     private final OculusAI plugin;
-    /** Кристалл -> (кто разбил, когда). */
     private final Map<UUID, Breaker> breakers = new ConcurrentHashMap<>();
 
     private record Breaker(UUID player, long at) {
     }
 
-    /** Подорванный якорь: кто, где и когда - чтобы урон от его взрыва
-     *  записать тому, кто подорвал. */
     private record Detonation(UUID player, String world, double x, double y, double z, long at) {
     }
 
     private final java.util.Deque<Detonation> detonations = new java.util.concurrent.ConcurrentLinkedDeque<>();
-    /** Урон от взрыва якоря приходит в том же тике; расстояние - радиус
-     *  взрыва с запасом. */
     private static final long DETONATION_MS = 1_500L;
     private static final double DETONATION_RANGE = 12.0D;
 
@@ -118,15 +102,12 @@ public final class Crystals implements Service, Listener {
             remember(crystal.getUniqueId(), breaker.getUniqueId());
             CrystalTimeline timeline = timeline(breaker);
             if (timeline != null) {
-                // Удар рукой, а не стрелой: только у него есть пакет удара,
-                // по которому видно, мог ли клиент знать о кристалле.
                 if (event.getDamager() == breaker && timeline.hitBeforeSeen(crystal.getEntityId())) {
                     PlayerData data = plugin.data().get(breaker);
                     if (data != null) {
                         plugin.checks().onCrystalUnseenHit(data);
                     }
                 }
-                // Центр кристалла - на блок выше его основания.
                 Location centre = crystal.getLocation().add(0.0D, 1.0D, 0.0D);
                 timeline.broken(angle(breaker, centre), distance(breaker, centre));
             }
@@ -165,8 +146,6 @@ public final class Crystals implements Service, Listener {
         }
     }
 
-    /** Заряд светокамнем и подрыв. Якорь взрывается от нажатия везде, кроме
-     *  Незера: там он ставит точку возрождения. */
     @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
     public void onAnchorUse(PlayerInteractEvent event) {
         if (event.getAction() != Action.RIGHT_CLICK_BLOCK) {
@@ -211,8 +190,6 @@ public final class Crystals implements Service, Listener {
         }
     }
 
-    /** Урон от взрыва якоря - тому, кто его подорвал. Кристаллы сюда не
-     *  попадают: их взрыв - ENTITY_EXPLOSION и разбирается в onDamage. */
     @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
     public void onBlockBlast(EntityDamageEvent event) {
         if (event.getCause() != EntityDamageEvent.DamageCause.BLOCK_EXPLOSION
@@ -279,7 +256,6 @@ public final class Crystals implements Service, Listener {
         return null;
     }
 
-    /** Угол между взглядом и направлением на точку, градусы. */
     static double angle(Player player, Location point) {
         Location eye = player.getEyeLocation();
         Vector to = point.toVector().subtract(eye.toVector());

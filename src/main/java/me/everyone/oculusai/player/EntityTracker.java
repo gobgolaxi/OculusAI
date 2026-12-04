@@ -17,13 +17,6 @@ import org.bukkit.entity.Player;
 
 public final class EntityTracker implements Service {
 
-    /** ``playerLike`` separates what may be analysed from what may not. Aim
-     *  against a mob is not the same measurement as aim against a player: a
-     *  zombie walks a straight line at a fixed speed and never strafes, so a
-     *  perfectly ordinary player farming one produces the flat, precise
-     *  rotation that the model was taught to read as a cheat. Dummies count as
-     *  player-like - they are player-shaped NPCs and exist to be recorded
-     *  against. */
     public record Tracked(double x, double y, double z, double width, double height,
                           boolean playerLike, UUID worldId, long at) {
 
@@ -32,11 +25,6 @@ public final class EntityTracker implements Service {
         }
     }
 
-    /** One second covers a client that is a few movement packets behind the
-     *  server. WallCheck keeps its own shorter window; HitBox needs the wider
-     *  one because an attack packet carries no target position of its own. */
-    /** Глаза относительно высоты. Хитбокс игрока 1.8, глаза на 1.62 - для
-     *  сника и для player-shaped NPC другой высоты доля честнее константы. */
     private static final double EYE_RATIO = 1.62D / 1.8D;
 
     private static final long HISTORY_MS = 1000L;
@@ -45,11 +33,8 @@ public final class EntityTracker implements Service {
     private final OculusAI plugin;
     private final Map<Integer, Tracked> tracked = new ConcurrentHashMap<>();
     private final Map<Integer, Deque<Tracked>> history = new ConcurrentHashMap<>();
-    /** Entity id to the online player, refreshed once per tick. WallCheck used
-     *  to scan every online player on every hit to find this mapping. */
     private final Map<Integer, Player> players = new ConcurrentHashMap<>();
     private TickLoop.Handle task;
-    /** Folia only: one sampling task per player, on the thread owning them. */
     private final Map<UUID, Platform.Cancellable> followers = new ConcurrentHashMap<>();
 
     public EntityTracker(OculusAI plugin) {
@@ -58,11 +43,6 @@ public final class EntityTracker implements Service {
 
     @Override
     public void enable() {
-        // One sweep of every online player is a cross-region read, which Folia
-        // forbids: there is no thread on which every player is legal. The same
-        // work is therefore split up and each player sampled on the thread
-        // that owns them. On Paper the single sweep stays, because one task
-        // doing the rounds is cheaper than one task per player.
         if (plugin.platform().folia()) {
             for (Player player : plugin.getServer().getOnlinePlayers()) {
                 follow(player);
@@ -72,8 +52,6 @@ public final class EntityTracker implements Service {
         task = plugin.ticks().every(1L, this::sample);
     }
 
-    /** Starts sampling one player on their own thread. Does nothing off
-     *  Folia, where the single sweep already covers them. */
     public void follow(Player player) {
         if (!plugin.platform().folia() || player == null) {
             return;
@@ -86,7 +64,6 @@ public final class EntityTracker implements Service {
                 plugin.platform().entityRepeating(player, 1L, 1L, () -> sample(player)));
     }
 
-    /** Stops sampling one player. */
     public void unfollow(Player player) {
         if (player == null) {
             return;
@@ -113,16 +90,11 @@ public final class EntityTracker implements Service {
     }
 
     private void sample() {
-        // Players and dummies only. Mobs used to be sampled here as well, up
-        // to a budget per tick, so that a swing at one could be scored - but a
-        // swing at one is no longer analysed at all, so their positions were
-        // being written twenty times a second and never read.
         for (Player player : plugin.getServer().getOnlinePlayers()) {
             sample(player);
         }
     }
 
-    /** Records where one player is. Must run on the thread owning them. */
     private void sample(Player player) {
         Location location = player.getLocation();
         World world = location.getWorld();
@@ -163,9 +135,6 @@ public final class EntityTracker implements Service {
         }
     }
 
-    /** Whether this entity may be analysed at all. An entity nobody is
-     *  tracking answers false: unknown is not the same as a player, and
-     *  guessing in favour of analysis is how a mob fight becomes a ban. */
     public boolean playerLike(int entityId) {
         Tracked entry = tracked.get(entityId);
         return entry != null && entry.playerLike();
@@ -191,7 +160,6 @@ public final class EntityTracker implements Service {
         players.remove(entityId);
     }
 
-    /** The online player for this entity id, or null for a dummy/unknown. */
     public Player player(int entityId) {
         Player player = players.get(entityId);
         return player != null && player.isOnline() ? player : null;
@@ -201,23 +169,9 @@ public final class EntityTracker implements Service {
         return tracked.get(entityId);
     }
 
-    /** Отслеживаемая сущность вместе со своим id. */
     public record Near(int entityId, Tracked entry, double distance) {
     }
 
-    /** Ближайший игроко-подобный к этой точке, в её же мире, кроме самого.
-     *
-     *  <p>Нужен затем, что до появления этого метода угол до цели считался
-     *  только в тике удара: по пакету атаки, у которого цель написана. В
-     *  остальных тиках окна цели не было известно вообще, и самый сильный
-     *  признак аимбота - как шла ошибка прицела к хитбоксу - существовал
-     *  одной точкой из тридцати двух.
-     *
-     *  <p>Ближайший, а не «тот, кого ударили»: в тике без удара никто не
-     *  сказал, по кому велась рука, и ближайший - единственная догадка,
-     *  которую можно сделать не заглядывая в будущее окна. На дуэли это тот
-     *  же игрок; в свалке это меняется от тика к тику, и канал смены цели
-     *  говорит об этом прямо, а не прячет. */
     public Near nearestPlayerLike(Tracked self, int selfId, double maxBlocks) {
         if (self == null) {
             return null;
@@ -246,11 +200,6 @@ public final class EntityTracker implements Service {
         return best;
     }
 
-    /** Сколько игроко-подобных рядом, кроме самого.
-     *
-     *  <p>Отличает «довёл до единственного» от «выбрал из трёх»: ровная
-     *  доводка на дуэли и та же ровность, когда вокруг четверо, - это разные
-     *  события, и без этого числа они выглядят одинаково. */
     public int countPlayerLike(Tracked self, int selfId, double maxBlocks) {
         if (self == null) {
             return 0;

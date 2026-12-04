@@ -325,8 +325,6 @@ player-cmd:
 prob:
   watching: "<white>Буфер <accent>%buffer%<white>, последний reading <accent>%probability%<white>, окон проанализировано <accent>%windows%"
   no-data: "<white>Пока ничего не проанализировано - readings появляются только во время боя."
-# enabled/disabled, not on/off: YAML 1.1 turns on/off into booleans,
-# so a missing math.on key could never be migrated into a language file.
 math:
   enabled: "<white>Prob показывает сглаженное показание. Буфер, Aim-алерты и наказания работают как обычно."
   disabled: "<white>Prob показывает чистую вероятность модели. Буфер и проверки продолжают работать."
@@ -565,7 +563,6 @@ check:
     hitbox: "HitBox"
     crystal: "Neuro (Crystal)"
     crystalpredict: "CrystalPredict"
-  # Какая группа признаков сильнее всего выбилась в окнах, за которые сработал Neuro.
   flag:
     Rotation: "Rotation"
     Aim: "Aim"

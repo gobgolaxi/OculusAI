@@ -54,7 +54,6 @@ public final class Menus implements Service, Listener {
                 () -> new SettingsMenu(plugin, player).open());
     }
 
-    /** The registered-check list opened by /oai checks and the dashboard. */
     public void openChecks(Player player) {
         plugin.mainThread().run(
                 () -> new ChecksMenu(plugin, player).open());
@@ -92,9 +91,6 @@ public final class Menus implements Service, Listener {
     }
 
     public void openHistory(Player viewer, UUID targetId, String targetName) {
-        // Read the stored record on the worker first. The menu itself is
-        // built on the main thread, but every history call after this finds
-        // the record in memory.
         plugin.worker().execute(() -> {
             plugin.history().preload(targetId, targetName);
             plugin.mainThread().run(

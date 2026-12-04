@@ -14,16 +14,27 @@ final class AimVerdict {
         this.plugin = plugin;
     }
 
-    void apply(PlayerData data, UUID combatId, ApiClient.Prediction prediction, double scale, int epoch, int row) {
-        if (!combatId.equals(data.aimCombatId()) || !data.player().isOnline()
+    void apply(PlayerData data, UUID combatId, ApiClient.Prediction prediction, double scale,
+               int epoch, int row, boolean unstable) {
+        UUID current = unstable ? data.aimDiagnosticId() : data.aimCombatId();
+        if (!combatId.equals(current) || !data.player().isOnline()
                 || !plugin.api().acceptsModel(data.uuid(), prediction.modelId())) {
+            return;
+        }
+        double probability = prediction.probability();
+        if (unstable) {
+            data.rawProbability(probability);
+            data.observeAimProbability(probability);
+            data.scoreRecorded(epoch, row, probability, data.buffer());
+            return;
+        }
+        if (data.aimSamplesStale(AimTiming.STALE_MS)) {
             return;
         }
         if (data.useAimModel(prediction.modelId())) {
             plugin.alerts().reset(data.uuid(), "aim");
         }
 
-        double probability = prediction.probability();
         data.rawProbability(probability);
         double smoothed = data.smooth(probability);
         if (data.warmingAim()) {
@@ -35,7 +46,6 @@ final class AimVerdict {
             updateBuffer(data, smoothed);
         }
 
-        // A recording stores the raw score and the buffer after this window.
         data.scoreRecorded(epoch, row, probability, data.buffer());
     }
 

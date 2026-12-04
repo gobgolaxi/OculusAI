@@ -14,11 +14,6 @@ import me.everyone.oculusai.core.Service;
 import me.everyone.oculusai.player.PlayerData;
 import org.bukkit.entity.EntityType;
 
-/** Что из сущностей увидел клиент - для CrystalPredict и наводки на кристаллы.
- *
- * <p>То же, что в сборке 1.21, с разницей в пакетах 1.16: удаление несёт
- * номера массивом, а не списком, и кристалл зовётся ENDER_CRYSTAL.
- */
 public final class CrystalPackets implements Service {
 
     private final OculusAI plugin;

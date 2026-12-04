@@ -17,18 +17,10 @@ import me.everyone.oculusai.core.Service;
 import org.bukkit.configuration.file.YamlConfiguration;
 import org.bukkit.entity.Player;
 
-/** Players the anticheat must not analyse, managed by /oai bypass.
- *
- * <p>The existing {@code oculusai.bypass} permission is a permanent grant and
- * cannot be removed without a permissions plugin. This service stores the
- * runtime exemption separately, so an admin can toggle one player without
- * touching the group permissions. UUIDs are stored because a later name change
- * must not make the exemption point at somebody else - or disappear. */
 public final class Bypass implements Service {
 
     private static final String PERMISSION = "oculusai.bypass";
 
-    /** What a toggle did, and whether it reached disk. */
     public record Toggle(boolean enabled, boolean saved) {
     }
 
@@ -67,23 +59,15 @@ public final class Bypass implements Service {
         }
     }
 
-    /** True when either the permanent permission or the command-managed list
-     *  exempts this player. Aim analysis and checks use only this method. */
     public boolean isBypassed(Player player) {
         return player != null
                 && (player.hasPermission(PERMISSION) || bypassed.contains(player.getUniqueId()));
     }
 
-    /** True only for the command-managed exemption, so /oai diag can tell the
-     *  two reasons apart. */
     public boolean managed(UUID uuid) {
         return uuid != null && bypassed.contains(uuid);
     }
 
-    /** Adds or removes the exemption and saves the new list before returning.
-     *  The in-memory state is applied even when saving fails, because the
-     *  admin asked for the player to be exempt now; the result says so and the
-     *  command can warn that the change will not survive a restart. */
     public Toggle toggle(UUID uuid) {
         boolean enabled = !bypassed.contains(uuid);
         Set<UUID> updated = new HashSet<>(bypassed);
@@ -100,14 +84,9 @@ public final class Bypass implements Service {
         return new Toggle(enabled, saved);
     }
 
-    /** Drops evidence gathered before the switch. Without this, a player who
-     *  was already near the alert line could be alerted immediately after the
-     *  admin turns their anticheat back on. */
     private void clearState(UUID uuid) {
         PlayerData data = plugin.data().get(uuid);
         if (data != null) {
-            // Same clean slate as a death: no stale probability, buffer or
-            // attack history can leak across the switch.
             data.resetAfterDeath();
         }
         plugin.alerts().forget(uuid);

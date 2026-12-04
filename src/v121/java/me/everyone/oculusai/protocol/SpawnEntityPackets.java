@@ -8,7 +8,6 @@ import java.util.UUID;
 import org.bukkit.Location;
 import org.bukkit.entity.EntityType;
 
-/** Builds fake entities even when ProtocolLib cannot discover the entity-type field. */
 public final class SpawnEntityPackets {
     private SpawnEntityPackets() {}
 

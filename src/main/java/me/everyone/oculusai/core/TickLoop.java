@@ -18,9 +18,6 @@ public final class TickLoop implements Service {
     @Override
     public void enable() {
         tick = 0L;
-        // On Folia this is the global region thread: it owns no entities, so
-        // anything a timer does to a player has to go through
-        // Platform.onEntity first.
         task = plugin.platform().globalRepeating(1L, 1L, this::runTick);
     }
 

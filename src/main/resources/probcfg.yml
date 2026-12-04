@@ -1,4 +1,4 @@
-actionbar: "<gray>@<white>%player% <dark_gray>[<white><bold>%probability%</bold><dark_gray>, <%accent%>%buffer%<dark_gray>]"
+actionbar: "<gray>@<gradient:#ffffff:#a1a1aa>%player%</gradient> <dark_gray>[<white><bold>%probability%</bold><dark_gray>, <%accent%>%buffer%<dark_gray>]"
 
 hologram:
   compact: true

@@ -230,8 +230,8 @@ public final class Monitor implements Service {
                 ? "<gray>--"
                 : "<white><bold>" + Msg.probability(probability) + "</bold>";
         return plugin.config().prefix() + Msg.parse(plugin.theme().resolveAccent(
-                "<gray>@<white>" + data.name() + " <accent>" + modelName(data)
-                        + " <dark_gray>[" + value + "<dark_gray>, <accent>"
+                "<gray>@<gradient:#ffffff:#a1a1aa>" + data.name() + "</gradient> <gradient:#38bdf8:#60a5fa>" + modelName(data)
+                        + "</gradient> <dark_gray>[" + value + "<dark_gray>, <accent>"
                         + Msg.round(data.buffer(), 1) + "<dark_gray>]"));
     }
 
@@ -257,7 +257,7 @@ public final class Monitor implements Service {
             var crystal = data.crystal().reading();
             if (Double.isFinite(crystal.probability())
                     && !Long.valueOf(crystal.sequence()).equals(crystalPrinted.put(data.uuid(), crystal.sequence()))) {
-                lines.add("<gray>@<white>" + data.name() + " <accent>Crystal <dark_gray>[<white><bold>"
+                lines.add("<gray>@<gradient:#ffffff:#a1a1aa>" + data.name() + "</gradient> <gradient:#38bdf8:#60a5fa>Crystal</gradient> <dark_gray>[<white><bold>"
                         + Msg.probability(crystal.probability())
                         + "</bold><dark_gray>, <accent>" + Msg.round(crystal.buffer(), 1) + "<dark_gray>]");
             }
@@ -273,8 +273,8 @@ public final class Monitor implements Service {
 
     private String aimRow(PlayerData data) {
         double smoothed = data.probability();
-        return "<gray>@<white>" + data.name()
-                + " <accent>Aim <dark_gray>[<white><bold>" + Msg.probability(smoothed)
+        return "<gray>@<gradient:#ffffff:#a1a1aa>" + data.name()
+                + "</gradient> <gradient:#38bdf8:#60a5fa>Aim</gradient> <dark_gray>[<white><bold>" + Msg.probability(smoothed)
                 + "</bold><dark_gray>, <accent>" + Msg.round(data.buffer(), 1) + "<dark_gray>]"
                 + (data.aimTimingUnstable() ? " <accent>lag" : "")
                 + " <dark_gray>#" + data.windowsAnalysed();
@@ -359,7 +359,7 @@ public final class Monitor implements Service {
                 ? "<gray>--"
                 : "<white><bold>" + Msg.probability(probability) + "</bold>";
         return plugin.config().prefix() + Msg.parse(plugin.theme().resolveAccent(
-                "<gray>@<white>" + data.name() + " <accent>Crystal <dark_gray>["
+                "<gray>@<gradient:#ffffff:#a1a1aa>" + data.name() + "</gradient> <gradient:#38bdf8:#60a5fa>Crystal</gradient> <dark_gray>["
                         + value + "<dark_gray>, <accent>"
                         + Msg.round(data.crystal().buffer(), 1) + "<dark_gray>]"));
     }

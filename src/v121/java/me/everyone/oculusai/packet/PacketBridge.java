@@ -31,15 +31,10 @@ public final class PacketBridge implements Service {
     @Override
     public void enable() {
         List<PacketType> packets = new ArrayList<>(List.of(
-                // Махнул рукой, никого не ударив. Килоаура обычно машет
-                // только по цели; человек промахивается и бьёт по воздуху.
                 PacketType.Play.Client.ARM_ANIMATION,
                 PacketType.Play.Client.POSITION,
                 PacketType.Play.Client.POSITION_LOOK,
                 PacketType.Play.Client.LOOK,
-                // Движение без позиции и поворота - только флаг земли. На
-                // 1.21 это GROUND; прежняя константа здесь не
-                // зарегистрирована, и подписка на неё молча ничего не ловила.
                 PacketType.Play.Client.GROUND));
         packets.addAll(List.of(UseActions.types()));
         listener = new PacketAdapter(plugin, ListenerPriority.HIGHEST, packets.toArray(PacketType[]::new)) {
@@ -70,7 +65,6 @@ public final class PacketBridge implements Service {
         if (data == null) {
             return;
         }
-        // Freeze server-side input while the send-off controls the view.
         if (plugin.punishments().isHeld(player.getUniqueId())) {
             event.setCancelled(true);
             return;
@@ -79,10 +73,6 @@ public final class PacketBridge implements Service {
         PacketType type = event.getPacketType();
 
         if (type == PacketType.Play.Client.ARM_ANIMATION) {
-            // Флагом, а не записью: тик закрывается следующим пакетом
-            // движения, и до него неизвестно, прилетит ли за этим свингом
-            // атака. Порядок пакетов у клиента - сначала анимация, потом
-            // USE_ENTITY, поэтому к закрытию тика ответ уже есть.
             data.noteEmptySwing();
             return;
         }
@@ -93,13 +83,7 @@ public final class PacketBridge implements Service {
             }
             if ("ATTACK".equals(UseActions.of(event.getPacket()))) {
                 int targetEntityId = event.getPacket().getIntegers().read(0);
-                // Любой удар, до фильтра по игрокам: кристалл не игрок,
-                // а увидеть его удар можно только здесь (CrystalPredict).
                 data.crystal().attackArrived(targetEntityId);
-                // Only a hit on a player counts as combat. A mob is a
-                // different measurement entirely - it walks a straight line
-                // and never strafes, so honest farming reads like a cheat -
-                // and an entity nobody tracks is not proof of anything.
                 if (!plugin.tracker().playerLike(targetEntityId)) {
                     return;
                 }
@@ -114,13 +98,6 @@ public final class PacketBridge implements Service {
         }
 
         if (isMovement(type)) {
-            // An elytra flight is a different instrument. Rotation steers the
-            // body rather than a crosshair, pitch is held at extremes for
-            // seconds at a time, and the whole window is smooth by
-            // construction - which is what the model was taught to read as
-            // assistance. Samples are dropped rather than merely left
-            // unscored, and the window is cleared, so that a flight cannot
-            // splice onto the ground fight that follows it.
             if (player.isGliding()) {
                 data.clearWindow();
                 return;
@@ -148,11 +125,6 @@ public final class PacketBridge implements Service {
         }
     }
 
-    /** Угол до цели в тике удара.
-     *
-     *  <p>Арифметика живёт в {@link AimGeometry}: тот же угол считается
-     *  теперь в каждом тике, и два определения одного числа - это стык, на
-     *  котором модель учится вместо поведения. */
     private double aimError(PlayerData data, int targetEntityId) {
         return AimGeometry.angleTo(plugin.tracker().get(data.entityId()),
                 plugin.tracker().get(targetEntityId), data.lastYaw(), data.lastPitch());

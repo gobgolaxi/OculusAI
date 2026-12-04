@@ -15,12 +15,6 @@ import me.everyone.oculusai.core.Service;
 import me.everyone.oculusai.player.PlayerData;
 import org.bukkit.entity.EntityType;
 
-/** Что из сущностей увидел клиент - для CrystalPredict и наводки на кристаллы.
- *
- * <p>Исходящие пакеты появления и удаления: когда клиенту сказали о сущности
- * и где стоит каждый кристалл, о котором он знает. Удар по кристаллу раньше
- * пакета его появления значит, что клиент угадал его номер, а не увидел.
- */
 public final class CrystalPackets implements Service {
 
     private final OculusAI plugin;

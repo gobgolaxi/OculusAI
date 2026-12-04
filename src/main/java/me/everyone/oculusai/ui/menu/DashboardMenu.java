@@ -15,14 +15,8 @@ import org.bukkit.inventory.ItemStack;
 
 public final class DashboardMenu extends Menu {
 
-    // Four rows instead of six, and no gaps between the buttons. The old
-    // layout spread fourteen items over fifty-four slots because the border
-    // and the dividers needed somewhere to be; once those went, the spacing
-    // was holding nothing apart.
     private static final int SLOT_POWER = 4;
 
-    // Ряды по центру: шесть иконок - по три с каждой стороны, четыре - по
-    // две. Раньше они были прижаты влево и рамка справа стояла пустой.
     private static final int SLOT_STATUS = 10;
     private static final int SLOT_PLAYERS = 11;
     private static final int SLOT_JOURNAL = 12;
@@ -78,7 +72,6 @@ public final class DashboardMenu extends Menu {
             }
         });
         if (analysis) {
-            // Включённый анализ - главное, что видно на дашборде: переливается.
             pulse(SLOT_POWER);
         }
 
@@ -124,9 +117,6 @@ public final class DashboardMenu extends Menu {
                                         ? "dashboard.alwaysprob.state-on" : "dashboard.alwaysprob.state-off")
                                 : plugin.lang().text("shared.no-permission"))));
 
-        // The button opens the punishment screen rather than stepping to the
-        // next effect: stepping is a poor way to choose from seven things,
-        // and the rest of what happens to a cheater had nowhere to live.
         String animation = plugin.config().punishmentAnimation();
         boolean punishing = plugin.config().punishmentEnabled();
         set(SLOT_PUNISHMENT, item(punishing ? Material.IRON_SWORD : Material.WOODEN_SWORD,
@@ -229,8 +219,6 @@ public final class DashboardMenu extends Menu {
                             + plugin.lang().text("shared.no-permission"));
                     return;
                 }
-                // On 1.16 there is no entity to hang the text on. A click that
-                // silently does nothing reads as a broken menu, so it says so.
                 if (!plugin.displays().supportsAlwaysProb()) {
                     viewer.sendMessage(plugin.config().prefix()
                             + plugin.lang().text("dashboard.alwaysprob.unsupported"));

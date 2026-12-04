@@ -143,13 +143,8 @@ public final class Config implements Service {
 
         prefix = config.getString("prefix", "");
         language = config.getString("language", "ru");
-        // Read before api.url: an empty url falls back to this, so the site has
-        // to be the one from this config and not the one from the last load.
         site = stripTrailingSlash(config.getString("api.site", "https://oculusai.space"));
         String url = config.getString("api.url", "");
-        // Empty means "the public service": a fresh install should reach the
-        // real API without editing anything, and a local instance is the case
-        // that sets the field.
         apiUrl = sanitizeUrl(url == null || url.isBlank() ? site : url);
         String arena = config.getString("api.arena-url", "");
         arenaUrl = arena == null || arena.isBlank() ? apiUrl : sanitizeUrl(arena);
@@ -169,8 +164,6 @@ public final class Config implements Service {
         updateEnabled = config.getBoolean("update.enabled", true);
         updateDownload = config.getBoolean("update.download", true);
         updateCheckHours = Math.max(1, config.getInt("update.check-hours", 6));
-        // Нулём выключается только повтор: о новой версии всё равно сообщается
-        // один раз за проверку.
         updateRemindSeconds = Math.max(0, config.getInt("update.remind-seconds", 15));
 
         suspicion = clamp(config.getDouble("buffer.suspicion", 0.5D), 0.0D, 1.0D);
@@ -235,9 +228,6 @@ public final class Config implements Service {
                 config.getDouble("checks.hitbox.max-distance", 6.0D));
         hitboxMargin = Math.max(0.0D, Math.min(0.5D,
                 config.getDouble("checks.hitbox.hitbox-margin", 0.1D)));
-        // The attack packet has no rotation of its own, so a legitimate flick
-        // can leave the server one look behind the client. Keep this small:
-        // it is a timing tolerance, not a replacement for aiming at the box.
         hitboxMaxAngle = Math.max(0.0D, Math.min(45.0D,
                 config.getDouble("checks.hitbox.max-angle", 25.0D)));
         hitboxDebug = config.getBoolean("checks.hitbox.debug", false);
@@ -245,8 +235,6 @@ public final class Config implements Service {
                 "checks.hitbox.cooldown-ms", checkAlertCooldownMs));
         checkHitboxTestOnly = config.getBoolean("checks.hitbox.test-only", false);
         checkAimEnabled = config.getBoolean("checks.aim.enabled", true);
-        // The old key was global even though only the aim check used it. Keep
-        // reading it as a fallback so an existing config.yml keeps working.
         checkAimSmoothWindows = Math.max(1,
                 config.getInt("checks.aim.smooth-windows", smoothWindows));
         checkAimConfirmations = Math.max(1, config.getInt("checks.aim.confirmations", 1));
@@ -254,21 +242,11 @@ public final class Config implements Service {
                 "checks.aim.cooldown-ms", alertCooldownMs));
         checkAimTestOnly = config.getBoolean("checks.aim.test-only", false);
         checkAimResetAfterCombat = config.getBoolean("checks.aim.reset-after-combat", true);
-        // Never shorter than the combat window itself: a reset that can fire
-        // while the player is still counted as fighting is the bug this key
-        // exists to fix.
         checkAimResetAfterMs = Math.max(combatMs(),
                 config.getLong("checks.aim.reset-after-ms", 8000L));
 
         replayEnabled = config.getBoolean("replay.enabled", true);
-        // A second is the floor because a replay shorter than that shows
-        // nothing, and thirty is the ceiling because the buffer is memory per
-        // suspect: at twenty frames a second, thirty is six hundred frames
-        // each holding a couple of dozen actors.
         replaySeconds = Math.max(1, Math.min(30, config.getInt("replay.seconds", 8)));
-        // The radius is the scene and the entity scan at once, so it is
-        // capped: 32 blocks is a 65-block cube, a quarter of a million
-        // blocks, which is not a replay but a world download.
         replayRadius = Math.max(2, Math.min(32, config.getInt("replay.radius", 10)));
         replayCombatMs = Math.max(1000L, config.getLong("replay.combat-ms", 4000L));
         replayMaxKb = Math.max(64, Math.min(8192, config.getInt("replay.max-kb", 1024)));
@@ -286,7 +264,6 @@ public final class Config implements Service {
         return url != null && url.endsWith("/") ? url.substring(0, url.length() - 1) : url;
     }
 
-    /** A malformed URL in config must not throw from every request later. */
     private String sanitizeUrl(String value) {
         String candidate = stripTrailingSlash(value == null ? "" : value.trim());
         try {
@@ -410,7 +387,6 @@ public final class Config implements Service {
         return bufferMax;
     }
 
-    /** The most one reading may add to the buffer; 0 for no limit. */
     public double bufferMaxStep() {
         return bufferMaxStep;
     }
@@ -455,8 +431,6 @@ public final class Config implements Service {
         return firstJoinGraceMs;
     }
 
-    /** What the punished player is shown on their way out, and the reason
-     *  the plugin's own ban is recorded with. */
     public String punishmentKickMessage() {
         return punishmentKickMessage;
     }
@@ -473,32 +447,22 @@ public final class Config implements Service {
         return punishmentCooldownMs;
     }
 
-    /** Whether a player being recorded into a dataset is exempt from the
-     *  punishment. Analysis, readings and alerts are unaffected. */
     public boolean punishmentSkipWhileRecording() {
         return punishmentSkipWhileRecording;
     }
 
-    /** What an empty {@code punishment.command} does: a plain kick, or drop
-     *  the inventory on the ground, kill, then kick. Ignored when a command
-     *  is set - that command is then the whole punishment. */
     public boolean punishmentStrip() {
         return punishmentStrip;
     }
 
-    /** How many punishments a player may collect before the next one bans
-     *  them instead. 0 disables banning entirely. */
     public int punishmentBanAfter() {
         return punishmentBanAfter;
     }
 
-    /** The command that bans. Empty means Minecraft's own {@code /ban}. */
     public String punishmentBanCommand() {
         return punishmentBanCommand;
     }
 
-    /** The send-off played when the plugin punishes on its own. One of
-     *  {@link Animations#ALL}. */
     public String punishmentAnimation() {
         return punishmentAnimation;
     }
@@ -523,12 +487,10 @@ public final class Config implements Service {
         return progressSeconds;
     }
 
-    /** How long a player counts as "in PvP" after the last hit on a player. */
     public long monitorPvpMs() {
         return monitorPvpSeconds * 1000L;
     }
 
-    /** Whether /oai monitor watches everybody after a restart. */
     public boolean monitorEnabled() {
         return monitorEnabled;
     }
@@ -649,8 +611,6 @@ public final class Config implements Service {
         return checkAimTestOnly;
     }
 
-    /** How long a player must be quiet - no readings and no swings - before
-     *  the buffer is thrown away. */
     public long checkAimResetAfterMs() {
         return checkAimResetAfterMs;
     }
@@ -659,50 +619,38 @@ public final class Config implements Service {
         return checkAimResetAfterCombat;
     }
 
-    /** Whether the last few seconds before a punishment are kept for the
-     *  panel to play back. */
     public boolean replayEnabled() {
         return replayEnabled;
     }
 
-    /** How many seconds the ring buffer holds. */
     public int replaySeconds() {
         return replaySeconds;
     }
 
-    /** Blocks in every direction: the scene cube and the entity scan. */
     public int replayRadius() {
         return replayRadius;
     }
 
-    /** How recently a player must have fought to be recorded at all. Nothing
-     *  outside a fight is ever punished, so nothing outside a fight is kept. */
     public long replayCombatMs() {
         return replayCombatMs;
     }
 
-    /** The hard ceiling on one replay. Over it the terrain is dropped and
-     *  then the oldest frames, because the end is the evidence. */
     public int replayMaxKb() {
         return replayMaxKb;
     }
 
-    /** Слать ли игрокам ресурспак с логотипом для скорборда. */
     public boolean packEnabled() {
         return packEnabled;
     }
 
-    /** Адрес пака; пусто - эндпоинт пака на сервисе из api.url. */
     public String packUrl() {
         return packUrl;
     }
 
-    /** SHA-1 пака в hex; {@code auto} - хэш пака, вшитого в jar; пусто - без проверки. */
     public String packSha1() {
         return packSha1;
     }
 
-    /** Только в мире тестовой арены - единственное место, где логотип виден. */
     public boolean packArenaOnly() {
         return packArenaOnly;
     }

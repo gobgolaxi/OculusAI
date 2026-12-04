@@ -28,16 +28,9 @@ public final class ForgetCommand extends SubCommand {
         }
 
         plugin.punishments().forget(data.uuid());
-        // Only here. The same method runs on every quit and on every bypass
-        // toggle, and neither of those is anybody saying "wipe this player".
         plugin.banCounter().forget(data.uuid());
         plugin.detection().forget(data.uuid());
-        // Журнал теперь переживает перезапуск, поэтому забытый игрок должен
-        // уходить и оттуда: иначе он остаётся в списке подозрительных с
-        // буфером, которого у него больше нет.
         plugin.journal().forget(data.uuid());
-        // И записанные секунды тоже: реплей это доказательство подозрения, а
-        // снятое подозрение не должно оставлять за собой записей.
         plugin.replays().forget(data.uuid());
         data.recording(false, null);
         data.clearRecorded();

@@ -53,7 +53,6 @@ public abstract class SubCommand {
         sender.sendMessage(plugin.config().prefix() + Msg.parse(accented(miniMessage)));
     }
 
-    /** {@code <accent>} в строке, собранной в коде, - цвет акцента темы. */
     protected String accented(String miniMessage) {
         return plugin.theme() == null ? miniMessage : plugin.theme().resolveAccent(miniMessage);
     }
@@ -89,14 +88,6 @@ public abstract class SubCommand {
         return usage;
     }
 
-    /** The usage line, safe to hand to the message parser.
-     *
-     *  <p>{@code Msg.parse} treats every {@code <...>} as a tag and replaces
-     *  an unknown one with nothing, so printing a usage line through it ate
-     *  the placeholders: {@code /oai report <name> [reason]} arrived as
-     *  {@code /oai report  [reason]} on every one of these commands. The
-     *  escapes are turned back into angle brackets at the end of parsing, so
-     *  this is the form to interpolate - never {@link #usage()} itself. */
     public String usageText() {
         return usage.replace("<", "&lt;").replace(">", "&gt;");
     }

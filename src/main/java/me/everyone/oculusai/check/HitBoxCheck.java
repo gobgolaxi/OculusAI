@@ -15,22 +15,6 @@ import org.bukkit.entity.Player;
 import org.bukkit.util.BoundingBox;
 import org.bukkit.util.Vector;
 
-/** Cancels an attack that does not touch the target's real hitbox.
- *
- * <p>This is the hitbox check for expanded-hitbox and no-look attacks. The
- * server cannot see the client's hitbox, but it can see the attack packet and
- * the last look direction. If that ray never touches the target's actual
- * server-side box, the client attacked something that is not there. Recent
- * target boxes cover the movement between the last position packet and the
- * attack; no neural data is involved. A single borderline miss is not enough
- * to act, so the normal confirmation rule is used.
- *
- * <p>The attack packet does not carry a rotation. A legitimate flick can
- * therefore be sent before the look packet for the same client tick, leaving
- * the server with the previous look. The target boxes and the attacker's eye
- * are also sampled a tick behind the client. The check therefore accepts the
- * same hit through a small, configurable cone around the real box instead of
- * cancelling a normal hit on a one-packet timing difference. */
 public final class HitBoxCheck implements CombatCheck {
 
     private static final double MIN_DISTANCE = 0.1D;
@@ -56,10 +40,6 @@ public final class HitBoxCheck implements CombatCheck {
         return plugin.config().checkHitboxTestOnly();
     }
 
-    /** A hitbox miss is based on the server's view of a packet that carries no
-     *  rotation. One or two borderline misses are not enough to cancel a
-     *  normal hit; three consecutive failures are a repeatable geometry
-     *  problem rather than a one-tick timing difference. */
     @Override
     public int confirmations() {
         return Math.max(3, plugin.config().checkConfirmations());
@@ -124,11 +104,6 @@ public final class HitBoxCheck implements CombatCheck {
             return CheckResult.pass();
         }
 
-        // The attack packet carries no rotation of its own. A normal flick can
-        // be sent one packet before the look that goes with it, so the latest
-        // server look can be a tick behind the crosshair. Accept a small cone
-        // around the real box; an attack aimed away from the target is still
-        // far outside it. This is a geometric tolerance, not a size shortcut.
         double minDot = Math.cos(Math.toRadians(plugin.config().hitboxMaxAngle()));
         if (aimedAt(eyes, looks, targets, reach, minDot)) {
             return CheckResult.pass();
@@ -189,26 +164,17 @@ public final class HitBoxCheck implements CombatCheck {
         List<Vector> looks = new ArrayList<>(3);
         addLook(looks, data.lastYaw(), data.lastPitch());
 
-        // The server-side location is normally updated by the same look
-        // packet, but keep it as a second source so a missed listener update
-        // cannot turn every hit into a false positive.
         Player player = data.player();
         if (player != null) {
             Location location = player.getLocation();
             addLook(looks, location.getYaw(), location.getPitch());
         }
 
-        // Keep the previous reading as well. It covers a hit that was sent
-        // before the newest look packet but after the target moved.
         List<RotationSample> window = data.snapshotWindow(2);
         if (window != null && window.size() >= 2) {
             RotationSample previous = window.get(window.size() - 2);
             addLook(looks, previous.yaw(), previous.pitch());
 
-            // The client may have sent the attack before this tick's look
-            // packet. Continue the current rotation for one sample: a normal
-            // flick lands where the next packet is about to point, while a
-            // hit aimed away from the target still does not.
             float yaw = data.lastYaw();
             float pitch = data.lastPitch();
             float yawStep = (float) Math.IEEEremainder(yaw - previous.yaw(), 360.0D);
@@ -347,9 +313,6 @@ public final class HitBoxCheck implements CombatCheck {
             }
         }
 
-        // Distance is checked against each candidate eye in touches/aimedAt.
-        // Filtering here against the current eye would drop a box that the
-        // attacker was still able to reach a moment ago while moving.
         List<BoundingBox> within = new ArrayList<>(boxes.size());
         for (BoundingBox box : boxes) {
             if (world.isChunkLoaded((int) Math.floor(box.getCenterX()) >> 4,

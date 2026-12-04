@@ -64,9 +64,6 @@ public final class Npcs implements Service, Listener {
     private static final double KNOCKBACK = 0.29D;
     private static final long DEATH_LINGER_TICKS = 20L;
     private static final double EYE_HEIGHT = 1.62D;
-    /** How old a position sample may be before its player is ignored. The
-     *  tracker takes one every tick, so this only ever excludes somebody on
-     *  their way out. */
     private static final long SAMPLE_MAX_AGE_MS = 1_000L;
 
     private final OculusAI plugin;
@@ -107,26 +104,10 @@ public final class Npcs implements Service, Listener {
         task = plugin.ticks().every(1L, this::tick);
     }
 
-    /** Whether this server can run a manikin at all.
-     *
-     *  <p>True on both now. It used to be false on Folia, because the tick
-     *  chased a player and hit them, and both of those read an entity owned by
-     *  whatever region it had walked into. The manikin itself is not an entity
-     *  - it is a few packets and a position this class keeps - so what it
-     *  needed was to stop reading players: it takes their positions from the
-     *  tracker's samples, and hands the one thing it does to a player, damage,
-     *  to that player's own thread. */
     public boolean supported() {
         return true;
     }
 
-    /** Where a player is, read from wherever that is legal.
-     *
-     *  <p>On Paper, from the player. On Folia, from the sample their own
-     *  region thread took - the manikin's tick runs on the global region,
-     *  which owns nobody. Null when nobody has sampled them recently, which
-     *  means the manikin ignores them: a target it cannot locate is a target
-     *  it cannot chase. */
     private Location positionOf(Player player) {
         if (player == null || !player.isOnline()) {
             return null;
@@ -364,7 +345,6 @@ public final class Npcs implements Service, Listener {
 
     private boolean canOccupy(Npc npc, double x, double y, double z) {
         if (plugin.platform().folia()) {
-            // The packet entity is owned by the global tick, which cannot read terrain.
             return true;
         }
         var world = npc.world();
@@ -413,8 +393,6 @@ public final class Npcs implements Service, Listener {
         for (Player viewer : viewersOf(npc)) {
             protocol.swing(viewer, npc);
         }
-        // The one thing the manikin does to a player, and the only part of
-        // this that has to be on the player's own thread.
         Location attackSpot = npc.location();
         plugin.platform().onEntity(target, () -> {
             Location current = target.getLocation();
@@ -573,14 +551,7 @@ public final class Npcs implements Service, Listener {
             return;
         }
 
-        // Onto the attacker's own thread, not the main one: everything either
-        // branch touches is this player - a sound, their position, their
-        // inventory screen - and on Folia the global region may touch none of
-        // it.
         if ("ATTACK".equals(action)) {
-            // Save the player's combat state with the attack packet. The
-            // scheduled callback can run after the next movement packet
-            // lands the player or changes their sprint state.
             Location from = player.getLocation();
             float charge = player.getAttackCooldown();
             boolean fallingAttack = charge > 0.9F && player.getFallDistance() > 0
@@ -621,8 +592,6 @@ public final class Npcs implements Service, Listener {
         return null;
     }
 
-    /** A blow landing on the manikin, from an attacker standing at
-     *  {@code from}. Runs where the manikin is ticked. */
     private void hit(Npc npc, Player attacker, Location from, float charge, boolean critical) {
         if (npc.dying() || !npcs.containsKey(npc.uuid()) || !npc.world().equals(from.getWorld())
                 || npc.location().distanceSquared(from) > 16.0D) {
@@ -631,8 +600,6 @@ public final class Npcs implements Service, Listener {
         Location impact = npc.location().add(0, 1, 0);
         plugin.platform().onEntity(attacker, () -> {
             if (critical) {
-                // Vanilla locates the attack sound at the attacker. Keep the
-                // critical particles on the dummy's hitbox.
                 playCriticalSound(attacker, attacker.getLocation());
                 attacker.spawnParticle(Particle.CRIT, impact, 12, 0.3D, 0.35D, 0.3D);
             } else {
@@ -640,8 +607,6 @@ public final class Npcs implements Service, Listener {
             }
         });
         for (Player viewer : viewersOf(npc)) {
-            // Older clients can play a hurt sound from the hurt packet.
-            // The attacker already gets the critical sound and particles.
             if (critical && viewer.getUniqueId().equals(attacker.getUniqueId())) {
                 continue;
             }

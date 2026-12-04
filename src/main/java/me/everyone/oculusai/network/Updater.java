@@ -35,59 +35,22 @@ import net.md_5.bungee.api.chat.hover.content.Text;
 import org.bukkit.command.CommandSender;
 import org.bukkit.entity.Player;
 
-/** Asks the service whether a newer build exists, and stages it if so.
- *
- * <p>Staged, never swapped. The jar is written into the server's update folder,
- * which the server applies on its next start - replacing a jar underneath a
- * running plugin is how classloaders end up half in one version and half in
- * another. So an update here is always "ready on restart", and the restart is
- * the operator's.
- *
- * <p>Finding a new build is useless if nobody reads the line that says so.
- * The service is asked on a slow timer - a build is published a few times a
- * month, not a few times an hour - but the answer is repeated to admins in
- * chat on a fast one, so somebody who logs in long after the check still gets
- * told. The repeat stops the moment the server runs the newest build.
- *
- * <p>Three things gate a download, because this path writes executable code
- * into a server directory. The URL must be https and must point at a host this
- * class was built to trust. The digest the service named must match what
- * arrived, byte for byte, or the file is discarded. And the whole thing is off
- * if the operator says so, in which case the check still runs and still
- * reports, it just hands over a link instead of a file.
- */
 public final class Updater implements Service {
 
-    /** Where a build may come from. Not configurable on purpose: a setting
-     *  that lets a config file nominate an arbitrary download host is a
-     *  setting that turns a leaked panel into remote code execution. */
     private static final Set<String> ALLOWED_HOSTS =
             Set.of("github.com", "objects.githubusercontent.com");
 
-    /** A jar is a few hundred kilobytes. Ten megabytes is far past anything
-     *  legitimate and stops a bad answer from filling the disk. */
     private static final long MAX_BYTES = 10L * 1024L * 1024L;
 
     private static final long FIRST_CHECK_TICKS = 20L * 45L;
 
     private final OculusAI plugin;
     private final AtomicReference<String> staged = new AtomicReference<>();
-    /** The newest version the service named, once it turned out to be newer
-     *  than this jar. Held so the reminder can repeat it without asking the
-     *  service again, and cleared when this jar becomes that version. */
     private final AtomicReference<String> pending = new AtomicReference<>();
-    /** The release notes that came with it, first line only. */
     private final AtomicReference<String> notes = new AtomicReference<>("");
-    /** The main-thread timer that repeats the line in chat. Runs only while
-     *  something is pending: an up-to-date server schedules nothing. Volatile
-     *  because it is started from the thread the service answers on and read
-     *  from the main thread the timer itself runs on. */
     private volatile TickLoop.Handle reminder;
     private HttpClient client;
     private ScheduledFuture<?> task;
-    /** Downloads are minutes of blocking I/O. They must not occupy the shared
-     *  worker: that worker also runs detection, history flushes and the
-     *  service calls, and one 10 MB jar used to stall all of them. */
     private ExecutorService downloads;
 
     public Updater(OculusAI plugin) {
@@ -115,10 +78,6 @@ public final class Updater implements Service {
 
     @Override
     public void reload() {
-        // The check interval, the download switch and the reminder interval
-        // all come from config.yml, so a reload has to rebuild the timers
-        // rather than keep running on the old numbers. What was already found
-        // is kept: the new build has not gone anywhere.
         String found = pending.get();
         String waiting = staged.get();
         disable();
@@ -145,7 +104,6 @@ public final class Updater implements Service {
         }
     }
 
-    /** The version waiting in the update folder, if a check found one. */
     public String stagedVersion() {
         return staged.get();
     }
@@ -169,8 +127,6 @@ public final class Updater implements Service {
             return;
         }
         if (newest.equals(staged.get())) {
-            // Already downloaded and waiting for a restart. The reminder keeps
-            // saying so, so there is nothing new to announce.
             startReminder();
             return;
         }
@@ -206,7 +162,6 @@ public final class Updater implements Service {
                 }
             });
         } catch (java.util.concurrent.RejectedExecutionException stopping) {
-            // The plugin is disabling; leaving the old build alone is correct.
         }
     }
 
@@ -222,8 +177,6 @@ public final class Updater implements Service {
         }
     }
 
-    /** Dotted-number comparison, newest wins; anything unparseable is treated
-     *  as not newer, so a malformed answer can never trigger a download. */
     static boolean newer(String candidate, String current) {
         int[] left = parse(candidate);
         int[] right = parse(current);
@@ -279,9 +232,6 @@ public final class Updater implements Service {
                         + response.statusCode() + "; keeping the current build.");
                 return false;
             }
-            // The original URL was checked before the request. Redirects may
-            // have taken us somewhere else, so check where the bytes actually
-            // came from as well.
             if (response.uri() == null || !trusted(response.uri().toString())) {
                 plugin.getLogger().warning("Update download redirected to an untrusted "
                         + "location; refusing the file.");
@@ -314,8 +264,6 @@ public final class Updater implements Service {
                 return false;
             }
 
-            // The server applies an update only when the staged file carries the
-            // same name as the installed jar.
             Path destination = folder.resolve(jar.getFileName().toString());
             Files.move(temporary, destination, StandardCopyOption.REPLACE_EXISTING);
             temporary = null;
@@ -331,7 +279,6 @@ public final class Updater implements Service {
                 try {
                     Files.deleteIfExists(temporary);
                 } catch (IOException ignored) {
-                    // A leftover .part is noise, not a failure worth reporting.
                 }
             }
         }
@@ -346,19 +293,13 @@ public final class Updater implements Service {
         return builder.toString();
     }
 
-    // ----------------------------------------------------------------- telling
-    //  people about it
 
-    /** Turns the reminder on. Idempotent: a check that finds the same build
-     *  again must not stack a second timer onto the first. */
     private void startReminder() {
         if (reminder != null) {
             return;
         }
         long seconds = plugin.config().updateRemindSeconds();
         if (seconds <= 0L) {
-            // Nought means "say it once". The announcement has already gone
-            // out by the time this is reached.
             return;
         }
         reminder = plugin.ticks().every(seconds * 20L, this::remind);
@@ -371,16 +312,12 @@ public final class Updater implements Service {
         }
     }
 
-    /** The repeat, on the main thread. Chat only - the console heard it once
-     *  from {@link #announce} and does not need it every quarter minute. */
     private void remind() {
         String version = pending.get();
         if (version == null) {
             stopReminder();
             return;
         }
-        // The jar may have been replaced by a restart since the last check:
-        // nothing to nag about then, and the line would be wrong.
         if (!newer(version, plugin.buildVersion())) {
             pending.set(null);
             staged.set(null);
@@ -395,8 +332,6 @@ public final class Updater implements Service {
         }
     }
 
-    /** The one line everybody gets, built from the language file so the
-     *  wording lives beside every other message rather than in this class. */
     private TextComponent line(String version, boolean stagedNow) {
         Map<String, String> values = Map.of(
                 "version", version,
@@ -407,8 +342,6 @@ public final class Updater implements Service {
         TextComponent message = new TextComponent(TextComponent.fromLegacyText(
                 Msg.parse(plugin.config().prefix()) + body));
 
-        // A staged build needs no link: it is already on disk, and clicking
-        // through to download it by hand is how an operator ends up with two.
         String site = plugin.config().site();
         if (!stagedNow && !site.isBlank()) {
             TextComponent link = new TextComponent(TextComponent.fromLegacyText(
@@ -422,7 +355,6 @@ public final class Updater implements Service {
         return message;
     }
 
-    /** The first announcement: the console log, and chat for whoever is on. */
     private void announce(String version, boolean stagedNow) {
         plugin.getLogger().info(stagedNow
                 ? "OculusAI " + version + " is downloaded and will be applied on the next restart."
@@ -438,9 +370,6 @@ public final class Updater implements Service {
         });
     }
 
-    /** Notes are free text written by whoever published the build. One line is
-     *  what fits in chat, and a stray newline would otherwise split the
-     *  message into two the client renders separately. */
     static String firstLine(String value) {
         if (value == null) {
             return "";
@@ -453,19 +382,13 @@ public final class Updater implements Service {
         return line.length() > 120 ? line.substring(0, 117) + "..." : line;
     }
 
-    /** The version a check has found, or null while this jar is the newest
-     *  thing the service knows about. */
     public String pendingVersion() {
         return pending.get();
     }
 
-    /** Asks the service now and answers the sender, for /oai update. Runs the
-     *  call off the main thread, like the timer does, and replies on it. */
     public void checkNow(CommandSender sender) {
         String flavour = plugin.buildFlavour();
         if (flavour.isBlank()) {
-            // A jar built outside Gradle has no flavour stamped into it, so
-            // there is no way to know which of the two builds to compare with.
             sender.sendMessage(plugin.config().prefix()
                     + plugin.lang().text("update.unknown-build"));
             return;
@@ -489,7 +412,6 @@ public final class Updater implements Service {
         });
     }
 
-    /** For the diagnostics command. */
     public List<String> describe() {
         String waiting = staged.get();
         return List.of(

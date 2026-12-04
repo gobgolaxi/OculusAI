@@ -7,7 +7,6 @@ import me.everyone.oculusai.command.SubCommand;
 import org.bukkit.command.CommandSender;
 import org.bukkit.entity.Player;
 
-/** Entry point for all interactive menus. */
 public final class MenuCommand extends SubCommand {
     public MenuCommand(OculusAI plugin) {
         super(plugin, "menu", List.of(), "oculusai.command",

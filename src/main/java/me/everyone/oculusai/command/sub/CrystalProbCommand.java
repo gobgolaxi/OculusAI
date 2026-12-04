@@ -10,7 +10,6 @@ import me.everyone.oculusai.player.PlayerData;
 import org.bukkit.command.CommandSender;
 import org.bukkit.entity.Player;
 
-/** Shows the last probability produced by the crystal model. */
 public final class CrystalProbCommand extends SubCommand {
 
     public CrystalProbCommand(OculusAI plugin) {

@@ -26,18 +26,6 @@ public final class NpcPackets implements NpcProtocol {
 
     private static final int NPC_TAB_ORDER = -1;
 
-    /** Packet types this server build will not let ProtocolLib construct.
-     *
-     * <p>ProtocolLib builds an outgoing packet by instantiating the server's
-     * own packet class, which it can only do for versions it has been taught.
-     * 5.4.0 knows up to 1.21.8, so on a newer server some packets - head
-     * rotation and the swing animation among them - throw on creation.
-     *
-     * <p>Before this latch the throw travelled up through tick(), so one
-     * unsupported cosmetic packet cost the whole NPC tick: the manikin stopped
-     * dealing damage and stopped being registered with the hitbox tracker,
-     * and the log took a stack trace every tick. Now the effect is dropped,
-     * reported once, and everything that does work keeps working. */
     private final Set<PacketType> unsupported = ConcurrentHashMap.newKeySet();
 
     @Override
@@ -187,7 +175,6 @@ public final class NpcPackets implements NpcProtocol {
         ProtocolLibrary.getProtocolManager().sendServerPacket(viewer, packet);
     }
 
-    /** Creates a packet, or null if this server build cannot. */
     private PacketContainer packet(PacketType type) {
         if (unsupported.contains(type)) {
             return null;

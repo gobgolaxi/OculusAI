@@ -1,9 +1,15 @@
 package me.everyone.oculusai.npc;
 
 import com.google.gson.JsonObject;
+import java.io.IOException;
 import java.net.InetAddress;
+import java.security.GeneralSecurityException;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.TimeUnit;
 import me.everyone.oculusai.OculusAI;
@@ -13,7 +19,8 @@ import org.bukkit.Location;
 import org.bukkit.World;
 import org.bukkit.WorldCreator;
 import org.bukkit.generator.ChunkGenerator;
-import net.md_5.bungee.api.ChatColor;
+import org.bukkit.command.Command;
+import org.bukkit.command.CommandSender;
 import net.md_5.bungee.api.chat.ClickEvent;
 import net.md_5.bungee.api.chat.TextComponent;
 import org.bukkit.entity.Player;
@@ -24,20 +31,28 @@ import org.bukkit.event.block.BlockBreakEvent;
 import org.bukkit.event.block.BlockPlaceEvent;
 import org.bukkit.event.entity.EntityDamageByEntityEvent;
 import org.bukkit.event.entity.EntityDamageEvent;
+import org.bukkit.event.entity.EntityPickupItemEvent;
+import org.bukkit.event.player.AsyncPlayerChatEvent;
 import org.bukkit.event.player.AsyncPlayerPreLoginEvent;
 import org.bukkit.event.player.PlayerCommandPreprocessEvent;
+import org.bukkit.event.player.PlayerCommandSendEvent;
 import org.bukkit.event.player.PlayerDropItemEvent;
 import org.bukkit.event.player.PlayerInteractEntityEvent;
 import org.bukkit.event.player.PlayerInteractEvent;
 import org.bukkit.event.player.PlayerMoveEvent;
+import org.bukkit.event.player.PlayerSwapHandItemsEvent;
 import org.bukkit.event.player.PlayerTeleportEvent;
 import org.spigotmc.event.player.PlayerSpawnLocationEvent;
 import org.bukkit.event.inventory.InventoryClickEvent;
+import org.bukkit.event.inventory.InventoryDragEvent;
 
 final class ArenaAccess implements Listener {
     private static final String WAITING_WORLD = "oculusai_signin";
+    private static final String COMMAND_NAMESPACE = "oculusai";
     private final OculusAI plugin;
+    private final List<Command> passwordCommands = new ArrayList<>();
     private Location waiting;
+    private ArenaPasswords passwords;
     private final Map<UUID, Connection> connections = new ConcurrentHashMap<>();
     private final Map<UUID, Remembered> remembered = new ConcurrentHashMap<>();
 
@@ -50,6 +65,7 @@ final class ArenaAccess implements Listener {
         String session = "";
         boolean resuming;
         boolean polling;
+        long nextPasswordAttempt;
         volatile Profile profile;
     }
 
@@ -59,11 +75,27 @@ final class ArenaAccess implements Listener {
 
     boolean enabled() {
         return plugin.config().testServerEnabled()
-                && plugin.getConfig().getBoolean("test-server.require-site-login");
+                && (localLogin() || plugin.getConfig().getBoolean("test-server.require-site-login"));
+    }
+
+    boolean localLogin() {
+        return plugin.getConfig().getBoolean("test-server.require-password-login");
     }
 
     void prepare() {
         if (!enabled()) return;
+        if (localLogin()) {
+            if (plugin.getServer().spigot().getSpigotConfig().getBoolean("commands.log", true)) {
+                plugin.getLogger().severe("Disable commands.log in spigot.yml before enabling arena password login.");
+                return;
+            }
+            try {
+                passwords = new ArenaPasswords(plugin.getDataFolder().toPath().resolve("arena-accounts.properties"));
+            } catch (IOException | IllegalArgumentException failure) {
+                plugin.getLogger().severe("Could not load the arena password store.");
+                return;
+            }
+        }
         World world = Bukkit.getWorld(WAITING_WORLD);
         if (world == null && !plugin.platform().folia()) {
             world = new WorldCreator(WAITING_WORLD)
@@ -88,6 +120,10 @@ final class ArenaAccess implements Listener {
             world.setGameRule(org.bukkit.GameRule.DO_DAYLIGHT_CYCLE, false);
             world.setGameRule(org.bukkit.GameRule.DO_WEATHER_CYCLE, false);
             waiting = waitingLocation(world);
+            if (localLogin()) {
+                registerPasswordCommand("register", "reg", true);
+                registerPasswordCommand("login", "l", false);
+            }
         } else {
             plugin.getLogger().severe("The official test server sign-in world could not be loaded.");
         }
@@ -103,7 +139,7 @@ final class ArenaAccess implements Listener {
         remembered.values().removeIf(login -> login.until() <= now);
         Remembered login = remembered.remove(id);
         Connection connection = new Connection();
-        if (login != null && login.address().equals(address(player))) {
+        if (!localLogin() && login != null && login.address().equals(address(player))) {
             connection.session = login.session();
             connection.resuming = true;
         }
@@ -117,12 +153,22 @@ final class ArenaAccess implements Listener {
                 other.hidePlayer(plugin, player);
             }
         }
-        if (!connection.resuming) prompt(player);
+        if (localLogin()) promptPassword(player);
+        if (localLogin()) player.updateCommands();
         refresh(player);
     }
 
-    private void prompt(Player player) {
-        player.sendMessage(message("<gray>Подтверди вход по ссылке в чате."));
+    private void promptPassword(Player player) {
+        player.sendMessage(message("<white>" + passwordCommand(player)));
+    }
+
+    String passwordCommand(Player player) {
+        return passwords != null && passwords.registered(accountName(player))
+                ? "/login пароль  •  /l пароль" : "/register пароль  •  /reg пароль";
+    }
+
+    private static String accountName(Player player) {
+        return player.getName().toLowerCase(Locale.ROOT);
     }
 
     private static InetAddress address(Player player) {
@@ -132,6 +178,7 @@ final class ArenaAccess implements Listener {
     void enter(Player player) {
         player.setGravity(true);
         player.setFallDistance(0);
+        if (localLogin()) player.updateCommands();
         if (!plugin.platform().folia()) {
             for (Player other : Bukkit.getOnlinePlayers()) {
                 if (other == player || locked(other)) continue;
@@ -154,8 +201,12 @@ final class ArenaAccess implements Listener {
         return enabled() && connection != null ? connection.profile : null;
     }
 
-    private boolean locked(Player player) {
+    boolean locked(Player player) {
         return enabled() && profile(player.getUniqueId()) == null;
+    }
+
+    Location waitingSpawn() {
+        return waiting == null ? null : waiting.clone();
     }
 
     void forget(Player player) {
@@ -164,7 +215,7 @@ final class ArenaAccess implements Listener {
         if (connection != null) {
             player.setGravity(true);
             InetAddress address = address(player);
-            if (connection.profile != null && address != null) {
+            if (!localLogin() && connection.profile != null && address != null) {
                 remembered.put(id, new Remembered(address, connection.session,
                         System.nanoTime() + TimeUnit.HOURS.toNanos(12)));
             }
@@ -172,8 +223,47 @@ final class ArenaAccess implements Listener {
     }
 
     void clear() {
+        if (!passwordCommands.isEmpty()) {
+            var commands = plugin.getServer().getCommandMap();
+            commands.getKnownCommands().values().removeIf(passwordCommands::contains);
+            passwordCommands.forEach(command -> command.unregister(commands));
+            passwordCommands.clear();
+        }
         connections.clear();
         remembered.clear();
+        waiting = null;
+        passwords = null;
+    }
+
+    private void registerPasswordCommand(String name, String alias, boolean register) {
+        Command command = new Command(name, "", "/" + name + " <пароль>", List.of(alias)) {
+            @Override
+            public boolean execute(CommandSender sender, String label, String[] args) {
+                if (sender instanceof Player player && localLogin() && locked(player)) {
+                    authenticate(player, args, register);
+                }
+                return true;
+            }
+
+            @Override
+            public List<String> tabComplete(CommandSender sender, String alias, String[] args) {
+                return List.of();
+            }
+        };
+        plugin.getServer().getCommandMap().register(COMMAND_NAMESPACE, command);
+        passwordCommands.add(command);
+    }
+
+    private boolean isPasswordCommand(String label) {
+        return passwordCommands.contains(plugin.getServer().getCommandMap().getCommand(label));
+    }
+
+    @EventHandler(priority = EventPriority.HIGHEST)
+    public void onCommandSend(PlayerCommandSendEvent event) {
+        if (!enabled() || !localLogin()) return;
+        boolean pending = locked(event.getPlayer());
+        event.getCommands().removeIf(label -> pending
+                ? label.indexOf(':') >= 0 || !isPasswordCommand(label) : isPasswordCommand(label));
     }
 
     void refresh(Player player) {
@@ -183,10 +273,10 @@ final class ArenaAccess implements Listener {
         UUID id = player.getUniqueId();
         Connection connection = connections.computeIfAbsent(id, ignored -> new Connection());
         if (connection.profile == null && System.nanoTime() - connection.started > TimeUnit.MINUTES.toNanos(3)) {
-            player.kickPlayer(message("<gray>Время входа истекло. Зайди снова, чтобы получить код."));
+            player.kickPlayer(message("<gray>Время входа истекло. Зайди снова."));
             return;
         }
-        if (connection.polling) {
+        if (localLogin() || connection.polling) {
             return;
         }
         connection.polling = true;
@@ -208,22 +298,20 @@ final class ArenaAccess implements Listener {
                 String code = text(response, "code");
                 String challenge = text(response, "challenge");
                 if (!connection.session.isEmpty() && !code.isEmpty() && !challenge.isEmpty()) {
-                    TextComponent chat = new TextComponent(TextComponent.fromLegacyText(plugin.config().prefix() + " "));
-                    TextComponent link = new TextComponent("Открыть oculusai.space");
-                    link.setColor(ChatColor.WHITE);
-                    link.setUnderlined(true);
+                    TextComponent chat = new TextComponent(TextComponent.fromLegacyText(
+                            message("<white>Войдите на сайт: ")));
+                    TextComponent link = new TextComponent(TextComponent.fromLegacyText(
+                            style("<accent><underlined>oculusai.space</underlined>")));
                     link.setClickEvent(new ClickEvent(ClickEvent.Action.OPEN_URL,
                             plugin.config().site() + "/arena-login#" + challenge));
                     chat.addExtra(link);
-                    player.spigot().sendMessage(chat);
-                    TextComponent codeMessage = new TextComponent(
-                            TextComponent.fromLegacyText(message("<gray>Код входа <accent>" + code) + " "));
-                    TextComponent copy = new TextComponent("[Копировать]");
-                    copy.setColor(ChatColor.WHITE);
-                    copy.setUnderlined(true);
+                    chat.addExtra(new TextComponent(TextComponent.fromLegacyText(
+                            style("<white> и вставьте туда код: "))));
+                    TextComponent copy = new TextComponent(TextComponent.fromLegacyText(
+                            style("<accent><underlined>" + code + "</underlined>")));
                     copy.setClickEvent(new ClickEvent(ClickEvent.Action.COPY_TO_CLIPBOARD, code));
-                    codeMessage.addExtra(copy);
-                    player.spigot().sendMessage(codeMessage);
+                    chat.addExtra(copy);
+                    player.spigot().sendMessage(chat);
                 }
                 return;
             }
@@ -234,9 +322,6 @@ final class ArenaAccess implements Listener {
                             text(response, "role"), text(response, "dev_model"),
                             response.has("dev_wants_ticks") && response.get("dev_wants_ticks").getAsBoolean());
                     if (first) {
-                        player.sendMessage(message(connection.resuming
-                                ? "<white>С возвращением. <gray>Загрузка арены…"
-                                : "<accent>Вход подтверждён. <gray>Загрузка арены…"));
                         connection.resuming = false;
                         plugin.testServer().enterArena(player);
                     }
@@ -245,7 +330,6 @@ final class ArenaAccess implements Listener {
                     if (connection.resuming) {
                         connection.resuming = false;
                         connection.session = "";
-                        prompt(player);
                         refresh(player);
                         return;
                     }
@@ -301,10 +385,58 @@ final class ArenaAccess implements Listener {
 
     @EventHandler(priority = EventPriority.LOWEST, ignoreCancelled = true)
     public void onCommand(PlayerCommandPreprocessEvent event) {
-        if (locked(event.getPlayer())) {
+        Player player = event.getPlayer();
+        if (locked(player)) {
+            String label = event.getMessage().substring(1).split("\\s+", 2)[0].toLowerCase(Locale.ROOT);
+            if (localLogin() && isPasswordCommand(label)) return;
             event.setCancelled(true);
-            event.getPlayer().sendMessage(message("<gray>Подтверди вход по ссылке в чате."));
+            if (localLogin()) promptPassword(player);
         }
+    }
+
+    private void authenticate(Player player, String[] args, boolean register) {
+        Connection connection = connections.get(player.getUniqueId());
+        ArenaPasswords store = passwords;
+        if (connection == null || connection.polling || store == null) return;
+        String name = accountName(player);
+        boolean registered = store.registered(name);
+        if (register == registered || args.length < 1 || args.length > (register ? 2 : 1)) {
+            promptPassword(player);
+            return;
+        }
+        String password = args[0];
+        if (register && (password.length() < 8 || password.length() > 128
+                || (args.length == 2 && !password.equals(args[1])))) {
+            player.sendMessage(message("<white>Пароль должен содержать от 8 до 128 символов. Повтор должен совпадать."));
+            return;
+        }
+        long now = System.nanoTime();
+        if (password.length() > 128 || (connection.nextPasswordAttempt != 0 && now < connection.nextPasswordAttempt)) {
+            return;
+        }
+        connection.nextPasswordAttempt = now + TimeUnit.SECONDS.toNanos(2);
+        connection.polling = true;
+        UUID id = player.getUniqueId();
+        CompletableFuture.supplyAsync(() -> {
+            try {
+                return register ? store.register(name, password) : store.verify(name, password);
+            } catch (IOException | GeneralSecurityException | RuntimeException failure) {
+                return null;
+            }
+        }, plugin.worker().executor()).thenAccept(accepted -> plugin.platform().onEntity(player, () -> {
+            if (!player.isOnline() || connections.get(id) != connection) return;
+            connection.polling = false;
+            if (accepted == null) {
+                player.sendMessage(message("<white>Вход временно недоступен. Попробуй ещё раз."));
+            } else if (accepted) {
+                connection.profile = new Profile("", "", "", "", false);
+                plugin.testServer().enterArena(player);
+            } else if (register) {
+                promptPassword(player);
+            } else {
+                player.sendMessage(message("<white>Неверный пароль."));
+            }
+        }));
     }
 
     @EventHandler(priority = EventPriority.LOWEST, ignoreCancelled = true)
@@ -330,6 +462,26 @@ final class ArenaAccess implements Listener {
     @EventHandler(priority = EventPriority.LOWEST, ignoreCancelled = true)
     public void onDrop(PlayerDropItemEvent event) {
         if (locked(event.getPlayer())) event.setCancelled(true);
+    }
+
+    @EventHandler(priority = EventPriority.LOWEST, ignoreCancelled = true)
+    public void onChat(AsyncPlayerChatEvent event) {
+        if (locked(event.getPlayer())) event.setCancelled(true);
+    }
+
+    @EventHandler(priority = EventPriority.LOWEST, ignoreCancelled = true)
+    public void onPickup(EntityPickupItemEvent event) {
+        if (event.getEntity() instanceof Player player && locked(player)) event.setCancelled(true);
+    }
+
+    @EventHandler(priority = EventPriority.LOWEST, ignoreCancelled = true)
+    public void onSwapHands(PlayerSwapHandItemsEvent event) {
+        if (locked(event.getPlayer())) event.setCancelled(true);
+    }
+
+    @EventHandler(priority = EventPriority.LOWEST, ignoreCancelled = true)
+    public void onInventoryDrag(InventoryDragEvent event) {
+        if (event.getWhoClicked() instanceof Player player && locked(player)) event.setCancelled(true);
     }
 
     @EventHandler(priority = EventPriority.LOWEST, ignoreCancelled = true)

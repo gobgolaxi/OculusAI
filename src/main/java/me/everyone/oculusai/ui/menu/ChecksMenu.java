@@ -9,12 +9,6 @@ import org.bukkit.Material;
 import org.bukkit.entity.Player;
 import org.bukkit.inventory.ItemStack;
 
-/** The list of every registered check.
- *
- * <p>Left click toggles a check, right click opens its own settings screen.
- * The list is read from {@link me.everyone.oculusai.check.Checks}, so adding a
- * check to the plugin makes it appear here without a second hard-coded menu
- * entry. */
 public final class ChecksMenu extends Menu {
 
     private static final int SLOT_HEADER = 4;
@@ -46,7 +40,6 @@ public final class ChecksMenu extends Menu {
                         "",
                         plugin.lang().text("checks-menu.hint"))));
 
-        // В один ряд по центру, пока помещаются; больше - по сетке внутри рамки.
         int[] slots = checks.size() <= 7 ? centred(2, checks.size()) : grid();
         for (int i = 0; i < checks.size() && i < slots.length; i++) {
             Check check = checks.get(i);

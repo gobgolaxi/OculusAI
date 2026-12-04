@@ -12,28 +12,12 @@ import me.everyone.oculusai.detection.RotationWindowCodec;
 import me.everyone.oculusai.detection.RotationSample;
 import me.everyone.oculusai.detection.SuspicionBuffer;
 
-/** Кристалльная история одного игрока: последние тики и окна вокруг событий.
- *
- * <p>События (кристаллы, якоря, смена слота, урон, тотем) приходят из
- * обработчиков Bukkit, тик - из пакета движения, появление кристаллов у
- * клиента - из исходящих пакетов, то есть из разных потоков. Всё состояние
- * под одним замком: события копятся до ближайшего тика и записываются в него.
- *
- * <p>Окно - {@link CrystalSchema#PRE} тиков до события и {@link CrystalSchema#POST}
- * после. Событие, случившееся, пока окно ещё дописывается, попадает в это же
- * окно, а не открывает новое: иначе серия «поставил - ударил - поставил»
- * давала бы десяток почти одинаковых окон.
- */
 public final class CrystalTimeline {
 
-    /** Куда уходит готовое окно, кроме записи: на предсказание. Зовётся под
-     *  замком таймлайна из потока пакетов - получатель не должен ждать. */
     public interface Sink {
         void window(double[] columns, double[] ticks);
     }
 
-    /** Заряженные якоря всех миров: «мир:x:y:z» -> центр блока. Общие на всех
-     *  игроков - якорь блок, а не сущность, и пакета появления у него нет. */
     private static final Map<String, Anchor> ANCHORS = new ConcurrentHashMap<>();
 
     private record Anchor(String world, double x, double y, double z) {
@@ -42,11 +26,7 @@ public final class CrystalTimeline {
     private static final double NONE = RotationWindowCodec.MISSING;
     private static final int CHANNELS = CrystalSchema.TICK_CHANNELS.size();
     private static final int AIM = RotationWindowCodec.CHANNELS.size();
-    /** Дальше этого источник взрыва для наводки не считается: так далеко
-     *  кристаллы не бьют и не ставят. */
     private static final double BLAST_RANGE = 12.0D;
-    /** Сколько помнится, когда кристалл появился у клиента и когда пришёл
-     *  удар по нему. Удар приходит в пределах секунды. */
     private static final long MEMORY_MS = 10_000L;
     private static final int MEMORY_LIMIT = 512;
 
@@ -68,24 +48,16 @@ public final class CrystalTimeline {
     private boolean unseenHit;
     private int sincePlace = 255;
     private int sinceBreak = 255;
-    /** Сколько тиков осталось дописать в открытое окно; -1 - окна нет. */
     private int remaining = -1;
     private boolean recording;
     private Sink sink;
-    /** Последнее показание кристалльной модели и буфер подозрения по нему -
-     *  свои, отдельно от аимовых. */
     private double probability = Double.NaN;
     private long readingSequence;
     private double buffer;
 
-    /** Кристаллы, о которых клиенту сказали: id -> x, y, z. */
     private final Map<Integer, double[]> crystals = new HashMap<>();
-    /** Когда сущность с этим id появилась у клиента (пакет ушёл), мс. */
     private final Map<Integer, Long> seenAt = new HashMap<>();
-    /** Когда от клиента пришёл удар по этому id, мс. */
     private final Map<Integer, Long> attackAt = new HashMap<>();
-    /** Сколько пакетов появления вообще видел слушатель: ноль - он не
-     *  работает, и судить по отсутствию пакета нельзя. */
     private long spawnsSeen;
 
     private boolean hasLook;
@@ -96,7 +68,6 @@ public final class CrystalTimeline {
     private double yaw;
     private double pitch;
 
-    // -- события ------------------------------------------------------------
 
     public synchronized void placed(double angleDegrees, double distanceBlocks) {
         placed = true;
@@ -155,10 +126,7 @@ public final class CrystalTimeline {
         }
     }
 
-    // -- что видел клиент -----------------------------------------------------
 
-    /** Исходящий пакет появления сущности этому игроку. Позиция - только у
-     *  кристаллов, остальное нужно лишь для «видел ли клиент этот id». */
     public synchronized void spawned(int entityId, boolean crystal, double x, double y, double z) {
         long now = System.currentTimeMillis();
         spawnsSeen++;
@@ -173,15 +141,12 @@ public final class CrystalTimeline {
         crystals.remove(entityId);
     }
 
-    /** Пришёл удар по сущности - любой, пока не ясно, кристалл ли это. */
     public synchronized void attackArrived(int entityId) {
         long now = System.currentTimeMillis();
         attackAt.putIfAbsent(entityId, now);
         prune(now);
     }
 
-    /** Ударил ли клиент этот кристалл раньше, чем мог о нём узнать. Не
-     *  судит, пока слушатель пакетов не видел ни одного появления. */
     public synchronized boolean hitBeforeSeen(int entityId) {
         Long attack = attackAt.get(entityId);
         if (attack == null || spawnsSeen == 0) {
@@ -204,7 +169,6 @@ public final class CrystalTimeline {
         }
     }
 
-    /** Где глаза и куда смотрит - из пакета движения, до тика. */
     public synchronized void look(String worldName, double x, double y, double z,
                                   double yawDegrees, double pitchDegrees) {
         hasLook = true;
@@ -233,7 +197,6 @@ public final class CrystalTimeline {
         return world + ":" + x + ":" + y + ":" + z;
     }
 
-    /** Угол и расстояние до ближайшего источника взрыва; [-1, -1] - нет. */
     private double[] nearestBlast() {
         if (!hasLook) {
             return new double[]{NONE, NONE};
@@ -241,7 +204,6 @@ public final class CrystalTimeline {
         double bestAngle = NONE;
         double bestDistance = Double.MAX_VALUE;
         for (double[] at : crystals.values()) {
-            // Кристалл стоит на блоке; целятся в его середину - на блок выше.
             double[] candidate = angleTo(at[0], at[1] + 1.0D, at[2]);
             if (candidate[1] < bestDistance) {
                 bestDistance = candidate[1];
@@ -281,9 +243,7 @@ public final class CrystalTimeline {
         return new double[]{Math.toDegrees(Math.acos(Math.max(-1.0D, Math.min(1.0D, dot)))), length};
     }
 
-    // -- тик --------------------------------------------------------------
 
-    /** Тик игрока: аимовые каналы из сэмпла плюс всё, что накопилось. */
     public synchronized void onTick(RotationSample sample) {
         double[] frame = new double[CHANNELS];
         RotationWindowCodec.writeTick(sample, frame, 0);
@@ -333,8 +293,6 @@ public final class CrystalTimeline {
             return;
         }
         remaining = -1;
-        // Окно короче полного - это событие в первые секунды после входа или
-        // после сброса; такая строка учила бы модель на обрезке.
         if ((recording || sink != null) && frames.size() == CrystalSchema.WINDOW) {
             emit();
         }
@@ -357,7 +315,6 @@ public final class CrystalTimeline {
         }
     }
 
-    /** Колонки {@link CrystalSchema#COLUMNS} по кадрам окна. */
     static double[] summary(Iterable<double[]> window) {
         double places = 0;
         double breaks = 0;
@@ -413,9 +370,7 @@ public final class CrystalTimeline {
                 unseen};
     }
 
-    // -- запись и предсказание ------------------------------------------------
 
-    /** Подключает предсказание; null - отключает. */
     public synchronized void sink(Sink value) {
         sink = value;
     }
@@ -424,7 +379,6 @@ public final class CrystalTimeline {
         return sink != null;
     }
 
-    /** Показание модели в буфер - та же арифметика, что у аима. */
     public synchronized void applyProbability(double value, double suspicion, double gain,
                                               double decay, double leak, double max,
                                               double maxStep) {
@@ -469,7 +423,6 @@ public final class CrystalTimeline {
         return rows.size();
     }
 
-    /** Записанные окна: [колонки, тики] - и очистка. */
     public synchronized List<List<double[]>> drain() {
         List<List<double[]>> out = List.of(new ArrayList<>(rows), new ArrayList<>(ticks));
         rows.clear();

@@ -26,32 +26,8 @@ import org.bukkit.inventory.ItemStack;
 import org.bukkit.inventory.meta.ItemMeta;
 import org.bukkit.inventory.meta.SkullMeta;
 
-/** Base class for every inventory in the plugin - with an opening animation,
- *  a moving frame and sound.
- *
- * <p>A menu declares its title, size and contents in {@link #build()}. Simple
- * screens can keep using {@link #onClick(InventoryClickEvent)}; screens with
- * many controls register a button - an item plus a click action.
- *
- * <p>Как меню живёт после открытия:
- * <ol>
- *   <li><b>Раскрытие.</b> Инвентарь открывается пустым, столбцы появляются от
- *       центра к краям, на каждом шаге - нота чуть выше предыдущей, в конце -
- *       короткий звон.</li>
- *   <li><b>Рамка.</b> По пустым клеткам периметра бегут две цветные
- *       «змейки» навстречу друг другу; цвета - от темы плагина.</li>
- *   <li><b>Мерцание.</b> Кнопки, отмеченные {@link #pulse(int)}, переливаются
- *       блеском зачарования.</li>
- * </ol>
- *
- * <p>Работает и на 1.16.5, и на Folia: блеск - через зачарование со скрытой
- * строкой, а не через API 1.20.5; скрытая подсказка у стекла - через
- * отражение, если сервер её умеет; анимация идёт задачей на потоке самого
- * зрителя, как того требует Folia.
- */
 public abstract class Menu implements InventoryHolder {
 
-    /** What a click did, so a button can react differently to left and right. */
     public record Click(InventoryClickEvent event, boolean right, boolean shift) {
     }
 
@@ -61,7 +37,6 @@ public abstract class Menu implements InventoryHolder {
     private static final int REVEAL_STEP_TICKS = 2;
     private static final int SNAKE_STEP_TICKS = 2;
     private static final int FLICKER_TICKS = 10;
-    /** Сколько ждать, пока инвентарь откроется (на Folia - задачей позже). */
     private static final int OPEN_GRACE_TICKS = 40;
     private static final Method HIDE_TOOLTIP = hideTooltipMethod();
     private static final Enchantment GLOW = Enchantment.getByKey(NamespacedKey.minecraft("unbreaking"));
@@ -87,10 +62,8 @@ public abstract class Menu implements InventoryHolder {
 
     protected abstract int size();
 
-    /** Fills the inventory. Called on open and on every refresh. */
     protected abstract void build();
 
-    /** Fallback for menus that still switch on slots. */
     protected void onClick(InventoryClickEvent event) {
     }
 
@@ -101,13 +74,7 @@ public abstract class Menu implements InventoryHolder {
         revealed = false;
         seenOpen = false;
         tick = 0;
-        // On Folia an inventory may only be opened from the thread owning the
-        // viewer. A menu opened from a command is already there; one opened
-        // from a timer is not.
         plugin.platform().onEntity(viewer, () -> {
-            // Та же страница другого вида - листание, сортировка: раскрытие уже
-            // было, и показывать его на каждой странице значит мигать меню.
-            // Новое встаёт сразу, а змейки продолжают с того же места.
             Menu previous = viewer.getOpenInventory().getTopInventory().getHolder() instanceof Menu open
                     && open.getClass() == getClass() ? open : null;
             if (previous != null) {
@@ -126,7 +93,6 @@ public abstract class Menu implements InventoryHolder {
         });
     }
 
-    /** Пересобирает содержимое без повторной анимации раскрытия. */
     public final void refresh() {
         if (inventory == null) {
             return;
@@ -156,15 +122,11 @@ public abstract class Menu implements InventoryHolder {
         return inventory;
     }
 
-    // ------------------------------------------------------------------ API
 
-    /** Places an item and gives it a left-click action. */
     protected final void button(int slot, ItemStack item, Runnable action) {
         button(slot, item, click -> action.run());
     }
 
-    /** Places an item and gives it a left-click action; right-click can do
-     *  something else (the dashboard's power switch uses this). */
     protected final void button(int slot, ItemStack item, Consumer<Click> action) {
         set(slot, item);
         if (slot >= 0 && slot < 54) {
@@ -172,7 +134,6 @@ public abstract class Menu implements InventoryHolder {
         }
     }
 
-    /** Places an item that reacts only to a right click. */
     protected final void rightClick(int slot, ItemStack item, Runnable action) {
         button(slot, item, click -> {
             if (click.right()) {
@@ -181,8 +142,6 @@ public abstract class Menu implements InventoryHolder {
         });
     }
 
-    /** A two-state button: left click toggles, right click opens settings if
-     *  a handler is supplied. */
     protected final void toggle(int slot, ItemStack item, Runnable toggle, Runnable settings) {
         button(slot, item, click -> {
             if (click.right() && settings != null) {
@@ -207,15 +166,10 @@ public abstract class Menu implements InventoryHolder {
         }
     }
 
-    /** Кнопка будет мерцать блеском зачарования - для того, на что стоит
-     *  обратить внимание. */
     protected final void pulse(int slot) {
         pulsing.add(slot);
     }
 
-    /** Клетки внутри рамки, слева направо и сверху вниз: ряды без первого и
-     *  последнего, столбцы без крайних. Списки раскладываются только сюда -
-     *  иначе иконки ложатся на рамку, а змейки бегут между ними. */
     protected final int[] grid() {
         int rows = size() / 9;
         if (rows < 3) {
@@ -235,7 +189,6 @@ public abstract class Menu implements InventoryHolder {
         return slots;
     }
 
-    /** Номер клетки сетки, в которую кликнули, или -1. */
     protected final int gridIndex(int slot) {
         int[] grid = grid();
         for (int i = 0; i < grid.length; i++) {
@@ -246,9 +199,6 @@ public abstract class Menu implements InventoryHolder {
         return -1;
     }
 
-    /** {@code count} клеток ряда {@code row}, симметрично вокруг середины.
-     *  Нечётное число - с середины, чётное - середина пропускается: шесть
-     *  иконок встают по три с каждой стороны, а не прижимаются влево. */
     protected static int[] centred(int row, int count) {
         int n = Math.max(0, Math.min(7, count));
         int[] columns = switch (n) {
@@ -309,7 +259,6 @@ public abstract class Menu implements InventoryHolder {
         return stack;
     }
 
-    // ------------------------------------------------------------ анимация
 
     private void animate() {
         boolean open = viewer.isOnline() && viewer.getOpenInventory().getTopInventory() == inventory;
@@ -335,7 +284,6 @@ public abstract class Menu implements InventoryHolder {
         }
     }
 
-    /** Раскрытие от центрального столбца наружу. */
     private void reveal() {
         if (tick % REVEAL_STEP_TICKS != 0) {
             return;
@@ -371,7 +319,6 @@ public abstract class Menu implements InventoryHolder {
         paintBorder();
     }
 
-    /** Две змейки по пустым клеткам периметра, навстречу друг другу. */
     private void paintBorder() {
         int n = border.size();
         if (n == 0) {
@@ -394,7 +341,6 @@ public abstract class Menu implements InventoryHolder {
         }
     }
 
-    /** Голова и хвост змейки - в цветах темы. */
     private Material[] palette() {
         String theme = plugin.theme() == null || plugin.theme().current() == null
                 ? "aurora" : plugin.theme().current().id();
@@ -439,7 +385,6 @@ public abstract class Menu implements InventoryHolder {
         }
     }
 
-    /** Декоративное стекло без подсказки при наведении. */
     private static ItemStack glass(Material material) {
         ItemStack stack = new ItemStack(material);
         ItemMeta meta = stack.getItemMeta();

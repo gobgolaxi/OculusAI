@@ -22,51 +22,16 @@ import org.bukkit.entity.LivingEntity;
 import org.bukkit.World;
 import org.bukkit.entity.Player;
 
-/** The last few seconds before a punishment, kept so somebody can watch them.
- *
- *  <p>A buffer and a probability are an argument nobody can check. This keeps
- *  a ring buffer of ticks per suspect - where they were, where they were
- *  looking, what stood around them, what landed - and when the punishment
- *  fires it freezes the buffer, takes one snapshot of the terrain and sends
- *  the lot to the service, which holds it for a day. The panel replays it.
- *
- *  <p>Three rules keep this from being a performance problem:
- *
- *  <ul>
- *    <li>only players actually in combat are recorded. Out of a fight there is
- *        nothing to see and nothing that will ever be punished, so an idle
- *        server records nobody at all;</li>
- *    <li>the buffer is bounded by time, not by events: {@code seconds * 20}
- *        frames, oldest dropped, so memory per suspect is fixed and known;</li>
- *    <li>the terrain - the only expensive read - happens once per punishment,
- *        not once per tick. Everything else in a frame is a field read off an
- *        entity that the server has already ticked.</li>
- *  </ul>
- *
- *  <p>Nothing here ever blocks the main thread on the network: the JSON is
- *  built on the owning thread (it must be - it reads entities) and handed to
- *  the HTTP worker.
- */
 public final class ReplayRecorder implements Service {
 
-    /** How many actors one frame may name. A frame is written twenty times a
-     *  second; a hundred mobs in a farm would be a hundred rows twenty times
-     *  a second, and the nearest two dozen are the ones a replay is about. */
     private static final int MAX_ACTORS = 24;
-    /** The format the service and the viewer agree on. Bumped when the shape
-     *  changes, never reused: an old viewer must be able to tell that it does
-     *  not understand a new replay rather than draw it wrong. */
     private static final int FORMAT_VERSION = 1;
 
     private final OculusAI plugin;
     private final Map<UUID, Deque<ReplayFrame>> buffers = new ConcurrentHashMap<>();
-    /** Blows seen by the listener since the last frame, per suspect. The
-     *  listener runs on the server's own event thread and the sampler drains
-     *  this on the tick loop, so it has to be a queue rather than a list. */
     private final Map<UUID, ConcurrentLinkedQueue<ReplayFrame.Hit>> pending =
             new ConcurrentHashMap<>();
     private final Map<UUID, Integer> ticks = new ConcurrentHashMap<>();
-    /** Folia only: one sampler per player, on the thread that owns them. */
     private final Map<UUID, Platform.Cancellable> followers = new ConcurrentHashMap<>();
     private TickLoop.Handle task;
 
@@ -80,8 +45,6 @@ public final class ReplayRecorder implements Service {
             return;
         }
         plugin.getServer().getPluginManager().registerEvents(new ReplayListener(plugin), plugin);
-        // Same split as EntityTracker: on Paper one task reads every player,
-        // on Folia a player may only be read from the thread that owns them.
         if (plugin.platform().folia()) {
             for (Player player : plugin.getServer().getOnlinePlayers()) {
                 follow(player);
@@ -110,8 +73,6 @@ public final class ReplayRecorder implements Service {
         enable();
     }
 
-    /** Starts sampling one player on their own thread. Does nothing off
-     *  Folia, where the single sweep already covers them. */
     public void follow(Player player) {
         if (!plugin.config().replayEnabled() || !plugin.platform().folia() || player == null) {
             return;
@@ -134,23 +95,14 @@ public final class ReplayRecorder implements Service {
         }
     }
 
-    /** Drops everything remembered about a player. Called when they leave and
-     *  when an operator forgets them: a replay is evidence about a suspicion,
-     *  and a suspicion that has been cleared should leave nothing behind. */
     public void forget(UUID uuid) {
         buffers.remove(uuid);
         pending.remove(uuid);
         ticks.remove(uuid);
     }
 
-    /** Records one blow. Called from the listener, on whatever thread the
-     *  server fired the damage event on. */
     void note(UUID suspect, ReplayFrame.Hit hit) {
         if (!plugin.config().replayEnabled() || !buffers.containsKey(suspect)) {
-            // Nothing is being recorded for this player - they are not in a
-            // fight as far as the sampler is concerned - so the blow has
-            // nowhere to go. Keeping it would mean an unbounded map of hits
-            // for players nobody is watching.
             return;
         }
         pending.computeIfAbsent(suspect, id -> new ConcurrentLinkedQueue<>()).add(hit);
@@ -170,10 +122,6 @@ public final class ReplayRecorder implements Service {
         if (data == null || !player.isOnline()) {
             return;
         }
-        // Out of combat there is nothing worth keeping, and a cleared buffer
-        // means whatever was kept no longer describes a suspect. Both halves
-        // matter: the first stops an idle server recording anything, the
-        // second stops a fight from an hour ago being the one in the file.
         if (!data.inCombat(plugin.config().replayCombatMs())) {
             if (buffers.remove(player.getUniqueId()) != null) {
                 pending.remove(player.getUniqueId());
@@ -224,14 +172,6 @@ public final class ReplayRecorder implements Service {
         return List.copyOf(hits);
     }
 
-    /** What stood near the suspect this tick.
-     *
-     *  <p>{@code getNearbyEntities} is a scan of the chunks around the player,
-     *  which is why only players in combat get one and why the radius is the
-     *  scene's radius rather than something generous. On Folia an entity at a
-     *  region border can refuse to be read at all; a frame without actors is
-     *  worth more than no replay, so that is caught and the frame goes out
-     *  with the suspect alone in it. */
     private List<ReplayFrame.Actor> actors(Player player) {
         double radius = plugin.config().replayRadius();
         List<ReplayFrame.Actor> actors = new ArrayList<>();
@@ -248,16 +188,11 @@ public final class ReplayRecorder implements Service {
                         at.getYaw(), at.getPitch(), health));
             }
         } catch (RuntimeException crossRegion) {
-            // Folia, almost certainly. Nothing to do about it and nothing
-            // worth logging twenty times a second.
             return List.of();
         }
         return List.copyOf(actors);
     }
 
-    /** Entity type names, shared by every frame of every replay this run.
-     *  The table travels with the replay, so an index means the same thing a
-     *  day later when the panel reads it back. */
     private final TypeTable types = new TypeTable();
 
     private static final class TypeTable {
@@ -281,12 +216,6 @@ public final class ReplayRecorder implements Service {
         }
     }
 
-    /** Freezes what is buffered for this player and sends it up.
-     *
-     *  <p>Called from the punishment path, before the send-off strips or kills
-     *  anybody: the scene has to be the one that got them punished, not the
-     *  one the punishment left behind. Does its reading on the owning thread
-     *  and its sending on the HTTP worker. */
     public void capture(PlayerData data, String kind) {
         if (!plugin.config().replayEnabled()) {
             return;
@@ -339,17 +268,12 @@ public final class ReplayRecorder implements Service {
         out.addProperty("self_id", player.getEntityId());
 
         try {
-            // Every position the suspect was in, so the ground is captured
-            // along the whole path rather than around the one spot they
-            // happened to be standing on when the punishment fired.
             List<double[]> path = new ArrayList<>(frames.size());
             for (ReplayFrame frame : frames) {
                 path.add(new double[]{frame.x(), frame.y(), frame.z()});
             }
             path.add(new double[]{player.getLocation().getX(),
                     player.getLocation().getY(), player.getLocation().getZ()});
-            // On Folia, whatever of the path this thread owns. Off it, every
-            // loaded chunk, which is what the filter answering null means.
             World world = player.getWorld();
             SceneCapture.ChunkFilter readable = plugin.platform().folia()
                     ? (chunkX, chunkZ) -> plugin.platform().owns(world, chunkX, chunkZ)
@@ -360,8 +284,6 @@ public final class ReplayRecorder implements Service {
                 out.add("terrain", terrain);
             }
         } catch (RuntimeException unreadable) {
-            // A region boundary on Folia, or a world unloaded between the
-            // punishment and this call. The frames are still worth having.
             plugin.getLogger().fine("Replay terrain for " + data.name()
                     + " could not be read: " + unreadable.getMessage());
         }
@@ -379,10 +301,6 @@ public final class ReplayRecorder implements Service {
         if (encoded.length() <= limit) {
             return out;
         }
-        // Over the cap. The terrain is the biggest single thing and the least
-        // important - the frames are the evidence - so it goes first, and
-        // only then are frames trimmed from the front. Dropping the oldest
-        // keeps the moment of the kick, which is the end.
         out.remove("terrain");
         while (out.toString().length() > limit && rows.size() > 20) {
             rows.remove(0);
@@ -441,12 +359,6 @@ public final class ReplayRecorder implements Service {
         return out;
     }
 
-    /** Entity id to a name, for the ids that actually appear in the replay.
-     *
-     *  <p>Only players and named entities get one: the viewer labels a mob by
-     *  its type, and a nameplate over every zombie in the scene would say
-     *  nothing. Resolved from the live server, so an entity that died during
-     *  the eight seconds is left unnamed rather than guessed at. */
     private JsonObject names(Player suspect, List<ReplayFrame> frames) {
         JsonObject out = new JsonObject();
         out.addProperty(Integer.toString(suspect.getEntityId()), suspect.getName());

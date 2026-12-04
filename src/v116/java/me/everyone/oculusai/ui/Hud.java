@@ -72,16 +72,9 @@ public final class Hud implements Service {
     }
 
     public void watch(Player watcher, PlayerData target) {
-        // One line unless the operator asked for the tall one. Six lines of
-        // hologram over a head in a fight hide the thing being watched, and the
-        // two numbers that decide anything - the reading and the buffer - fit
-        // on one line.
         watch(watcher, target, plugin.hudConfig().hologramCompact(), false);
     }
 
-    /** 1.16 has no Display entity to hang text on, so there is nothing to
-     *  draw. Saying so is the point of this method: the dashboard used to
-     *  offer the toggle here and the click did nothing at all. */
     public boolean supportsAlwaysProb() {
         return false;
     }
@@ -198,11 +191,6 @@ public final class Hud implements Service {
             if (!first) {
                 builder.append("<dark_gray> | ");
             }
-            // With one target the action bar has room for the configured
-            // format. With several it used to collapse to a name and a bar,
-            // which says that something is happening without saying what -
-            // whether a buffer of 4.6 is climbing towards a kick or a reading
-            // of 0.9 just arrived. Both numbers fit if the bar goes.
             builder.append(arrow(target)).append(" <white>").append(target.name()).append("<dark_gray>: ");
             if (!target.analysing(plugin.hudConfig().staleMs())) {
                 builder.append("&cno analysing");
@@ -357,9 +345,6 @@ public final class Hud implements Service {
 
     private String compactLine(PlayerData target) {
         double fraction = target.buffer() / plugin.config().bufferMax();
-        // A number left over from a minute ago looks exactly like a live one,
-        // which is the thing most likely to mislead whoever is watching. When
-        // windows stop arriving the line says that instead.
         if (!target.analysing(plugin.hudConfig().staleMs())) {
             return Msg.parse(plugin.hudConfig().staleFormat(),
                     placeholders(target, fraction, 10, Map.of("trend", "-----")));
@@ -372,10 +357,6 @@ public final class Hud implements Service {
         return historyDigits(history, 5, false);
     }
 
-    /** Which way the buffer is going, as one glyph: up means the last window
-     *  pushed it towards a punishment, down means it is draining. Direction is
-     *  the thing a watcher cannot get from the number alone - 3.1 on the way
-     *  up and 3.1 on the way down are the same number and opposite situations. */
     private String arrow(PlayerData target) {
         List<Double> history = target.bufferHistory();
         if (history.size() < 2) {
@@ -457,8 +438,6 @@ public final class Hud implements Service {
         return watcher.canSee(target);
     }
 
-    /** The model output /oai math asks for: raw when it is off, the smoothed
-     *  reading that feeds the buffer otherwise. */
     private double shownProbability(PlayerData target) {
         return target.displayProbability(!plugin.detection().mathEnabled());
     }

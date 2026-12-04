@@ -30,8 +30,6 @@ class UpdaterTest {
     @Test
     @DisplayName("a version that cannot be parsed is never newer")
     void malformedIsNeverNewer() {
-        // This decides whether executable code is downloaded, so anything the
-        // comparison cannot read has to mean "do nothing" rather than "try".
         assertFalse(Updater.newer("", "1.3.7"));
         assertFalse(Updater.newer("latest", "1.3.7"));
         assertFalse(Updater.newer("1.3.x", "1.3.7"));
@@ -49,9 +47,6 @@ class UpdaterTest {
     @Test
     @DisplayName("release notes are trimmed to one chat line")
     void notesAreOneLine() {
-        // The notes come from whoever published the build, and a newline in
-        // them would split the reminder into two messages the client renders
-        // on their own.
         assertEquals("Faster windows", Updater.firstLine("Faster windows\nand a fix"));
         assertEquals("Faster windows", Updater.firstLine("  Faster windows  "));
         assertEquals("", Updater.firstLine(null));
@@ -75,8 +70,6 @@ class UpdaterTest {
     @Test
     @DisplayName("a host that merely contains an allowed name is not trusted")
     void refusesLookalikeHosts() {
-        // The check is on the parsed host, not on the text of the URL, so none
-        // of the usual ways of smuggling a hostname past a substring test work.
         assertFalse(Updater.trusted("https://github.com.evil.example/x.jar"));
         assertFalse(Updater.trusted("https://notgithub.com/x.jar"));
         assertFalse(Updater.trusted("https://evil.example/?u=github.com/x.jar"));

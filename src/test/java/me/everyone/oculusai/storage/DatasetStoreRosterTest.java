@@ -36,9 +36,6 @@ class DatasetStoreRosterTest {
     @Test
     @DisplayName("a player who logged off is still on the roster by name")
     void findsAPlayerWhoLeft() {
-        // The case this exists for: an admin wants somebody off the roster
-        // after they logged off, and the roster used to be reachable only
-        // through the players who are online right now.
         DatasetStore store = new DatasetStore(null);
         PlayerData data = player("Hokuso17");
         store.enrol(data, DatasetStore.CHEATER);

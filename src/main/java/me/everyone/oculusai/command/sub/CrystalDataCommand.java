@@ -11,11 +11,6 @@ import me.everyone.oculusai.player.PlayerData;
 import me.everyone.oculusai.storage.CrystalDataset;
 import org.bukkit.command.CommandSender;
 
-/** /ai ml crystal - запись кристалльного датасета (схема 8).
- *
- * <p>Повторяет /oai data, но со своим списком игроков и своим пулом: окна
- * режутся вокруг постановок и ударов по кристаллам, а не каждые полсекунды
- * боя. */
 public final class CrystalDataCommand extends SubCommand {
 
     private static final List<String> ACTIONS = List.of("add", "rem", "train", "stop", "list");
@@ -79,9 +74,6 @@ public final class CrystalDataCommand extends SubCommand {
 
     private void stop(CommandSender sender) {
         if (!dataset().serviceAccepts()) {
-            // Окна остаются у игроков: после обновления сервиса stop
-            // отправит их. Отправить сейчас - значит получить отказ и
-            // вечный повтор в очереди.
             replyKey(sender, "crystal-data.service-old");
             return;
         }

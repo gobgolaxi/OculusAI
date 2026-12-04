@@ -1,5 +1,6 @@
 package me.everyone.oculusai.detection;
 
+import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
@@ -17,7 +18,6 @@ public final class AimDetection implements Service {
     private final Map<UUID, Boolean> inFlight = new ConcurrentHashMap<>();
     private TickLoop.Handle task;
 
-    // Controls the displayed score only.
     private volatile boolean mathEnabled = true;
 
     public AimDetection(OculusAI plugin) {
@@ -70,9 +70,8 @@ public final class AimDetection implements Service {
 
         Config config = plugin.config();
         long quiet = config.checkAimResetAfterMs();
-        // Combat can continue while individual windows are rejected.
         if (config.checkAimResetAfterCombat()
-                && data.aimCombatId() != null
+                && (data.aimCombatId() != null || data.aimTimingUnstable())
                 && data.idle(quiet)
                 && !data.inCombat(quiet)) {
             data.resetBuffer();
@@ -81,14 +80,26 @@ public final class AimDetection implements Service {
         if (plugin.bypass().isBypassed(player) || plugin.api().excluded(player)) {
             return;
         }
-        AimWindow window = AimWindow.collect(data, config);
+        List<RotationSample> samples = data.snapshotWindow(config.windowTicks());
+        if (samples == null || !data.inCombat(config.combatMs())) {
+            return;
+        }
+        boolean stale = data.aimSamplesStale(AimTiming.STALE_MS);
+        boolean unstable = stale || AimTiming.unstable(samples);
+        data.setAimTimingUnstable(unstable);
+        if (unstable) {
+            data.relaxAimBuffer(config.bufferLeak());
+        }
+        if (stale) {
+            return;
+        }
+        AimWindow window = AimWindow.collect(data, config, samples, unstable);
         if (window != null) {
-            predict(data, window);
+            predict(data, window, unstable);
         }
     }
 
-    private void predict(PlayerData data, AimWindow window) {
-        // Keep captures even when inference is unavailable.
+    private void predict(PlayerData data, AimWindow window, boolean unstable) {
         int epoch = data.recordedEpoch();
         int row = window.record(data);
         UUID playerId = data.uuid();
@@ -97,13 +108,13 @@ public final class AimDetection implements Service {
         }
 
         boolean wantsTicks = plugin.api().predictWantsTicks() || plugin.testServer().devWantsTicks(playerId);
-        UUID combatId = data.beginAimCombat();
+        UUID combatId = unstable ? data.aimDiagnosticId() : data.beginAimCombat();
         plugin.api().predict(playerId, combatId, window.features(),
                 wantsTicks ? window.ticks() : null, wantsTicks ? RotationWindowCodec.CHANNELS.size() : 0)
                 .thenAccept(prediction -> {
                     if (prediction != null && !Double.isNaN(prediction.probability())) {
                         plugin.platform().onEntity(data.player(),
-                                () -> verdict.apply(data, combatId, prediction, window.scale(), epoch, row));
+                                () -> verdict.apply(data, combatId, prediction, window.scale(), epoch, row, unstable));
                     }
                 })
                 .whenComplete((ignored, failure) -> inFlight.remove(playerId));

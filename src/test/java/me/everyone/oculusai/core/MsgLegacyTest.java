@@ -33,9 +33,6 @@ class MsgLegacyTest {
     @Test
     @DisplayName("the HTML escapes still survive the translation")
     void keepsEscapes() {
-        // &amp; begins with an ampersand followed by `a`, which is itself a
-        // colour code, so the order these two run in is load-bearing: codes
-        // first would eat the escape and leave a stray colour.
         assertEquals("&", Msg.parse("&amp;"));
         assertEquals("<red>", Msg.parse("&lt;red&gt;"));
         assertEquals("&amp;", Msg.parse("&amp;amp;"));

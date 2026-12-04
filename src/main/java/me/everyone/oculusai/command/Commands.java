@@ -76,15 +76,6 @@ public final class Commands implements Service, CommandExecutor, TabCompleter {
         return subCommands;
     }
 
-    /** Whether this sender may use a node.
-     *
-     * <p>The console is the server itself. It cannot be given a permission the
-     * way a player can, and every node in plugin.yml is default:false - which
-     * on a plain Paper box means the console was refused its own anticheat,
-     * /oai reload and /oai monitor included, even though the monitor is
-     * written to be able to print to it. Whoever reads the console already has
-     * the machine, so there is nothing left to protect from them. A command
-     * block is not the console and still has to be granted the node. */
     private static boolean allowed(CommandSender sender, String permission) {
         return sender instanceof ConsoleCommandSender || sender.hasPermission(permission);
     }

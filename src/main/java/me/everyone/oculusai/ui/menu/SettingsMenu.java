@@ -8,7 +8,6 @@ import org.bukkit.Material;
 import org.bukkit.entity.Player;
 import org.bukkit.inventory.ItemStack;
 
-/** The settings screen opened by right-clicking the power switch. */
 public final class SettingsMenu extends Menu {
 
     private static final int SLOT_ANALYSIS = 10;

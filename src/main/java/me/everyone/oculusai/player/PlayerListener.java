@@ -29,30 +29,17 @@ public final class PlayerListener implements Listener {
         plugin.data().add(event.getPlayer());
         plugin.journal().refreshFor(event.getPlayer());
         Player joining = event.getPlayer();
-        // On Folia each player is sampled by their own task, which has to be
-        // started here; off Folia one sweep already covers everybody.
         plugin.tracker().follow(joining);
-        // A banned player cannot be here, so arriving while still flagged
-        // means the ban was lifted: their count towards the next one starts
-        // again from zero.
         plugin.banCounter().seen(joining.getUniqueId());
         plugin.worker().execute(() -> plugin.history().preload(
                 joining.getUniqueId(), joining.getName()));
 
-        // Folia samples replays per player, like the entity tracker.
         plugin.replays().follow(joining);
 
-        // Holograms are packet entities in the viewer's client, and a client
-        // that has just connected has none of them. Both directions matter:
-        // this player may be a viewer whose AlwaysProb has to come back, and
-        // everybody else's AlwaysProb needs a hologram over the new arrival.
         plugin.displays().resyncAlwaysProb(joining);
         plugin.displays().resyncAlwaysProb();
     }
 
-    /** A respawn recreates the player entity client-side, so whatever was
-     *  mounted on it is gone. Next tick, because at the time the event fires
-     *  the player is still at the old location. */
     @EventHandler(priority = EventPriority.MONITOR)
     public void onRespawn(PlayerRespawnEvent event) {
         Player player = event.getPlayer();
@@ -62,8 +49,6 @@ public final class PlayerListener implements Listener {
         });
     }
 
-    /** A world change throws the client's whole entity store away. The old
-     *  holograms are dead ids now; everybody watching needs a fresh set. */
     @EventHandler(priority = EventPriority.MONITOR)
     public void onChangedWorld(PlayerChangedWorldEvent event) {
         plugin.displays().resyncAlwaysProb(event.getPlayer());
@@ -106,9 +91,6 @@ public final class PlayerListener implements Listener {
             if (leaving != null) {
                 leaving.resetBuffer();
             }
-            // The buffered frames go with the session. A replay that mattered
-            // was already frozen and uploaded by the punishment path; what is
-            // left here is seconds of a fight nobody was punished for.
             plugin.replays().forget(player.getUniqueId());
             plugin.data().remove(player.getUniqueId());
         }

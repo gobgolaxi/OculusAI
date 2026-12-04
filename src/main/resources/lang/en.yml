@@ -324,8 +324,6 @@ player-cmd:
   peak-buffer: "<white>Peak buffer: <accent>%value%"
   prob-history: "<white>Probability history:"
   no-data: "<white>No data yet — readings only appear while fighting."
-# enabled/disabled, not on/off: YAML 1.1 turns on/off into booleans,
-# so a missing math.on key could never be migrated into a language file.
 math:
   enabled: "<white>Prob shows the smoothed reading. The buffer, Aim alerts and punishments work as usual."
   disabled: "<white>Prob shows the raw model probability. The buffer and checks keep running."
@@ -567,7 +565,6 @@ check:
     hitbox: "HitBox"
     crystal: "Neuro (Crystal)"
     crystalpredict: "CrystalPredict"
-  # Which feature group stood out most in the windows behind a Neuro alert.
   flag:
     Rotation: "Rotation"
     Aim: "Aim"

@@ -22,38 +22,12 @@ import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.logging.Level;
 import me.everyone.oculusai.OculusAI;
 
-/**
- * Captures that did not reach the service, kept until they do.
- *
- * A recording is work somebody did with their hands: half an hour of a player
- * fighting under a label. Before this, a failed upload meant that half hour
- * was gone - the request answered 403 or the service was down, {@code commit}
- * got a null, and the rows lived on only until the next restart. Now the batch
- * lands here instead and is offered again every {@link #RETRY_SECONDS}
- * seconds.
- *
- * The queue lives on disk as well as in memory. A capture that was made by
- * hand and has not reached the service must not die because the server was
- * restarted in the middle of an outage - that is exactly the moment an outage
- * is most likely. Each held capture is written next to the plugin's data as a
- * JSON file, and the queue is rebuilt from those files when the plugin starts.
- *
- * A stable capture ID makes retries safe. Invalid payloads are kept in
- * a separate directory so they cannot block subsequent captures.
- */
 public final class UploadQueue implements Service {
 
-    /** Between attempts. Long enough not to hammer a service that is down,
-     *  short enough that a blip costs a few seconds rather than a capture. */
     public static final int RETRY_SECONDS = 5;
 
-    /** The queue is held in memory, so it cannot be allowed to grow without
-     *  limit: a service that is down for an hour during a long recording
-     *  session would otherwise push the server into the garbage collector. */
     private static final int MAX_BATCHES = 64;
 
-    /** What a single failed send was, in full, so the retry is the same
-     *  request rather than a reconstruction of it. */
     public record Batch(String label, String player, String uuid,
                         List<String> featureNames, List<double[]> rows,
                         boolean enabled, String source, String person,
@@ -69,8 +43,6 @@ public final class UploadQueue implements Service {
                     context, featureVersion, ticks, tickChannels, UUID.randomUUID());
         }
 
-        /** Партия без сырых окон - так выглядит всё, что писалось до их
-         *  появления, и так же читается с диска старая очередь. */
         public Batch(String label, String player, String uuid,
                      List<String> featureNames, List<double[]> rows,
                      boolean enabled, String source, String person,
@@ -80,15 +52,11 @@ public final class UploadQueue implements Service {
         }
     }
 
-    /** A batch on its way out and the file that carries it. */
     private record Held(Batch batch, Path file) {
     }
 
     private final OculusAI plugin;
     private final Deque<Held> pending = new ArrayDeque<>();
-    /** One flight at a time: the task fires every five seconds whether or not
-     *  the previous attempt has answered, and two attempts at the same batch
-     *  would send it twice. */
     private final AtomicBoolean sending = new AtomicBoolean();
     private ScheduledFuture<?> task;
 
@@ -117,7 +85,6 @@ public final class UploadQueue implements Service {
         }
     }
 
-    /** Where the held captures are kept. */
     private Path folder() {
         Path folder = plugin.getDataFolder().toPath().resolve("unsent");
         try {
@@ -154,9 +121,6 @@ public final class UploadQueue implements Service {
         int waiting;
         boolean dropped = false;
         synchronized (pending) {
-            // The oldest goes, not the newest: a capture made twenty minutes
-            // ago is the one most likely to be stale, and dropping what just
-            // happened would punish the person still recording.
             if (pending.size() >= MAX_BATCHES) {
                 Held oldest = pending.pollFirst();
                 dropped = true;
@@ -199,21 +163,18 @@ public final class UploadQueue implements Service {
         }
     }
 
-    /** How many captures are still waiting. */
     public int size() {
         synchronized (pending) {
             return pending.size();
         }
     }
 
-    /** How many windows are waiting across every held capture. */
     public int windows() {
         synchronized (pending) {
             return pending.stream().mapToInt(held -> held.batch().rows().size()).sum();
         }
     }
 
-    /** Offers the oldest batch again. Called on the timer. */
     public void flush() {
         if (!sending.compareAndSet(false, true)) {
             return;
@@ -238,9 +199,6 @@ public final class UploadQueue implements Service {
                         }
                         int left;
                         synchronized (pending) {
-                            // Removed by identity, not by position: nothing else
-                            // takes from the head, but a batch offered while this
-                            // one was in flight must not be dropped by mistake.
                             pending.remove(held);
                             left = pending.size();
                         }
@@ -260,7 +218,6 @@ public final class UploadQueue implements Service {
                 });
     }
 
-    /** Writes a held capture down, so a restart does not lose it. */
     private Path write(Batch batch) {
         Path folder = folder();
         String stamp = java.time.LocalDateTime.now().toString().replace(':', '-');
@@ -299,7 +256,6 @@ public final class UploadQueue implements Service {
         return file;
     }
 
-    /** Puts back everything that was on disk when the server stopped. */
     private void restore() {
         Path folder = folder();
         List<Path> files = new ArrayList<>();

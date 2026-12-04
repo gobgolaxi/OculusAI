@@ -33,15 +33,9 @@ public final class WallCheck implements CombatCheck {
     private static final int MAX_GRID_POSITIONS = 1;
     private static final int MAX_EYE_POSITIONS = 4;
     private static final int MAX_GRID_EYES = 2;
-    // Four points per axis instead of five: the direct bounding-box ray below
-    // catches the normal case, so the grid is only a fallback for edges, and
-    // 64 samples per box is already generous for a 0.6-block target.
     private static final double[] GRID = {0.05D, 0.35D, 0.65D, 0.95D};
     private static final double[] COARSE = {0.15D, 0.5D, 0.85D};
 
-    /** Material occlusion is state-independent for everything except doors,
-     *  trapdoors and fence gates, which are checked through {@link Openable}
-     *  before this cache is consulted. */
     private static final Map<Material, Boolean> OCCLUDING = new ConcurrentHashMap<>();
 
     private final OculusAI plugin;
@@ -70,7 +64,6 @@ public final class WallCheck implements CombatCheck {
         return plugin.config().checkWallCooldownMs();
     }
 
-    /** Reads blocks: the whole check is a ray through them. */
     @Override
     public boolean readsBlocks() {
         return true;
@@ -247,9 +240,6 @@ public final class WallCheck implements CombatCheck {
         double reach = maxDistance + 2.0D;
         double limit = reach * reach;
 
-        // A closed door over the attacker's eye used to make the whole check
-        // return "pass". It is an occluder like any other block now, so being
-        // inside a door no longer turns Wall off for that hit.
         boolean[] blocked = new boolean[eyes.size()];
         boolean anyClearEye = false;
         for (int i = 0; i < eyes.size(); i++) {
@@ -257,16 +247,9 @@ public final class WallCheck implements CombatCheck {
             anyClearEye |= !blocked[i];
         }
         if (!anyClearEye) {
-            // Every eye position is inside an occluder (the old code returned
-            // "pass" for this case, which is why attackers inside a closed
-            // door were never wall-checked).
             return false;
         }
 
-        // First the exact ray the attacker used. This is the common case and
-        // costs one block trace per target instead of the old duplicate pass
-        // followed by a full sample grid. A closed door is an occluder here,
-        // so no separate door walk is needed.
         for (int i = 0; i < eyes.size(); i++) {
             if (blocked[i]) {
                 continue;
@@ -283,12 +266,6 @@ public final class WallCheck implements CombatCheck {
             }
         }
 
-        // Edge hits (target moving between ticks, or the ray passing beside
-        // the sampled box) get a smaller grid. The old grid ran for every
-        // history eye and every target box, which is what made a busy fight
-        // expensive. The direct rays above already cover all history eyes;
-        // this fallback only needs the current eye and the most recent one,
-        // and only the current and latest target boxes.
         List<SampleBox> grid = sampleBoxes(targets);
         int gridEyes = Math.min(eyes.size(), MAX_GRID_EYES);
         for (int i = 0; i < gridEyes; i++) {

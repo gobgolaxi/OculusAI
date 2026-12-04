@@ -57,8 +57,6 @@ public final class ConnectCommand extends SubCommand {
             sender.sendMessage(label + link);
             return;
         }
-        // One line, so the label and the link have to be one component tree:
-        // two sendMessage calls would put the label above the link.
         TextComponent message = new TextComponent(TextComponent.fromLegacyText(label));
         TextComponent target = new TextComponent(TextComponent.fromLegacyText(link));
         target.setClickEvent(new ClickEvent(ClickEvent.Action.OPEN_URL, url));

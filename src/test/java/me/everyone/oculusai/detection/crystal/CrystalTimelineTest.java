@@ -36,9 +36,6 @@ class CrystalTimelineTest {
         double[] row = drained.get(0).get(0);
         double[] ticks = drained.get(1).get(0);
         assertEquals(CrystalSchema.WINDOW * CrystalSchema.TICK_CHANNELS.size(), ticks.length);
-        // places, breaks, place->break ticks, place angle, break angle,
-        // slot switches, dealt, taken, totems, anchor charges, anchor
-        // explosions, blast angle mean (-1: no look yet), unseen hits
         assertArrayEquals(new double[]{1, 1, 2, 5, 12, 1, 0, 0, 0, 0, 0, -1, 0}, row, 1.0e-9);
         assertEquals(0, timeline.recorded());
     }
@@ -82,7 +79,6 @@ class CrystalTimelineTest {
         }
         assertEquals(1, sent.size());
         assertEquals(1.0D, sent.get(0)[1], 1.0e-9);
-        // Без записи в датасет ничего не копится.
         assertEquals(0, timeline.recorded());
     }
 
@@ -130,7 +126,6 @@ class CrystalTimelineTest {
     void theLookAtTheNearestCrystalIsWrittenEveryTick() {
         CrystalTimeline timeline = new CrystalTimeline();
         timeline.recording(true);
-        // Кристалл в 4 блоках прямо по курсу (yaw 0 смотрит на +z).
         timeline.spawned(5, true, 0.0D, 63.0D, 4.0D);
         timeline.look("world", 0.0D, 64.0D, 0.0D, 0.0F, 0.0F);
         for (int i = 0; i < 25; i++) {
@@ -144,7 +139,6 @@ class CrystalTimelineTest {
         int channels = CrystalSchema.TICK_CHANNELS.size();
         int angleAt = CrystalSchema.TICK_CHANNELS.indexOf("blast_angle");
         int distanceAt = CrystalSchema.TICK_CHANNELS.indexOf("blast_distance");
-        // Первый тик окна, без всякого события: наводка уже есть.
         assertEquals(0.0D, ticks[angleAt], 1.0e-6);
         assertEquals(4.0D, ticks[distanceAt], 1.0e-6);
         timeline.destroyed(5);

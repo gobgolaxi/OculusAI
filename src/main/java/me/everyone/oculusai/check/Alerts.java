@@ -12,20 +12,11 @@ import me.everyone.oculusai.core.Msg;
 import me.everyone.oculusai.core.Values;
 import org.bukkit.entity.Player;
 
-/** One place for everything that happens after a check fails.
- *
- * <p>Confirmations, the per-check cooldown, the chat line, the sound, the
- * history entry and the call to the service all live here. {@link Checks}
- * only decides which check is tested; a new check gets the same behaviour as
- * {@code wall} and {@code aim} without writing any of this again. */
 public final class Alerts implements Service {
 
     public enum Outcome {
-        /** Not confirmed yet: nothing is shown and the check does not act. */
         NONE,
-        /** Confirmed, but this player already had an alert recently. */
         COOLDOWN,
-        /** Confirmed and delivered. */
         SENT
     }
 
@@ -61,8 +52,6 @@ public final class Alerts implements Service {
         failures.keySet().removeIf(key -> key.startsWith(prefix));
     }
 
-    /** Clears the confirmation chain of one check for one player. Called when
-     *  a check passes, so separate failures are not counted as a streak. */
     public void reset(UUID uuid, String checkId) {
         failures.remove(key(uuid, checkId));
     }
@@ -90,20 +79,10 @@ public final class Alerts implements Service {
         return Outcome.SENT;
     }
 
-    /** A message that belongs to the alert channel but not to a check - the
-     *  punishment lines use the same permission and the same audience as
-     *  check alerts. */
     public void announce(String message) {
         send(message, false);
     }
 
-    /** A staff message with a sound of its own.
-     *
-     *  <p>The check alerts all share one bell, which is right: they are the
-     *  same kind of event. A player with a record walking in is not, and a
-     *  moderator should be able to tell the two apart without reading - so
-     *  the caller brings the sound rather than borrowing {@code
-     *  buffer.alert-sound}. */
     public void announce(String message, org.bukkit.Sound sound, float volume, float pitch) {
         for (Player online : plugin.getServer().getOnlinePlayers()) {
             if (!online.hasPermission(PERMISSION)) {
@@ -113,8 +92,6 @@ public final class Alerts implements Service {
             if (sound == null) {
                 continue;
             }
-            // A sound is played at a location, so it belongs to whichever
-            // thread owns the listener; chat does not.
             plugin.platform().onEntity(online,
                     () -> online.playSound(online.getLocation(), sound, volume, pitch));
         }
@@ -137,10 +114,6 @@ public final class Alerts implements Service {
                         "detail", detail,
                         "accent", plugin.theme().current().accent(),
                         "symbol", symbol == null ? "" : symbol,
-                        // Old language files used these placeholders directly
-                        // in the alert line. Only the neural check fills them;
-                        // Wall and HitBox must not print values they never
-                        // produced.
                         "probability", metrics
                                 ? Values.probability(plugin.config(), data.probability()) : "",
                         "buffer", metrics
@@ -149,8 +122,6 @@ public final class Alerts implements Service {
                         "metrics", metrics
                                 ? Values.inline(plugin.config(), data.probability(), data.buffer())
                                 : ""));
-        // A custom or not-yet-migrated language line can still mention a
-        // placeholder this check does not supply. Never print it raw.
         message = message.replaceAll("%[A-Za-z0-9_-]+%", "");
         if (!metrics) {
             message = withoutTrailingSeparator(message);
@@ -167,9 +138,6 @@ public final class Alerts implements Service {
         }
     }
 
-    /** An empty %metrics% leaves the separator before it behind in the old
-     *  alert layout. Remove it so Wall and HitBox end cleanly after the
-     *  detail instead of showing a dangling middle dot. */
     private String withoutTrailingSeparator(String message) {
         String trimmed = message.replaceAll("\\s+$", "");
         trimmed = trimmed.replaceAll("(?s)§[0-9a-fk-or]\\s*[·|]\\s*$", "");
@@ -184,8 +152,6 @@ public final class Alerts implements Service {
             }
             online.sendMessage(message);
             if (sound) {
-                // A sound is played at a location, so it belongs to whichever
-                // thread owns the listener; chat does not.
                 plugin.platform().onEntity(online, () -> online.playSound(online.getLocation(),
                         plugin.config().alertSound(), plugin.config().alertSoundVolume(),
                         plugin.config().alertSoundPitch()));

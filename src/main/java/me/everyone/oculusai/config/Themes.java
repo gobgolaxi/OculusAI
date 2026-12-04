@@ -70,12 +70,6 @@ public final class Themes implements Service {
         return Msg.parse(suffix.isEmpty() ? name : name + " <dark_gray>- <white>" + suffix);
     }
 
-    /** Заменяет тег {@code <accent>} на цвет акцента текущей темы.
-     *
-     *  <p>Msg знает только фиксированные имена цветов, и нераскрытый
-     *  {@code <accent>} он бы молча выбросил - текст остался бы в предыдущем
-     *  цвете. Раскрывается до разбора, и для строк из языка, и для ответов,
-     *  собранных в коде. */
     public String resolveAccent(String value) {
         if (value == null || current == null) {
             return value;

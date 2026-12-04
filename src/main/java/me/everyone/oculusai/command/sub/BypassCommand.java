@@ -10,11 +10,6 @@ import org.bukkit.OfflinePlayer;
 import org.bukkit.command.CommandSender;
 import org.bukkit.entity.Player;
 
-/** Toggles the analysis exemption for one player.
- *
- * <p>Works for offline players too: the list stores UUIDs, so the command is
- * useful before the player joins rather than only after somebody notices them
- * in a fight. */
 public final class BypassCommand extends SubCommand {
 
     public BypassCommand(OculusAI plugin) {

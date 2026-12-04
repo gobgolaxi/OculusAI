@@ -13,20 +13,13 @@ import org.bukkit.configuration.file.YamlConfiguration;
 
 public final class HudConfig implements Service {
 
-    /** The passenger sits at this height above the player's feet. */
     private static final double HOLOGRAM_BASE = 1.15D;
-    /** Never put the text inside the player's head. */
     private static final double MIN_HOLOGRAM_HEIGHT = 2.25D;
-    /** High enough to clear any fight, low enough not to look detached. */
     private static final double MAX_HOLOGRAM_HEIGHT = 5.15D;
 
-    /** Средняя за последние окна и сами окна, каждое в цвете
-     *  детекта. Числа - как их выдала модель, не проценты. */
     static final String COMPACT_FORMAT = "<white>AVG %avg% <dark_gray>| %recent%";
-    /** Прежние умолчания: до 2.3 и первый вариант с AVG. */
     static final java.util.List<String> LEGACY_COMPACT_FORMATS = java.util.List.of(
             "<white>%probability% %bar%", "<white>AVG: %avg% <dark_gray>| %recent%");
-    /** Строка над хотбаром: ник, показание и буфер. */
     static final String ACTION_BAR_FORMAT = "%arrow% <white>%player% <dark_gray>| <white>%probability% "
             + "<dark_gray>| <white>%buffer%<dark_gray>/<white>%max_buffer%";
     static final String LEGACY_ACTION_BAR_FORMAT = "%arrow% <white>%player% <dark_gray>| <gray>%probability% "
@@ -65,9 +58,6 @@ public final class HudConfig implements Service {
         }
 
         YamlConfiguration config = YamlConfiguration.loadConfiguration(file);
-        // A triangle for where the buffer is heading, then the name, then the
-        // two numbers. The name stays here - unlike the hologram, this line
-        // does not hang over the player it is about.
         String configuredActionBar = config.getString("actionbar", ACTION_BAR_FORMAT);
         actionBarFormat = LEGACY_ACTION_BAR_FORMAT.equals(configuredActionBar)
                 ? ACTION_BAR_FORMAT : withoutGroups(configuredActionBar);
@@ -86,19 +76,8 @@ public final class HudConfig implements Service {
                     "<dark_gray>♠ windows <white>%windows%");
         }
         hologramLines = Math.max(1, config.getInt("hologram.lines", 5));
-        // One line by default. Six lines of hologram over a player's head in a
-        // fight is a wall between the watcher and what they are watching, and
-        // the two numbers that decide anything - the reading and the buffer -
-        // fit on one line with room to spare. The multi-line `format` above is
-        // still there for anyone who sets compact to false.
         hologramCompact = config.getBoolean("hologram.compact", true);
-        // No name on the hologram: it floats over the player, whose own
-        // nameplate is right under it. No labels and no buffer figure either -
-        // the reading and the length of the bar say the same thing shorter.
         hologramCompactFormat = withoutGroups(config.getString("hologram.compact-format", COMPACT_FORMAT));
-        // Нетронутый прежний формат из jar - это не выбор владельца, а
-        // умолчание, которое сменилось: такой меняется на новое и пишется
-        // обратно. Свой формат остаётся как есть.
         if (hologramCompactFormat.isEmpty() || LEGACY_COMPACT_FORMATS.contains(hologramCompactFormat)) {
             hologramCompactFormat = COMPACT_FORMAT;
             config.set("hologram.compact-format", COMPACT_FORMAT);
@@ -111,8 +90,6 @@ public final class HudConfig implements Service {
                 plugin.getLogger().log(Level.WARNING, "Could not update probcfg.yml", exception);
             }
         }
-        // A window lands about every half second during a fight, so three
-        // seconds of silence is a stop rather than a gap.
         staleSeconds = Math.max(1, config.getInt("hologram.stale-seconds", 3));
         staleFormat = withoutGroups(config.getString("hologram.stale-format", "&cno analysing"));
         hologramSeconds = Math.max(1, config.getInt("hologram.seconds", 300));
@@ -164,8 +141,6 @@ public final class HudConfig implements Service {
         return hologramOffset;
     }
 
-    /** The actual Y of the top hologram line above the target's feet. The
-     *  clamp is what keeps a low offset from putting text in the player. */
     public double hologramHeight() {
         return Math.max(MIN_HOLOGRAM_HEIGHT, hologramOffset + HOLOGRAM_BASE);
     }
@@ -178,8 +153,6 @@ public final class HudConfig implements Service {
         return MAX_HOLOGRAM_HEIGHT;
     }
 
-    /** Moves the hologram up or down and saves the new offset to probcfg.yml.
-     *  Returns false when the file could not be written. */
     public boolean adjustHologramHeight(double delta) {
         return setHologramHeight(hologramHeight() + delta);
     }

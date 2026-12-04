@@ -57,9 +57,6 @@ class FeatureExtractorTest {
     @Test
     @DisplayName("a sparse flick is scored even when most samples are still")
     void sparseFlickIsScored() {
-        // A short fight can be one fast turn surrounded by still samples. The
-        // median delta is zero there, but the window is not empty - refusing it
-        // let a fast hit-and-turn go unanalysed.
         for (int stillTicks = 10; stillTicks <= 18; stillTicks++) {
             List<RotationSample> window = stillThenFlickWindow(20, stillTicks);
             assertNotNull(FeatureExtractor.extract(window, 1.0D),

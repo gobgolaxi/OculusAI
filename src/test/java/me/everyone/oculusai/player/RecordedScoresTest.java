@@ -10,16 +10,10 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-/** A recorded window carries what the model said about it.
- *
- *  <p>The score and buffer columns have been in the upload format from the
- *  start and went out empty for as long as analysis stopped while recording.
- *  They are filled in a round trip after the row is written, which is the
- *  whole reason the epoch exists: between those two moments the capture may
- *  have been committed and cleared, and a late answer must not be written
- *  into whatever row now sits at that index. */
 @DisplayName("recorded windows carry the model's answer")
 class RecordedScoresTest {
 
@@ -45,6 +39,29 @@ class RecordedScoresTest {
     }
 
     @Test
+    void unstableTimingIsolatesPredictionsAndRestartsWarmupWithoutWipingBuffer() {
+        PlayerData data = player();
+        UUID stableCombat = data.beginAimCombat();
+        while (data.warmingAim()) {
+        }
+        data.applyProbability(1.0D, 0.5D, 10.0D, 1.0D, 0.4D, 20.0D, 0.0D);
+
+        data.setAimTimingUnstable(true);
+        UUID diagnostic = data.aimDiagnosticId();
+        data.setAimTimingUnstable(true);
+        data.relaxAimBuffer(0.4D);
+        assertNull(data.aimCombatId());
+        assertEquals(diagnostic, data.aimDiagnosticId());
+        assertNotEquals(stableCombat, diagnostic);
+        assertEquals(4.5D, data.buffer(), 1.0E-9D);
+
+        data.setAimTimingUnstable(false);
+        assertFalse(data.aimTimingUnstable());
+        assertNotEquals(stableCombat, data.beginAimCombat());
+        assertTrue(data.warmingAim());
+    }
+
+    @Test
     @DisplayName("a row is written with no score and gets one later")
     void fillsInTheAnswer() {
         PlayerData data = player();
@@ -55,8 +72,6 @@ class RecordedScoresTest {
         assertEquals(0, first);
         assertEquals(1, second);
 
-        // Written down before the service has answered: a capture must not
-        // depend on the network, so the row exists with an empty score.
         assertTrue(Double.isNaN(data.recordedContext().get(0)[0]),
                 "a fresh row has no score yet");
 
@@ -76,8 +91,6 @@ class RecordedScoresTest {
         int epoch = data.recordedEpoch();
         int row = data.record(NAMES, new double[]{1.0D, 2.0D});
 
-        // What a commit does: the rows are uploaded and the capture starts
-        // over. The request for the last window is still in flight.
         data.clearRecorded();
         assertEquals(0, data.recordedCount());
 
@@ -98,8 +111,6 @@ class RecordedScoresTest {
         int epoch = data.recordedEpoch();
         data.record(NAMES, new double[]{1.0D, 2.0D});
 
-        // A window measured while not recording reports -1 as its row, and
-        // the answer for it arrives all the same.
         data.scoreRecorded(epoch, -1, 0.5D, 1.0D);
         data.scoreRecorded(epoch, 99, 0.5D, 1.0D);
 

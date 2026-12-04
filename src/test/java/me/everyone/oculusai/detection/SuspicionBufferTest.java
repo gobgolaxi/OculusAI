@@ -21,8 +21,6 @@ class SuspicionBufferTest {
     @Test
     @DisplayName("a burst of cheating builds the buffer exactly as before")
     void growthIsUnchanged() {
-        // 0.9 is 0.4 above the line, gain 1.5 adds 0.6 per window. The leak
-        // must not touch the evidence path, or the tuned detection speed moves.
         double buffer = 0.0D;
         for (int i = 0; i < 4; i++) {
             buffer = add(buffer, 0.90D);
@@ -38,8 +36,6 @@ class SuspicionBufferTest {
             buffer = add(buffer, 0.90D);
         }
         assertEquals(2.4D, buffer, 1.0E-12D);
-        // Without the leak this only fell to 1.84 - still above the 1.7 alert
-        // threshold - and the first honest window was flagged.
         buffer = add(buffer, 0.10D);
         assertEquals(1.104D, buffer, 1.0E-12D);
     }
@@ -47,8 +43,6 @@ class SuspicionBufferTest {
     @Test
     @DisplayName("a reading on the suspicion line still releases the buffer")
     void lineItselfLeaks() {
-        // The old rule subtracted distance * decay. At exactly 0.5 that is
-        // zero, so the buffer froze and the next fight inherited it.
         assertEquals(1.5D, add(2.5D, SUSPICION), 1.0E-12D);
     }
 
@@ -64,15 +58,12 @@ class SuspicionBufferTest {
     @Test
     @DisplayName("the cap limits one reading without touching the rest")
     void capLimitsASingleReading() {
-        // 0.99 is 0.49 above the line and would add 0.735 uncapped.
         assertEquals(0.735D,
                 SuspicionBuffer.add(0.0D, 0.99D, SUSPICION, GAIN, DECAY, LEAK, MAX, NO_CAP),
                 1.0E-12D);
         assertEquals(0.4D,
                 SuspicionBuffer.add(0.0D, 0.99D, SUSPICION, GAIN, DECAY, LEAK, MAX, 0.4D),
                 1.0E-12D);
-        // A step already under the cap is untouched, so the cap only ever
-        // removes the spikes it was added for.
         assertEquals(0.15D,
                 SuspicionBuffer.add(0.0D, 0.60D, SUSPICION, GAIN, DECAY, LEAK, MAX, 0.4D),
                 1.0E-12D);

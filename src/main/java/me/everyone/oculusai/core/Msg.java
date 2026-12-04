@@ -55,17 +55,6 @@ public final class Msg {
         return legacy(out.toString());
     }
 
-    /** Turns `&c` into a colour, and unescapes the HTML-style escapes.
-     *
-     * <p>Both halves have to happen here and in this order. `&amp;` starts
-     * with an ampersand followed by `a`, which is itself a valid colour code,
-     * so translating codes first would eat the escape and leave `§amp;`. The
-     * escape is taken out of the way, codes are translated, and the literal
-     * ampersand goes back last.
-     *
-     * <p>`&` is supported because every other plugin's config accepts it and
-     * an operator writing `&cno analysing` is not going to guess that this one
-     * wanted `<red>`. */
     private static String legacy(String input) {
         String out = input
                 .replace("&lt;", "\u0000LT\u0000")
@@ -233,14 +222,6 @@ public final class Msg {
         return String.format(Locale.ROOT, "%." + decimals + "f", value);
     }
 
-    /** A model probability, printed as the number the model actually produced.
-     *
-     *  <p>This used to be a percentage, which rounded 0.954 and 0.9999 to the
-     *  same "95%" and 0.004 to "0%" - and those are the readings somebody is
-     *  comparing when they watch a buffer climb. Three decimals is the
-     *  resolution the thresholds are written in: suspicion, alert and punish
-     *  are all set as fractions in config.yml, so the display and the setting
-     *  are now in the same units. */
     public static String probability(double fraction) {
         if (Double.isNaN(fraction)) {
             return "-";

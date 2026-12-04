@@ -14,7 +14,6 @@ import org.bukkit.block.Sign;
 import org.bukkit.block.data.Rotatable;
 import org.bukkit.persistence.PersistentDataType;
 
-/** A versioned training field built outside the original spawn area. */
 final class CitadelArena {
     private static final int ORIGIN = 1024;
     private static final int RADIUS = 32;

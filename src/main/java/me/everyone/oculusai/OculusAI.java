@@ -3,6 +3,7 @@ package me.everyone.oculusai;
 import java.util.Properties;
 import me.everyone.oculusai.check.Alerts;
 import me.everyone.oculusai.check.Checks;
+import me.everyone.oculusai.check.Mitigation;
 import me.everyone.oculusai.command.Commands;
 import me.everyone.oculusai.config.Config;
 import me.everyone.oculusai.config.Configuration;
@@ -58,6 +59,7 @@ public final class OculusAI extends JavaPlugin {
     private me.everyone.oculusai.ui.ResourcePack resourcePack;
     private Alerts alerts;
     private Punishments punishments;
+    private Mitigation mitigation;
     private BanCounter banCounter;
     private Checks checks;
     private AimDetection detection;
@@ -121,6 +123,7 @@ public final class OculusAI extends JavaPlugin {
         alerts = register(new Alerts(this));
         banCounter = register(new BanCounter(this));
         punishments = register(new Punishments(this));
+        mitigation = register(new Mitigation(this));
         checks = register(new Checks(this));
         detection = register(new AimDetection(this));
         crystals = register(new me.everyone.oculusai.detection.crystal.Crystals(this));
@@ -323,6 +326,10 @@ public final class OculusAI extends JavaPlugin {
 
     public Punishments punishments() {
         return punishments;
+    }
+
+    public Mitigation mitigation() {
+        return mitigation;
     }
 
     public BanCounter banCounter() {

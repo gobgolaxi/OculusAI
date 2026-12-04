@@ -118,4 +118,13 @@ replay:
   seconds: 8
   radius: 10
   combat-ms: 4000
+
+mitigation:
+  enabled: true
+  only-players: true
+  start-at: 4.5
+  full-at: 4.5
+  min-multiplier: 0.0
+  cancel-at: 4.5
+  cancel-chance: 1.0
   max-kb: 1024

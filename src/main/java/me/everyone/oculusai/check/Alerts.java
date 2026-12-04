@@ -120,7 +120,11 @@ public final class Alerts implements Service {
                                 ? Values.buffer(plugin.config(), data.buffer()) : "",
                         "max", metrics ? Msg.round(plugin.config().bufferMax(), 1) : "",
                         "metrics", metrics
-                                ? Values.inline(plugin.config(), data.probability(), data.buffer())
+                                ? Msg.parse("<dark_gray>[<white>"
+                                        + Msg.probability(data.probability())
+                                        + "<dark_gray>, <" + plugin.theme().current().accent() + ">"
+                                        + Msg.round(data.buffer(), 1)
+                                        + "<dark_gray>]")
                                 : ""));
         message = message.replaceAll("%[A-Za-z0-9_-]+%", "");
         if (!metrics) {

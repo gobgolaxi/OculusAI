@@ -1,18 +1,15 @@
-actionbar: "%arrow% <white>%player% <dark_gray>| <white>%probability% <dark_gray>| <white>%buffer%<dark_gray>/<white>%max_buffer%"
+actionbar: "<gray>@<white>%player% <dark_gray>[<white><bold>%probability%</bold><dark_gray>, <%accent%>%buffer%<dark_gray>]"
 
 hologram:
   compact: true
-  compact-format: "<white>AVG %avg% <dark_gray>| %recent%"
+  compact-format: "<dark_gray>[<white><bold>%probability%</bold><dark_gray>, <%accent%>%buffer%<dark_gray>]"
 
   stale-seconds: 3
-  stale-format: "&cno analysing"
+  stale-format: "<dark_gray>[<gray>--<dark_gray>]"
 
   format:
-    - "<gray>⚡ <white>%probability% <dark_gray>| <gray>❤ buffer <white>%buffer%<dark_gray>/<white>%max_buffer%"
-    - "<gray>♫ %bar%"
-    - "<dark_gray>♬ trend <gray>%trend%"
-    - "<dark_gray>☹ %state%"
-    - "<dark_gray>♠ windows <white>%windows%"
-  lines: 5
+    - "<dark_gray>[<white><bold>%probability%</bold><dark_gray>, <%accent%>%buffer%<dark_gray>]"
+    - "<gray>avg <white>%avg% <dark_gray>[%recent%<dark_gray>]"
+  lines: 2
   seconds: 300
   offset: 1.1

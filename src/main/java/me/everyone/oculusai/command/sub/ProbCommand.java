@@ -28,7 +28,7 @@ public final class ProbCommand extends SubCommand {
         }
 
         if (args.length != 2 || !isMode(args[0])) {
-            reply(sender, "<white>Использование: <accent>/ai prob default|crystal|both <ник>");
+            reply(sender, "<white>/ai prob <accent>default|crystal|both|off <white><ник>");
             return;
         }
 
@@ -40,23 +40,8 @@ public final class ProbCommand extends SubCommand {
             return;
         }
 
-        if (mode.equals("default") || mode.equals("both")) {
+        if (mode.equals("default") || mode.equals("crystal") || mode.equals("both")) {
             plugin.displays().watch(watcher, target);
-            replyKey(sender, "prob.watching", Map.of(
-                    "player", target.name(),
-                    "buffer", Msg.round(target.buffer(), 1),
-                    "probability", Msg.probability(shownProbability(target)),
-                    "windows", Integer.toString(target.windowsAnalysed())));
-        }
-        if (mode.equals("crystal") || mode.equals("both")) {
-            double crystal = target.crystal().probability();
-            reply(sender, "<white>Crystal probability: <accent>"
-                    + (Double.isNaN(crystal) ? "-" : Msg.probability(crystal))
-                    + "<white> | buffer <accent>" + Msg.round(target.crystal().buffer(), 1)
-                    + "<white> | <accent>" + target.name());
-        }
-        if (mode.equals("default") && target.windowsAnalysed() == 0) {
-            replyKey(sender, "prob.no-data");
         }
     }
 

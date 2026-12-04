@@ -227,10 +227,12 @@ public final class Monitor implements Service {
     private String pvpRow(PlayerData data) {
         double probability = shownProbability(data);
         String value = Double.isNaN(probability)
-                ? "<dark_gray>-"
-                : "<" + Msg.heatColour(probability) + ">" + Msg.probability(probability);
+                ? "<gray>--"
+                : "<white><bold>" + Msg.probability(probability) + "</bold>";
         return plugin.config().prefix() + Msg.parse(plugin.theme().resolveAccent(
-                "<accent>" + modelName(data) + " <white>" + data.name() + " " + value));
+                "<gray>@<white>" + data.name() + " <accent>" + modelName(data)
+                        + " <dark_gray>[" + value + "<dark_gray>, <accent>"
+                        + Msg.round(data.buffer(), 1) + "<dark_gray>]"));
     }
 
     private void broadcastCombat() {
@@ -255,10 +257,9 @@ public final class Monitor implements Service {
             var crystal = data.crystal().reading();
             if (Double.isFinite(crystal.probability())
                     && !Long.valueOf(crystal.sequence()).equals(crystalPrinted.put(data.uuid(), crystal.sequence()))) {
-                lines.add("<accent>Crystal <white>" + data.name()
-                        + " <gray>p <" + Msg.heatColour(crystal.probability()) + ">"
+                lines.add("<gray>@<white>" + data.name() + " <accent>Crystal <dark_gray>[<white><bold>"
                         + Msg.probability(crystal.probability())
-                        + " <gray>buf <white>" + Msg.round(crystal.buffer(), 1));
+                        + "</bold><dark_gray>, <accent>" + Msg.round(crystal.buffer(), 1) + "<dark_gray>]");
             }
         }
         if (lines.isEmpty()) {
@@ -272,12 +273,10 @@ public final class Monitor implements Service {
 
     private String aimRow(PlayerData data) {
         double smoothed = data.probability();
-        double raw = data.rawProbability();
-        return "<accent>Aim <white>" + data.name()
-                + " <gray>p <" + Msg.heatColour(smoothed) + ">" + Msg.probability(smoothed)
-                + " <gray>raw <" + Msg.heatColour(raw) + ">" + Msg.probability(raw)
-                + " <gray>buf <white>" + Msg.round(data.buffer(), 1)
-                + (data.aimTimingUnstable() ? " <yellow>lag" : "")
+        return "<gray>@<white>" + data.name()
+                + " <accent>Aim <dark_gray>[<white><bold>" + Msg.probability(smoothed)
+                + "</bold><dark_gray>, <accent>" + Msg.round(data.buffer(), 1) + "<dark_gray>]"
+                + (data.aimTimingUnstable() ? " <accent>lag" : "")
                 + " <dark_gray>#" + data.windowsAnalysed();
     }
 
@@ -357,11 +356,12 @@ public final class Monitor implements Service {
     private String crystalRow(PlayerData data) {
         double probability = data.crystal().probability();
         String value = Double.isNaN(probability)
-                ? "<dark_gray>-"
-                : "<" + Msg.heatColour(probability) + ">" + Msg.probability(probability);
+                ? "<gray>--"
+                : "<white><bold>" + Msg.probability(probability) + "</bold>";
         return plugin.config().prefix() + Msg.parse(plugin.theme().resolveAccent(
-                "<accent>Crystal <white>" + data.name() + " " + value
-                        + " <gray>buffer <white>" + Msg.round(data.crystal().buffer(), 1)));
+                "<gray>@<white>" + data.name() + " <accent>Crystal <dark_gray>["
+                        + value + "<dark_gray>, <accent>"
+                        + Msg.round(data.crystal().buffer(), 1) + "<dark_gray>]"));
     }
 
     private double shownProbability(PlayerData data) {

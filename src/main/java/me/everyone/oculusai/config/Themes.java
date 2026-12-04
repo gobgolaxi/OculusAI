@@ -66,8 +66,8 @@ public final class Themes implements Service {
 
     public String title(String suffix) {
         String name = "<gradient:" + current.primary() + ":" + current.secondary()
-                + "><bold>ᴏᴄᴜʟᴜsᴀɪ</bold></gradient>";
-        return Msg.parse(suffix.isEmpty() ? name : name + " <dark_gray>- <white>" + suffix);
+                + ">OculusAI</gradient>";
+        return Msg.parse(suffix.isEmpty() ? name : name + " <dark_gray>| <white>" + suffix);
     }
 
     public String resolveAccent(String value) {
@@ -90,7 +90,7 @@ public final class Themes implements Service {
     public String prefix(String template) {
         if (template == null || template.isBlank() || !template.contains("%primary%")) {
             return Msg.parse("<gradient:" + current.primary() + ":" + current.secondary()
-                    + "><bold>ᴏᴄᴜʟᴜsᴀɪ</bold></gradient> <dark_gray>» <white>");
+                    + ">OculusAI</gradient> <dark_gray>| <white>");
         }
         return Msg.parse(template
                 .replace("%primary%", current.primary())

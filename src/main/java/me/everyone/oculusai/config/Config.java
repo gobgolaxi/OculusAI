@@ -124,6 +124,14 @@ public final class Config implements Service {
     private boolean packRequired = false;
     private String packPrompt = "";
 
+    private boolean mitigationEnabled = true;
+    private boolean mitigationOnlyPlayers = true;
+    private double mitigationStartAt = 4.5D;
+    private double mitigationFullAt = 4.5D;
+    private double mitigationMinMultiplier = 0.0D;
+    private double mitigationCancelAt = 4.5D;
+    private double mitigationCancelChance = 1.0D;
+
     public Config(OculusAI plugin) {
         this.plugin = plugin;
     }
@@ -257,6 +265,14 @@ public final class Config implements Service {
         packArenaOnly = !"all".equalsIgnoreCase(config.getString("resource-pack.send-to", "arena").trim());
         packRequired = config.getBoolean("resource-pack.required", false);
         packPrompt = config.getString("resource-pack.prompt", "");
+
+        mitigationEnabled = config.getBoolean("mitigation.enabled", true);
+        mitigationOnlyPlayers = config.getBoolean("mitigation.only-players", true);
+        mitigationStartAt = Math.max(0.0D, config.getDouble("mitigation.start-at", 4.5D));
+        mitigationFullAt = Math.max(mitigationStartAt, config.getDouble("mitigation.full-at", 4.5D));
+        mitigationMinMultiplier = clamp(config.getDouble("mitigation.min-multiplier", 0.0D), 0.0D, 1.0D);
+        mitigationCancelAt = Math.max(0.0D, config.getDouble("mitigation.cancel-at", 4.5D));
+        mitigationCancelChance = clamp(config.getDouble("mitigation.cancel-chance", 1.0D), 0.0D, 1.0D);
 
     }
 
@@ -661,6 +677,34 @@ public final class Config implements Service {
 
     public String packPrompt() {
         return packPrompt;
+    }
+
+    public boolean mitigationEnabled() {
+        return mitigationEnabled;
+    }
+
+    public boolean mitigationOnlyPlayers() {
+        return mitigationOnlyPlayers;
+    }
+
+    public double mitigationStartAt() {
+        return mitigationStartAt;
+    }
+
+    public double mitigationFullAt() {
+        return mitigationFullAt;
+    }
+
+    public double mitigationMinMultiplier() {
+        return mitigationMinMultiplier;
+    }
+
+    public double mitigationCancelAt() {
+        return mitigationCancelAt;
+    }
+
+    public double mitigationCancelChance() {
+        return mitigationCancelChance;
     }
 
     private Sound parseSound(String value, Sound fallback) {

@@ -206,7 +206,7 @@ public final class Hud implements Service {
     private String actionBarForTarget(PlayerData target) {
         double fraction = target.buffer() / plugin.config().bufferMax();
         if (!target.analysing(plugin.hudConfig().staleMs())) {
-            return Msg.parse("<gray>@<white>%player% <dark_gray>[<gray>--<dark_gray>]",
+            return Msg.parse("<gray>@<gradient:#ffffff:#a1a1aa>%player%</gradient> <dark_gray>[<gray>--<dark_gray>]",
                     placeholders(target, fraction, 10, Map.of("trend", "-----")));
         }
         return Msg.parse(plugin.hudConfig().actionBarFormat(), placeholders(target, fraction, 10, null));
@@ -215,7 +215,7 @@ public final class Hud implements Service {
     private String compactActionBarForTarget(PlayerData target) {
         double fraction = target.buffer() / plugin.config().bufferMax();
         if (!target.analysing(plugin.hudConfig().staleMs())) {
-            return Msg.parse("<gray>@<white>%player% <dark_gray>[<gray>--<dark_gray>]",
+            return Msg.parse("<gray>@<gradient:#ffffff:#a1a1aa>%player%</gradient> <dark_gray>[<gray>--<dark_gray>]",
                     placeholders(target, fraction, 10, Map.of("trend", "-----")));
         }
         return Msg.parse(plugin.hudConfig().actionBarFormat(),

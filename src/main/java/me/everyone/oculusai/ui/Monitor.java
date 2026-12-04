@@ -229,8 +229,10 @@ public final class Monitor implements Service {
         String value = Double.isNaN(probability)
                 ? "<gray>--"
                 : "<white><bold>" + Msg.probability(probability) + "</bold>";
+        var theme = plugin.theme().current();
         return plugin.config().prefix() + Msg.parse(plugin.theme().resolveAccent(
-                "<gray>@<gradient:#ffffff:#a1a1aa>" + data.name() + "</gradient> <gradient:#38bdf8:#60a5fa>" + modelName(data)
+                "<gray>@<gradient:#ffffff:#a1a1aa>" + data.name() + "</gradient> <gradient:"
+                        + theme.primary() + ":" + theme.secondary() + ">" + modelName(data)
                         + "</gradient> <dark_gray>[" + value + "<dark_gray>, <accent>"
                         + Msg.round(data.buffer(), 1) + "<dark_gray>]"));
     }
@@ -257,7 +259,9 @@ public final class Monitor implements Service {
             var crystal = data.crystal().reading();
             if (Double.isFinite(crystal.probability())
                     && !Long.valueOf(crystal.sequence()).equals(crystalPrinted.put(data.uuid(), crystal.sequence()))) {
-                lines.add("<gray>@<gradient:#ffffff:#a1a1aa>" + data.name() + "</gradient> <gradient:#38bdf8:#60a5fa>Crystal</gradient> <dark_gray>[<white><bold>"
+                var theme = plugin.theme().current();
+                lines.add("<gray>@<gradient:#ffffff:#a1a1aa>" + data.name() + "</gradient> <gradient:"
+                        + theme.primary() + ":" + theme.secondary() + ">Crystal</gradient> <dark_gray>[<white><bold>"
                         + Msg.probability(crystal.probability())
                         + "</bold><dark_gray>, <accent>" + Msg.round(crystal.buffer(), 1) + "<dark_gray>]");
             }
@@ -273,8 +277,10 @@ public final class Monitor implements Service {
 
     private String aimRow(PlayerData data) {
         double smoothed = data.probability();
+        var theme = plugin.theme().current();
         return "<gray>@<gradient:#ffffff:#a1a1aa>" + data.name()
-                + "</gradient> <gradient:#38bdf8:#60a5fa>Aim</gradient> <dark_gray>[<white><bold>" + Msg.probability(smoothed)
+                + "</gradient> <gradient:" + theme.primary() + ":" + theme.secondary()
+                + ">Aim</gradient> <dark_gray>[<white><bold>" + Msg.probability(smoothed)
                 + "</bold><dark_gray>, <accent>" + Msg.round(data.buffer(), 1) + "<dark_gray>]"
                 + (data.aimTimingUnstable() ? " <accent>lag" : "")
                 + " <dark_gray>#" + data.windowsAnalysed();
@@ -358,8 +364,10 @@ public final class Monitor implements Service {
         String value = Double.isNaN(probability)
                 ? "<gray>--"
                 : "<white><bold>" + Msg.probability(probability) + "</bold>";
+        var theme = plugin.theme().current();
         return plugin.config().prefix() + Msg.parse(plugin.theme().resolveAccent(
-                "<gray>@<gradient:#ffffff:#a1a1aa>" + data.name() + "</gradient> <gradient:#38bdf8:#60a5fa>Crystal</gradient> <dark_gray>["
+                "<gray>@<gradient:#ffffff:#a1a1aa>" + data.name() + "</gradient> <gradient:"
+                        + theme.primary() + ":" + theme.secondary() + ">Crystal</gradient> <dark_gray>["
                         + value + "<dark_gray>, <accent>"
                         + Msg.round(data.crystal().buffer(), 1) + "<dark_gray>]"));
     }

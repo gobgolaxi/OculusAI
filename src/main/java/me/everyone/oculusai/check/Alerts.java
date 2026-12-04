@@ -108,24 +108,26 @@ public final class Alerts implements Service {
         boolean metrics = check.showsMetrics();
         String message = plugin.config().prefix() + plugin.lang().text(
                 test ? "check.test-line" : "check.alert-line",
-                Map.of(
-                        "player", data.name(),
-                        "check", checkName,
-                        "detail", detail,
-                        "accent", plugin.theme().current().accent(),
-                        "symbol", symbol == null ? "" : symbol,
-                        "probability", metrics
-                                ? Values.probability(plugin.config(), data.probability()) : "",
-                        "buffer", metrics
-                                ? Values.buffer(plugin.config(), data.buffer()) : "",
-                        "max", metrics ? Msg.round(plugin.config().bufferMax(), 1) : "",
-                        "metrics", metrics
+                Map.ofEntries(
+                        Map.entry("player", data.name()),
+                        Map.entry("check", checkName),
+                        Map.entry("detail", detail),
+                        Map.entry("accent", plugin.theme().current().accent()),
+                        Map.entry("primary", plugin.theme().current().primary()),
+                        Map.entry("secondary", plugin.theme().current().secondary()),
+                        Map.entry("symbol", symbol == null ? "" : symbol),
+                        Map.entry("probability", metrics
+                                ? Values.probability(plugin.config(), data.probability()) : ""),
+                        Map.entry("buffer", metrics
+                                ? Values.buffer(plugin.config(), data.buffer()) : ""),
+                        Map.entry("max", metrics ? Msg.round(plugin.config().bufferMax(), 1) : ""),
+                        Map.entry("metrics", metrics
                                 ? Msg.parse("<dark_gray>[<white>"
                                         + Msg.probability(data.probability())
                                         + "<dark_gray>, <" + plugin.theme().current().accent() + ">"
                                         + Msg.round(data.buffer(), 1)
                                         + "<dark_gray>]")
-                                : ""));
+                                : "")));
         message = message.replaceAll("%[A-Za-z0-9_-]+%", "");
         if (!metrics) {
             message = withoutTrailingSeparator(message);

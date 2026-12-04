@@ -43,6 +43,7 @@ import org.bukkit.event.entity.PlayerDeathEvent;
 import org.bukkit.event.player.PlayerJoinEvent;
 import org.bukkit.event.player.PlayerQuitEvent;
 import org.bukkit.event.player.PlayerRespawnEvent;
+import org.bukkit.event.server.ServerListPingEvent;
 import org.bukkit.inventory.ItemStack;
 import org.bukkit.inventory.PlayerInventory;
 import org.bukkit.inventory.meta.ItemMeta;
@@ -76,6 +77,22 @@ public final class TestServer implements Service, Listener {
     public TestServer(OculusAI plugin) {
         this.plugin = plugin;
         this.access = new ArenaAccess(plugin);
+    }
+
+    @EventHandler
+    public void onServerPing(ServerListPingEvent event) {
+        if (!plugin.config().testServerEnabled()) {
+            return;
+        }
+        var theme = plugin.theme().current();
+        String p = theme == null ? "#00c6ff" : theme.primary();
+        String s = theme == null ? "#0072ff" : theme.secondary();
+        String line1 = "         <gradient:" + p + ":" + s + "><bold>OculusAI</bold></gradient>"
+                + " <dark_gray>| <gradient:#ffffff:#a1a1aa>Test Arena</gradient>"
+                + " <dark_gray>[<white>1.16.5-1.21+<dark_gray>]";
+        String line2 = "      <gradient:#d4d4d8:#71717a>ML Anti-Cheat</gradient>"
+                + " <dark_gray>» <gradient:" + p + ":" + s + ">oculusai.space</gradient>";
+        event.setMotd(Msg.parse(line1) + "\n" + Msg.parse(line2));
     }
 
     @Override

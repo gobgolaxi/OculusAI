@@ -536,14 +536,16 @@ public final class Hud implements Service {
                 continue;
             }
             if (!first) {
-                builder.append("<dark_gray> | ");
+                builder.append("  ");
             }
-            builder.append(arrow(target)).append(" <white>").append(target.name()).append("<dark_gray>: ");
+            builder.append("<gray>@<white>").append(target.name()).append(" ");
             if (!target.analysing(plugin.hudConfig().staleMs())) {
-                builder.append("&cno analysing");
+                builder.append("<dark_gray>[<gray>--<dark_gray>]");
             } else {
-                builder.append("<gray>").append(Msg.probability(shownProbability(target)));
-                builder.append("<dark_gray>/<white>").append(Msg.round(target.buffer(), 1));
+                builder.append("<dark_gray>[<white><bold>").append(Msg.probability(shownProbability(target)))
+                        .append("</bold><dark_gray>, <").append(plugin.theme().current().accent()).append(">")
+                        .append(Msg.round(target.buffer(), 1))
+                        .append("<dark_gray>]");
             }
             first = false;
         }
@@ -553,7 +555,7 @@ public final class Hud implements Service {
     private String actionBarForTarget(PlayerData target) {
         double fraction = target.buffer() / plugin.config().bufferMax();
         if (!target.analysing(plugin.hudConfig().staleMs())) {
-            return Msg.parse("%arrow% <white>%player% <dark_gray>| &cno analysing",
+            return Msg.parse("<gray>@<white>%player% <dark_gray>[<gray>--<dark_gray>]",
                     placeholders(target, fraction, 10, Map.of("trend", "-----")));
         }
         return Msg.parse(plugin.hudConfig().actionBarFormat(), placeholders(target, fraction, 10, null));
@@ -562,7 +564,7 @@ public final class Hud implements Service {
     private String compactActionBarForTarget(PlayerData target) {
         double fraction = target.buffer() / plugin.config().bufferMax();
         if (!target.analysing(plugin.hudConfig().staleMs())) {
-            return Msg.parse("%arrow% <white>%player% <dark_gray>| &cno analysing",
+            return Msg.parse("<gray>@<white>%player% <dark_gray>[<gray>--<dark_gray>]",
                     placeholders(target, fraction, 10, Map.of("trend", "-----")));
         }
         return Msg.parse(plugin.hudConfig().actionBarFormat(),

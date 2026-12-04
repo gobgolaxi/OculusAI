@@ -1,4 +1,4 @@
-prefix: "<gradient:%primary%:%secondary%><bold>ᴏᴄᴜʟᴜsᴀɪ</bold></gradient> <dark_gray>» <white>"
+prefix: "<gradient:%primary%:%secondary%>OculusAI</gradient> <dark_gray>| <white>"
 language: "ru"
 
 theme:
@@ -40,7 +40,7 @@ buffer:
   alert-cooldown-ms: 2000
 
 display:
-  alert-symbol: "⚠"
+  alert-symbol: ""
 
 punishment:
   enabled: true
@@ -48,7 +48,7 @@ punishment:
   command: ""
   strip: false
   kick-message: "[oculusai.space] You are suspected of using cheats. If you believe this is a mistake, please contact a server administrator."
-  broadcast: "<red>%player% <gray>removed after <white>%buffer%<gray> buffer"
+  broadcast: "<white>%player% <gray>наказан <dark_gray>[<accent>%buffer%<dark_gray>]"
   cooldown-ms: 60000
   ban-after: 0
   ban-command: ""

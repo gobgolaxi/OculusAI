@@ -12,6 +12,7 @@ public final class ServiceHost {
 
     private final Logger logger;
     private final Map<Class<? extends Service>, Service> services = new LinkedHashMap<>();
+    private final List<Service> enabled = new ArrayList<>();
 
     public ServiceHost(Logger logger) {
         this.logger = logger;
@@ -23,9 +24,11 @@ public final class ServiceHost {
     }
 
     public void enableAll() {
+        enabled.clear();
         for (Service service : services.values()) {
             try {
                 service.enable();
+                enabled.add(service);
             } catch (Throwable failure) {
                 logger.log(Level.SEVERE, "Failed to enable " + service.name(), failure);
                 disableAll();
@@ -35,7 +38,8 @@ public final class ServiceHost {
     }
 
     public void disableAll() {
-        List<Service> reversed = new ArrayList<>(services.values());
+        List<Service> reversed = new ArrayList<>(enabled);
+        enabled.clear();
         Collections.reverse(reversed);
         for (Service service : reversed) {
             try {
@@ -57,6 +61,7 @@ public final class ServiceHost {
     }
 
     public void clear() {
+        enabled.clear();
         services.clear();
     }
 }

@@ -68,7 +68,7 @@ public final class ApiClient implements Service {
         client = HttpClient.newBuilder()
                 .version(HttpClient.Version.HTTP_1_1)
                 .connectTimeout(Duration.ofMillis(plugin.config().apiTimeoutMs()))
-                .executor(plugin.worker().executor())
+                .executor(plugin.worker().httpExecutor())
                 .build();
         long period = PROBE_PERIOD_TICKS * 50L;
         probeTask = plugin.worker().repeat(this::probe, period, period, TimeUnit.MILLISECONDS);

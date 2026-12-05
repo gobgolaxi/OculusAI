@@ -42,7 +42,7 @@ public final class Updater implements Service {
             "release-assets.githubusercontent.com",
             "oculusai.space");
 
-    private static final long MAX_BYTES = 15L * 1024L * 1024L;
+    private static final long MAX_BYTES = 30L * 1024L * 1024L;
 
     private static final long FIRST_CHECK_TICKS = 20L * 15L;
 

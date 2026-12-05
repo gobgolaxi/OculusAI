@@ -79,6 +79,10 @@ public final class OculusAI extends JavaPlugin {
     @Override
     public void onEnable() {
         saveDefaultConfig();
+        if (!me.everyone.oculusai.core.ProtocolLibBootstrap.ensureLoaded(this)) {
+            getServer().getPluginManager().disablePlugin(this);
+            return;
+        }
 
         initializeRuntime();
         registerServices();

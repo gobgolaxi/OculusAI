@@ -19,7 +19,6 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Arrays;
-import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -32,7 +31,6 @@ import java.util.logging.Logger;
 import me.everyone.oculusai.OculusAI;
 import me.everyone.oculusai.player.EntityTracker;
 import me.everyone.oculusai.player.PlayerData;
-import me.everyone.oculusai.core.Msg;
 import org.bukkit.Location;
 import org.bukkit.entity.EntityType;
 import org.bukkit.entity.Player;
@@ -526,49 +524,19 @@ public final class Hud implements Service {
         if (temporary.size() == 1) {
             Watch watch = temporary.get(0);
             PlayerData target = plugin.data().get(watch.target());
-            return target == null ? "" : (watch.compact() ? compactActionBarForTarget(target) : actionBarForTarget(target));
+            return target == null ? ""
+                    : (watch.compact()
+                            ? HudFormat.compactActionBarForTarget(plugin, target)
+                            : HudFormat.actionBarForTarget(plugin, target));
         }
-        StringBuilder builder = new StringBuilder();
-        boolean first = true;
+        List<PlayerData> targets = new ArrayList<>(temporary.size());
         for (Watch watch : temporary) {
             PlayerData target = plugin.data().get(watch.target());
-            if (target == null) {
-                continue;
+            if (target != null) {
+                targets.add(target);
             }
-            if (!first) {
-                builder.append("  ");
-            }
-            builder.append("<gray>@<gradient:#ffffff:#a1a1aa>").append(target.name()).append("</gradient> ");
-            if (!target.analysing(plugin.hudConfig().staleMs())) {
-                builder.append("<dark_gray>[<gray>--<dark_gray>]");
-            } else {
-                builder.append("<dark_gray>[<white><bold>").append(Msg.probability(shownProbability(target)))
-                        .append("</bold><dark_gray>, <").append(plugin.theme().current().accent()).append(">")
-                        .append(Msg.round(target.buffer(), 1))
-                        .append("<dark_gray>]");
-            }
-            first = false;
         }
-        return Msg.parse(builder.toString());
-    }
-
-    private String actionBarForTarget(PlayerData target) {
-        double fraction = target.buffer() / plugin.config().bufferMax();
-        if (!target.analysing(plugin.hudConfig().staleMs())) {
-            return Msg.parse("<gray>@<gradient:#ffffff:#a1a1aa>%player%</gradient> <dark_gray>[<gray>--<dark_gray>]",
-                    placeholders(target, fraction, 10, Map.of("trend", "-----")));
-        }
-        return Msg.parse(plugin.hudConfig().actionBarFormat(), placeholders(target, fraction, 10, null));
-    }
-
-    private String compactActionBarForTarget(PlayerData target) {
-        double fraction = target.buffer() / plugin.config().bufferMax();
-        if (!target.analysing(plugin.hudConfig().staleMs())) {
-            return Msg.parse("<gray>@<gradient:#ffffff:#a1a1aa>%player%</gradient> <dark_gray>[<gray>--<dark_gray>]",
-                    placeholders(target, fraction, 10, Map.of("trend", "-----")));
-        }
-        return Msg.parse(plugin.hudConfig().actionBarFormat(),
-                placeholders(target, fraction, 10, Map.of("trend", compactHistory(target.bufferHistory()))));
+        return HudFormat.multiTargetActionBar(plugin, targets);
     }
 
     private List<Line> createLines(int count) {
@@ -709,99 +677,7 @@ public final class Hud implements Service {
     }
 
     private List<String> hologramLines(PlayerData target, boolean compact) {
-        if (compact) {
-            return List.of(compactLine(target));
-        }
-        double fraction = target.buffer() / plugin.config().bufferMax();
-        String trend = historyDigits(target.bufferHistory(), 5, false);
-        if (trend.isEmpty()) {
-            trend = "-";
-        }
-        String state = target.analysing(plugin.hudConfig().staleMs())
-                ? "live reading"
-                : (target.windowsAnalysed() == 0 ? "&cno analysing &7(waiting for combat)"
-                                                 : "&cno analysing");
-
-        int max = Math.max(1, plugin.hudConfig().hologramLines());
-        List<String> lines = new ArrayList<>(max);
-        for (String format : plugin.hudConfig().hologramFormat()) {
-            if (lines.size() >= max) {
-                break;
-            }
-            lines.add(Msg.parse(format, placeholders(target, fraction, 12, Map.of(
-                    "trend", trend,
-                    "windows", Integer.toString(target.windowsAnalysed()),
-                    "state", state))));
-        }
-        while (lines.size() < max) {
-            lines.add(Msg.parse("<dark_gray>"));
-        }
-        return lines;
-    }
-
-    private String compactLine(PlayerData target) {
-        double fraction = target.buffer() / plugin.config().bufferMax();
-        if (!target.analysing(plugin.hudConfig().staleMs())) {
-            return Msg.parse(plugin.hudConfig().staleFormat(),
-                    placeholders(target, fraction, 10, Map.of("trend", "-----")));
-        }
-        return Msg.parse(plugin.hudConfig().hologramCompactFormat(),
-                placeholders(target, fraction, 10, Map.of("trend", compactHistory(target.bufferHistory()))));
-    }
-
-    private String arrow(PlayerData target) {
-        List<Double> history = target.bufferHistory();
-        if (history.size() < 2) {
-            return "<dark_gray>\u25ac";
-        }
-        double last = history.get(history.size() - 1);
-        double previous = history.get(history.size() - 2);
-        if (last > previous + 0.01D) {
-            return "<red>\u25b2";
-        }
-        if (last < previous - 0.01D) {
-            return "<green>\u25bc";
-        }
-        return "<dark_gray>\u25ac";
-    }
-
-    private String compactHistory(List<Double> history) {
-        StringBuilder builder = new StringBuilder(5);
-        int start = Math.max(0, history.size() - 5);
-        for (int i = start; i < history.size(); i++) {
-            int digit = Math.min(9, Math.max(0, (int) Math.round(history.get(i))));
-            builder.append(digit);
-        }
-        while (builder.length() < 5) {
-            builder.insert(0, '-');
-        }
-        if (builder.length() > 5) {
-            return builder.substring(builder.length() - 5);
-        }
-        return builder.toString();
-    }
-
-    private String historyDigits(List<Double> history, int count, boolean padded) {
-        if (history.size() <= 1) {
-            return padded ? "-----" : "";
-        }
-        int start = Math.max(0, history.size() - (count + 1));
-        StringBuilder builder = new StringBuilder();
-        for (int i = start; i < history.size() - 1; i++) {
-            double value = history.get(i);
-            double fraction = value / plugin.config().bufferMax();
-            if (builder.length() > 0) {
-                builder.append(padded ? "" : "<dark_gray> ");
-            }
-            builder.append("<").append(historyColour(fraction)).append(">");
-            builder.append(Math.min(9, Math.max(0, (int) Math.round(value))));
-        }
-        if (padded) {
-            while (builder.length() < count) {
-                builder.append("-");
-            }
-        }
-        return builder.toString();
+        return HudFormat.hologramLines(plugin, target, compact);
     }
 
     private void syncAlwaysProb() {
@@ -894,43 +770,6 @@ public final class Hud implements Service {
             return false;
         }
         return watcher.canSee(target);
-    }
-
-    private double shownProbability(PlayerData target) {
-        return target.displayProbability(!plugin.detection().mathEnabled());
-    }
-
-    private Map<String, String> placeholders(PlayerData target, double fraction, int barWidth,
-                                             Map<String, String> extra) {
-        var theme = plugin.theme().current();
-        Map<String, String> placeholders = new HashMap<>();
-        placeholders.put("bar", Msg.bar(fraction, barWidth));
-        placeholders.put("arrow", arrow(target));
-        placeholders.put("probability", Msg.probability(shownProbability(target)));
-        var readings = target.readings();
-        placeholders.put("avg", me.everyone.oculusai.core.Values.average(readings));
-        placeholders.put("recent", me.everyone.oculusai.core.Values.recent(readings));
-        placeholders.put("buffer", Msg.round(target.buffer(), 1));
-        placeholders.put("max_buffer", Msg.round(plugin.config().bufferMax(), 0));
-        placeholders.put("player", target.name());
-        placeholders.put("primary", theme.primary());
-        placeholders.put("secondary", theme.secondary());
-        placeholders.put("accent", theme.accent());
-        placeholders.put("accent_soft", theme.accentSoft());
-        if (extra != null) {
-            placeholders.putAll(extra);
-        }
-        return placeholders;
-    }
-
-    private String historyColour(double fraction) {
-        if (fraction >= 0.66D) {
-            return "#ff5a5a";
-        }
-        if (fraction >= 0.33D) {
-            return "#ffd25e";
-        }
-        return "#67f08a";
     }
 
     private void destroyHolograms(Player watcher, Watch watch) {

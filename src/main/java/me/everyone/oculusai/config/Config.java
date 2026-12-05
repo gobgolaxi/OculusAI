@@ -130,6 +130,7 @@ public final class Config implements Service {
     private double mitigationFullAt = 4.5D;
     private double mitigationMinMultiplier = 0.0D;
     private double mitigationCancelAt = 4.5D;
+    private double mitigationCancelProb = 0.5D;
     private double mitigationCancelChance = 1.0D;
 
     public Config(OculusAI plugin) {
@@ -272,6 +273,7 @@ public final class Config implements Service {
         mitigationFullAt = Math.max(mitigationStartAt, config.getDouble("mitigation.full-at", 4.5D));
         mitigationMinMultiplier = clamp(config.getDouble("mitigation.min-multiplier", 0.0D), 0.0D, 1.0D);
         mitigationCancelAt = Math.max(0.0D, config.getDouble("mitigation.cancel-at", 4.5D));
+        mitigationCancelProb = clamp(config.getDouble("mitigation.cancel-prob", 0.3D), 0.0D, 1.0D);
         mitigationCancelChance = clamp(config.getDouble("mitigation.cancel-chance", 1.0D), 0.0D, 1.0D);
 
     }
@@ -701,6 +703,10 @@ public final class Config implements Service {
 
     public double mitigationCancelAt() {
         return mitigationCancelAt;
+    }
+
+    public double mitigationCancelProb() {
+        return mitigationCancelProb;
     }
 
     public double mitigationCancelChance() {

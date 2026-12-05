@@ -48,8 +48,8 @@ public final class ApiClient implements Service {
     private volatile String servicePlan = "";
     private volatile String serviceModel = "";
     private volatile List<ModelChoice> allowedModels = List.of(
-            new ModelChoice("fast", "fast", "Monolith Fast", true),
-            new ModelChoice("pro", "pro", "Monolith Pro", true));
+            new ModelChoice("fast", "fast", "Oculus Fast", true),
+            new ModelChoice("pro", "pro", "Oculus Pro", true));
     private volatile String activeModelId = "";
     private volatile String activeModelChoice = "";
     private volatile String activeModelName = "";
@@ -250,7 +250,13 @@ public final class ApiClient implements Service {
                 return false;
             }
             updateActiveModel(response, "model_id", "model_choice", "model_name");
+            if (response.has("model_tier") && !response.get("model_tier").isJsonNull()) {
+                serviceModel = response.get("model_tier").getAsString();
+            } else {
+                serviceModel = choice.id();
+            }
             predictWantsTicks = response.get("predict_wants_ticks").getAsBoolean();
+            plugin.mainThread().run(() -> plugin.testServer().refreshScoreboards());
             return true;
         });
     }

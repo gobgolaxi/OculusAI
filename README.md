@@ -12,15 +12,15 @@
   </p>
 
   <p>
-    <a href="https://github.com/gobgolaxi/OculusAI/releases/latest"><strong>⬇ Скачать плагин</strong></a>
+    <a href="https://github.com/gobgolaxi/OculusAI/releases/latest"><strong>Скачать плагин</strong></a>
     &nbsp;·&nbsp;
-    <a href="https://oculusai.space/">🌐 Сайт и панель</a>
+    <a href="https://oculusai.space/">Сайт и панель</a>
     &nbsp;·&nbsp;
-    <a href="https://oculusai.space/benchmarks">📊 Бенчмарки</a>
+    <a href="https://oculusai.space/benchmarks">Бенчмарки</a>
     &nbsp;·&nbsp;
-    <a href="https://oculusai.space/stats">📈 Статус</a>
+    <a href="https://oculusai.space/stats">Статус</a>
     &nbsp;·&nbsp;
-    <a href="https://oculusai.space/guide">📖 Гайд</a>
+    <a href="https://oculusai.space/guide">Гайд</a>
   </p>
 </div>
 

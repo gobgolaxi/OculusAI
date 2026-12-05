@@ -549,8 +549,8 @@ check:
     hitbox: "<gray>Удар вне реального хитбокса цели."
     crystal: "<gray>Нейросетевая проверка кристалл-PvP: CrystalAura, AutoCrystal."
     crystalpredict: "<gray>Удар по кристаллу раньше, чем клиент мог его увидеть (AutoCrystal с предсказанием ID)."
-  test-line: "<dark_gray>[TEST] <gray>@<gradient:#ffffff:#a1a1aa>%player%</gradient> %model_tag%<gradient:%primary%:%secondary%>%check%</gradient> %metrics%"
-  alert-line: "<gray>@<gradient:#ffffff:#a1a1aa>%player%</gradient> %model_tag%<gradient:%primary%:%secondary%>%check%</gradient> %metrics%"
+  test-line: "<dark_gray>[TEST] <gray>@<gradient:#ffffff:#a1a1aa>%player%</gradient> <gradient:%primary%:%secondary%>%check%</gradient> %metrics%"
+  alert-line: "<gray>@<gradient:#ffffff:#a1a1aa>%player%</gradient> <gradient:%primary%:%secondary%>%check%</gradient> %metrics%"
   reason:
     wall: "нет видимости"
     aim: "окно выше порога"

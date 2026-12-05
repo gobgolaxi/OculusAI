@@ -1,7 +1,6 @@
 <div align="center">
   <img src="https://oculusai.space/logo.png" alt="OculusAI" width="84" height="84" />
   <h1>OculusAI</h1>
-  <p><strong>Нейросетевой античит для Minecraft Java (Paper · Purpur · Folia)</strong></p>
 
   <p>
     <a href="https://github.com/gobgolaxi/OculusAI/releases/latest">

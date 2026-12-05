@@ -126,5 +126,6 @@ mitigation:
   full-at: 4.5
   min-multiplier: 0.0
   cancel-at: 4.5
+  cancel-prob: 0.3
   cancel-chance: 1.0
   max-kb: 1024

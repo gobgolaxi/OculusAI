@@ -104,9 +104,18 @@ public final class Mitigation implements Service, Listener {
             return;
         }
 
+        if (data.bufferFalling()) {
+            return;
+        }
+
         double buffer = data.buffer();
+        double prob = data.probability();
         double cancelChance = cfg.mitigationCancelChance();
-        if (cancelChance > 0.0D && buffer >= cfg.mitigationCancelAt()
+        boolean overBuffer = buffer >= cfg.mitigationCancelAt();
+        boolean overProb = data.bufferRising()
+                && cfg.mitigationCancelProb() > 0.0D
+                && Double.isFinite(prob) && prob >= cfg.mitigationCancelProb();
+        if (cancelChance > 0.0D && (overBuffer || overProb)
                 && (cancelChance >= 1.0D || ThreadLocalRandom.current().nextDouble() < cancelChance)) {
             event.setCancelled(true);
             cancelledHits.computeIfAbsent(attacker.getUniqueId(), k -> new AtomicInteger()).incrementAndGet();

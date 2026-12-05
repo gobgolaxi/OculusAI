@@ -47,6 +47,7 @@ public final class PlayerData {
     private final Deque<AttackMoment> attackHistory = new ArrayDeque<>();
     private final RunningStats running;
     private volatile double buffer;
+    private volatile int bufferTrend;
     private volatile double probability;
     private volatile double rawProbability;
     private volatile long lastProbabilityMs;
@@ -301,14 +302,28 @@ public final class PlayerData {
 
     public void applyProbability(double value, double suspicion, double gain, double decay,
                                  double leak, double max, double maxStep) {
-        buffer = SuspicionBuffer.add(buffer, value, suspicion, gain, decay, leak, max, maxStep);
+        double prev = buffer;
+        double next = SuspicionBuffer.add(prev, value, suspicion, gain, decay, leak, max, maxStep);
+        if (next > prev + 0.001D || (next >= max - 0.001D && value >= suspicion)) {
+            bufferTrend = 1;
+        } else if (next < prev - 0.001D) {
+            bufferTrend = -1;
+        } else {
+            bufferTrend = 0;
+        }
+        buffer = next;
         rememberBuffer();
         observeAimProbability(value);
     }
 
     public void relaxAimBuffer(double leak) {
+        double prev = buffer;
         double fraction = Double.isFinite(leak) ? Math.max(0.0D, Math.min(leak, 0.1D)) : 0.0D;
-        buffer *= 1.0D - fraction;
+        double next = prev * (1.0D - fraction);
+        if (next < prev - 0.001D) {
+            bufferTrend = -1;
+        }
+        buffer = next;
         rememberBuffer();
     }
 
@@ -495,6 +510,14 @@ public final class PlayerData {
 
     public double buffer() {
         return buffer;
+    }
+
+    public boolean bufferRising() {
+        return bufferTrend > 0;
+    }
+
+    public boolean bufferFalling() {
+        return bufferTrend < 0;
     }
 
     public double probability() {

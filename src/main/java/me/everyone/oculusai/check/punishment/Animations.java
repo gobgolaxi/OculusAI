@@ -298,12 +298,6 @@ public final class Animations {
     }
 
     private static Sound sound(String... names) {
-        for (String name : names) {
-            try {
-                return Sound.valueOf(name);
-            } catch (IllegalArgumentException absent) {
-            }
-        }
-        return null;
+        return me.everyone.oculusai.core.Sounds.firstOf(null, names);
     }
 }

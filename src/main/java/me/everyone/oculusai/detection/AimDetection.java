@@ -4,6 +4,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.TimeUnit;
 import me.everyone.oculusai.OculusAI;
 import me.everyone.oculusai.config.Config;
 import me.everyone.oculusai.core.Service;
@@ -107,16 +108,30 @@ public final class AimDetection implements Service {
             return;
         }
 
-        boolean wantsTicks = plugin.api().predictWantsTicks() || plugin.testServer().devWantsTicks(playerId);
-        UUID combatId = unstable ? data.aimDiagnosticId() : data.beginAimCombat();
-        plugin.api().predict(playerId, combatId, window.features(),
-                wantsTicks ? window.ticks() : null, wantsTicks ? RotationWindowCodec.CHANNELS.size() : 0)
-                .thenAccept(prediction -> {
-                    if (prediction != null && !Double.isNaN(prediction.probability())) {
-                        plugin.platform().onEntity(data.player(),
-                                () -> verdict.apply(data, combatId, prediction, window.scale(), epoch, row, unstable));
-                    }
-                })
-                .whenComplete((ignored, failure) -> inFlight.remove(playerId));
+        try {
+            boolean wantsTicks = plugin.api().predictWantsTicks() || plugin.testServer().devWantsTicks(playerId);
+            UUID combatId = unstable ? data.aimDiagnosticId() : data.beginAimCombat();
+            plugin.api().predict(playerId, combatId, window.features(),
+                    wantsTicks ? window.ticks() : null, wantsTicks ? RotationWindowCodec.CHANNELS.size() : 0)
+                    // Bound the complete future, including HTTP completion callbacks.
+                    .orTimeout(Math.max(3000L, plugin.config().apiTimeoutMs() + 1000L), TimeUnit.MILLISECONDS)
+                    .thenAccept(prediction -> {
+                        if (prediction != null && !Double.isNaN(prediction.probability())) {
+                            plugin.platform().onEntity(data.player(),
+                                    () -> verdict.apply(data, combatId, prediction, window.scale(), epoch, row, unstable));
+                        }
+                    })
+                    .whenComplete((ignored, failure) -> {
+                        inFlight.remove(playerId);
+                        if (failure != null) {
+                            plugin.getLogger().log(java.util.logging.Level.WARNING,
+                                    "Aim request failed; the next combat window will be retried", failure);
+                        }
+                    });
+        } catch (RuntimeException failure) {
+            inFlight.remove(playerId);
+            plugin.getLogger().log(java.util.logging.Level.WARNING,
+                    "Could not start aim request; the next combat window will be retried", failure);
+        }
     }
 }

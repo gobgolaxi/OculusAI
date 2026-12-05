@@ -83,7 +83,7 @@ public final class PlayersMenu extends Menu {
     public void onClick(InventoryClickEvent event) {
         int slot = event.getSlot();
         if (slot == SLOT_BACK) {
-            new DashboardMenu(plugin, viewer).open();
+            new MonitoringMenu(plugin, viewer).open();
             return;
         }
         int index = gridIndex(slot);

@@ -132,7 +132,7 @@ public final class SessionsMenu extends Menu {
     public void onClick(InventoryClickEvent event) {
         int slot = event.getSlot();
         if (slot == SLOT_BACK) {
-            new DashboardMenu(plugin, viewer).open();
+            new ToolsMenu(plugin, viewer).open();
             return;
         }
         if (slot == SLOT_PREVIOUS && page > 0) {

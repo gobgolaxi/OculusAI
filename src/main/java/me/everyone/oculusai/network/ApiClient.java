@@ -480,9 +480,6 @@ public final class ApiClient implements Service {
         if (probes.getAndIncrement() % SETTINGS_EVERY_PROBES == 0) {
             refreshSettings();
         }
-        if (reachable.get()) {
-            return;
-        }
         health().thenAccept(response -> {
             if (response != null) {
                 markReachable(true);
@@ -509,9 +506,13 @@ public final class ApiClient implements Service {
     }
 
     private CompletableFuture<JsonObject> send(HttpRequest request, boolean votes) {
+        // Only the independent heartbeat decides whether analysis is globally paused.
+        final boolean healthCheck = votes && request.uri().getPath().endsWith("/health");
         return client.sendAsync(request, HttpResponse.BodyHandlers.ofString())
+                .orTimeout(request.timeout().orElse(Duration.ofMillis(plugin.config().apiTimeoutMs())).toMillis()
+                        + 1000L, TimeUnit.MILLISECONDS)
                 .thenApply(response -> {
-                    if (votes) {
+                    if (healthCheck) {
                         int status = response.statusCode();
                         if (status / 100 == 2 || status == 429) {
                             markReachable(true);
@@ -548,7 +549,11 @@ public final class ApiClient implements Service {
                     return new JsonParser().parse(response.body()).getAsJsonObject();
                 })
                 .exceptionally(throwable -> {
-                    if (votes) {
+                    if (healthCheck) {
+                        if (reachable.get()) {
+                            plugin.getLogger().log(java.util.logging.Level.WARNING,
+                                    "API heartbeat failed", throwable);
+                        }
                         markReachable(false);
                     }
                     return null;

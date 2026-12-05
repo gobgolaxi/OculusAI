@@ -306,9 +306,16 @@ journal:
 vanish:
   gamemode-blocked: "<white>Нельзя менять gamemode во время скрытого наблюдения."
 player-cmd:
+  line-online: "<gray>В сети: <white>%time%"
+  line-client: "<gray>Клиент: <white>%brand%"
+  line-ping: "<gray>Пинг: <white>%ping% ms"
+  line-sensitivity: "<gray>Сенса: <white>%sensitivity%"
+  line-buffer: "<gray>Буфер: <white>%buffer%/%max%"
+  line-score: "<gray>Оценка: <accent>%current%"
+  line-windows: "<gray>Окон: <white>%windows%"
   session-summary: "<gray>В сети <white>%time% <dark_gray>· <gray>Клиент <white>%brand% <dark_gray>· <gray>Пинг <white>%ping% ms <dark_gray>· <gray>Сенса <white>%sensitivity%"
   detection-summary: "<gray>Буфер <white>%buffer%/%max% <dark_gray>· <gray>Оценка <accent>%current% <dark_gray>· <gray>Окон <white>%windows%"
-  top-summary: "<gray>Топ-3 сырых за сессию <accent>%top%"
+  top-summary: "<gray>Топ-3 сырых за сессию: <accent>%top%"
   usage: "<white>Использование: <accent>%value%"
   header: "<white>%player%"
   buffer: "<white>Буфер: <accent>%value%<white>/<accent>%max%"
@@ -323,8 +330,17 @@ player-cmd:
   prob-history: "<white>История вероятностей:"
   no-data: "<white>Данных пока нет — readings появляются только во время боя."
 prob:
+  started: "<white>Prob включён для <accent>%player%<white>."
+  stopped-target: "<white>Prob выключен для <accent>%player%<white>."
+  stopped-all: "<white>Prob выключен для всех игроков."
   watching: "<white>Буфер <accent>%buffer%<white>, последний reading <accent>%probability%<white>, окон проанализировано <accent>%windows%"
   no-data: "<white>Пока ничего не проанализировано - readings появляются только во время боя."
+about:
+  plugin: "<gray>Плагин: <accent>%value%"
+  theme: "<gray>Тема: <white>%value%"
+  version: "<gray>Версия: <white>%value%"
+  model: "<gray>Активная модель: <accent>%value%"
+  api: "<gray>Сайт API: <white>%value%"
 math:
   enabled: "<white>Prob показывает сглаженное показание. Буфер, Aim-алерты и наказания работают как обычно."
   disabled: "<white>Prob показывает чистую вероятность модели. Буфер и проверки продолжают работать."
@@ -569,3 +585,30 @@ check:
     Hits: "Hits"
     Crits: "Crits"
     SprintReset: "SprintReset"
+category:
+  click-open: "<accent>Нажми, чтобы открыть"
+  power:
+    model: "<white>Модель: <accent>%value%"
+  monitoring:
+    title: "Наблюдение"
+    name: "<white>Наблюдение"
+    desc: "<gray>Игроки, журнал и голограммы Prob."
+    journal-count: "<white>Записей в журнале: <accent>%value%"
+  protection:
+    title: "Защита"
+    name: "<white>Защита"
+    desc: "<gray>Проверки, наказания и тест-режим."
+    checks-active: "<white>Активно проверок: <accent>%enabled%<white>/<accent>%total%"
+  interface:
+    title: "Интерфейс"
+    name: "<white>Интерфейс"
+    desc: "<gray>Тема, звук алертов и анализ."
+  tools:
+    title: "Инструменты"
+    name: "<white>Инструменты"
+    desc: "<gray>Манекен, датасеты и перезагрузка."
+    dummy-hint: "<accent>Нажми, чтобы заспавнить манекен"
+    reload:
+      name: "<white>Перезагрузить конфиг"
+      hint: "<gray>Перечитывает config.yml и настройки."
+      done: "<white>Конфиг перезагружен."

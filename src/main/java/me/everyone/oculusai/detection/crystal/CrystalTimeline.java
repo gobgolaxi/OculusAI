@@ -53,6 +53,7 @@ public final class CrystalTimeline {
     private Sink sink;
     private double probability = Double.NaN;
     private long readingSequence;
+    private long lastReadingMs;
     private double buffer;
 
     private final Map<Integer, double[]> crystals = new HashMap<>();
@@ -384,6 +385,7 @@ public final class CrystalTimeline {
                                               double maxStep) {
         probability = value;
         readingSequence++;
+        lastReadingMs = System.currentTimeMillis();
         buffer = SuspicionBuffer.add(buffer, value, suspicion, gain, decay, leak, max, maxStep);
     }
 
@@ -401,9 +403,15 @@ public final class CrystalTimeline {
         return buffer;
     }
 
+    public synchronized boolean analysing(long staleMs) {
+        return Double.isFinite(probability) && lastReadingMs > 0L
+                && (System.currentTimeMillis() - lastReadingMs) <= staleMs;
+    }
+
     public synchronized void resetBuffer() {
         buffer = 0.0D;
         probability = Double.NaN;
+        lastReadingMs = 0L;
     }
 
     public synchronized void recording(boolean value) {

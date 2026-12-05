@@ -714,13 +714,7 @@ public final class Config implements Service {
     }
 
     private Sound parseSound(String value, Sound fallback) {
-        if (value == null || value.isBlank()) {
-            return fallback;
-        }
-        try {
-            return Sound.valueOf(value.trim().toUpperCase(Locale.ROOT));
-        } catch (IllegalArgumentException ignored) {
-            return fallback;
-        }
+        Sound resolved = me.everyone.oculusai.core.Sounds.find(value);
+        return resolved != null ? resolved : fallback;
     }
 }

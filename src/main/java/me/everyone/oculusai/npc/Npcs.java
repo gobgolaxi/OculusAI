@@ -55,13 +55,15 @@ public final class Npcs implements Service, Listener {
 
     private static final int ENTITY_ID_BASE = Integer.MAX_VALUE - 4096;
 
-    private static final double WALK_SPEED = 0.21D;
-    private static final double PRESS_SPEED = 0.28D;
-    private static final double REACH = 3.2D;
-    private static final long ATTACK_COOLDOWN_TICKS = 12L;
+    private static final double WALK_SPEED = 0.22D;
+    private static final double PRESS_SPEED = 0.275D;
+    private static final double REACH = 3.05D;
+    private static final long ATTACK_COOLDOWN_TICKS = 11L;
+    private static final long HURT_COOLDOWN_TICKS = 10L;
     private static final double ATTACK_DAMAGE = 2.0D;
     private static final double HIT_DAMAGE = 6.0D;
-    private static final double KNOCKBACK = 0.29D;
+    private static final double KNOCKBACK = 0.36D;
+    private static final double STEP_HEIGHT = 1.05D;
     private static final long DEATH_LINGER_TICKS = 20L;
     private static final double EYE_HEIGHT = 1.62D;
     private static final long SAMPLE_MAX_AGE_MS = 1_000L;
@@ -148,9 +150,20 @@ public final class Npcs implements Service, Listener {
         }
 
         for (int i = 0; i < allowed; i++) {
-            Location spot = owner.getLocation().clone()
-                    .add(owner.getLocation().getDirection().setY(0).normalize().multiply(2.5D));
-            spot.setYaw(owner.getLocation().getYaw() + 180.0F);
+            Location ownerLoc = owner.getLocation();
+            Vector forward = ownerLoc.getDirection().setY(0);
+            if (forward.lengthSquared() < 1.0e-4D) {
+                double rad = Math.toRadians(ownerLoc.getYaw());
+                forward = new Vector(-Math.sin(rad), 0.0D, Math.cos(rad));
+            } else {
+                forward.normalize();
+            }
+            Location spot = ownerLoc.clone().add(forward.multiply(2.6D));
+            double floor = findFloorY(spot.getWorld(), spot.getX(), spot.getY() + 1.0D, spot.getZ(), spot.getY());
+            if (Double.isFinite(floor) && Math.abs(floor - ownerLoc.getY()) <= 3.0D) {
+                spot.setY(floor);
+            }
+            spot.setYaw(ownerLoc.getYaw() + 180.0F);
             spot.setPitch(0.0F);
 
             UUID uuid = UUID.randomUUID();
@@ -253,8 +266,12 @@ public final class Npcs implements Service, Listener {
                 if (face(npc, at)) {
                     attack(npc, target, at);
                 }
-            } else if (npc.airborne()) {
-                moveSafely(npc, 0, npc.verticalStep(), 0);
+            } else if (!npc.options().stationary()) {
+                double floor = findFloorY(npc.world(), npc.x(), npc.y(), npc.z(), npc.groundY());
+                double dy = npc.nextVerticalStep(floor);
+                if (Math.abs(dy) > 1.0e-4D) {
+                    move(npc, 0.0D, dy, 0.0D);
+                }
             }
             broadcastLook(npc);
             plugin.tracker().track(npc.entityId(), npc.x(), npc.y(), npc.z(),
@@ -281,8 +298,9 @@ public final class Npcs implements Service, Listener {
         float pitch = (float) -Math.toDegrees(Math.atan2(dy, Math.max(0.01D, flat)));
         float yawStep = (float) Math.IEEEremainder(yaw - npc.yaw(), 360);
         float pitchStep = pitch - npc.pitch();
-        npc.rotation(npc.yaw() + bounded(yawStep, 24F), npc.pitch() + bounded(pitchStep, 15F));
-        return Math.abs(yawStep) <= 34F && Math.abs(pitchStep) <= 25F;
+        npc.rotation(npc.yaw() + bounded(yawStep * 0.65F, 22F),
+                npc.pitch() + bounded(pitchStep * 0.65F, 14F));
+        return Math.abs(yawStep) <= 32F && Math.abs(pitchStep) <= 25F;
     }
 
     private static float bounded(float value, float limit) {
@@ -294,71 +312,166 @@ public final class Npcs implements Service, Listener {
         double dz = at.getZ() - npc.z();
         double distance = Math.sqrt(dx * dx + dz * dz);
         if (npc.recovering(ticks) || distance < 0.0001D) {
-            npc.steer(0, 0);
-            moveSafely(npc, npc.velocityX(), npc.verticalStep(), npc.velocityZ());
+            npc.applyDrag();
+            moveWithPhysics(npc, npc.velocityX(), npc.velocityZ());
             return;
         }
 
         npc.planMovement(ticks);
-        boolean chasing = distance > REACH + 0.35D;
-        double spacing = chasing ? 1.0D : (distance - npc.orbitRadius()) * 0.75D;
+        boolean chasing = distance > REACH + 0.45D;
+        double spacing = chasing ? 1.0D : (distance - npc.orbitRadius()) * 0.8D;
         double forward = switch (npc.footwork()) {
-            case PRESS -> spacing + 0.31D;
-            case RETREAT -> spacing - 0.47D;
+            case PRESS -> spacing + 0.30D;
+            case RETREAT -> spacing - 0.42D;
             case STRAFE -> spacing;
         };
-        forward = Math.max(-0.85D, Math.min(1.0D, forward));
-        double strafe = npc.strafeDirection() * (chasing ? 0.18D : 0.86D);
+        forward = Math.max(-0.80D, Math.min(1.0D, forward));
+        double strafe = npc.strafeDirection() * (chasing ? 0.14D : 0.78D);
         double speed = chasing || npc.footwork() == Npc.Footwork.PRESS ? PRESS_SPEED : WALK_SPEED;
 
         double nx = dx / distance;
         double nz = dz / distance;
-        double moveX = (nx * forward - nz * strafe) * speed;
-        double moveZ = (nz * forward + nx * strafe) * speed;
         double length = Math.max(1.0D, Math.hypot(forward, strafe));
-        npc.steer(moveX / length, moveZ / length);
-        if (distance <= REACH && npc.footwork() != Npc.Footwork.RETREAT
-                && Math.abs(at.getY() - npc.groundY()) < 0.6D && ticks + 7 >= npc.nextAttackTick()
-                && canOccupy(npc, npc.x(), npc.y() + 1.3D, npc.z())) {
+        double targetVx = ((nx * forward - nz * strafe) / length) * speed;
+        double targetVz = ((nz * forward + nx * strafe) / length) * speed;
+        npc.steer(targetVx, targetVz);
+
+        if (distance <= REACH + 0.3D && npc.footwork() != Npc.Footwork.RETREAT
+                && Math.abs(at.getY() - npc.y()) < 0.8D && ticks + 6 >= npc.nextAttackTick()
+                && hasHeadroom(npc, npc.x(), npc.y() + 1.25D, npc.z())) {
             npc.tryJump(ticks);
         }
-        double moveY = npc.verticalStep();
-        moveSafely(npc, npc.velocityX(), moveY, npc.velocityZ());
+        moveWithPhysics(npc, npc.velocityX(), npc.velocityZ());
     }
 
-    private void moveSafely(Npc npc, double x, double y, double z) {
-        if (!canOccupy(npc, npc.x() + x, npc.y() + y, npc.z() + z)) {
-            if (x != 0 && canOccupy(npc, npc.x() + x, npc.y() + y, npc.z())) {
-                z = 0;
-            } else if (z != 0 && canOccupy(npc, npc.x(), npc.y() + y, npc.z() + z)) {
-                x = 0;
+    private void moveWithPhysics(Npc npc, double vx, double vz) {
+        double nx = npc.x() + vx;
+        double nz = npc.z() + vz;
+        double curY = npc.y();
+        double stepUp = 0.0D;
+
+        boolean blocked = false;
+        if (canStandAt(npc, nx, curY, nz)) {
+            // direct horizontal move ok
+        } else if (npc.onGround() && canStandAt(npc, nx, curY + STEP_HEIGHT, nz)) {
+            double newFloor = findFloorY(npc.world(), nx, curY + STEP_HEIGHT, nz, curY);
+            if (newFloor - curY > 0.01D && newFloor - curY <= STEP_HEIGHT) {
+                stepUp = newFloor - curY;
             } else {
-                x = 0;
-                z = 0;
-                if (!canOccupy(npc, npc.x(), npc.y() + y, npc.z())) {
-                    y = 0;
-                }
+                blocked = true;
+            }
+        } else if (Math.abs(vx) > 1.0e-4D && canStandAt(npc, npc.x() + vx, curY, npc.z())) {
+            vz = 0.0D;
+            nx = npc.x() + vx;
+            nz = npc.z();
+            blocked = true;
+        } else if (Math.abs(vz) > 1.0e-4D && canStandAt(npc, npc.x(), curY, npc.z() + vz)) {
+            vx = 0.0D;
+            nx = npc.x();
+            nz = npc.z() + vz;
+            blocked = true;
+        } else {
+            vx = 0.0D;
+            vz = 0.0D;
+            nx = npc.x();
+            nz = npc.z();
+            blocked = true;
+        }
+
+        if (blocked) {
+            npc.flipStrafe(ticks);
+        }
+
+        double floor = findFloorY(npc.world(), nx, curY + stepUp, nz, npc.groundY());
+        double dy;
+        if (stepUp > 0.0D) {
+            dy = stepUp;
+            npc.groundY(floor);
+            npc.onGround(true);
+        } else {
+            dy = npc.nextVerticalStep(floor);
+            if (dy > 0.0D && !hasHeadroom(npc, nx, curY + dy, nz)) {
+                dy = 0.0D;
+                npc.velocityY(0.0D);
             }
         }
-        move(npc, x, y, z);
+        move(npc, nx - npc.x(), dy, nz - npc.z());
     }
 
-    private boolean canOccupy(Npc npc, double x, double y, double z) {
+    private boolean canStandAt(Npc npc, double x, double y, double z) {
         if (plugin.platform().folia()) {
             return true;
         }
         var world = npc.world();
         for (double dx : new double[] {-0.28D, 0.28D}) {
             for (double dz : new double[] {-0.28D, 0.28D}) {
-                Location feet = new Location(world, x + dx, y + 0.02D, z + dz);
-                if (!world.isChunkLoaded(feet.getBlockX() >> 4, feet.getBlockZ() >> 4)
-                        || !feet.getBlock().isPassable()
-                        || !feet.add(0, 1.65D, 0).getBlock().isPassable()) {
+                int bx = (int) Math.floor(x + dx);
+                int bz = (int) Math.floor(z + dz);
+                if (!world.isChunkLoaded(bx >> 4, bz >> 4)) {
+                    return false;
+                }
+                if (!isSpaceClear(world, x + dx, y + 0.05D, z + dz)
+                        || !isSpaceClear(world, x + dx, y + 1.05D, z + dz)
+                        || !isSpaceClear(world, x + dx, y + 1.72D, z + dz)) {
                     return false;
                 }
             }
         }
-        return !new Location(world, x, npc.groundY() - 0.12D, z).getBlock().isPassable();
+        // Avoid walking straight off a steep cliff (> 3 blocks drop)
+        double below = findFloorY(world, x, y, z, Double.NaN);
+        return !Double.isNaN(below) && (y - below) <= 3.5D;
+    }
+
+    private boolean hasHeadroom(Npc npc, double x, double y, double z) {
+        if (plugin.platform().folia()) {
+            return true;
+        }
+        var world = npc.world();
+        for (double dx : new double[] {-0.25D, 0.25D}) {
+            for (double dz : new double[] {-0.25D, 0.25D}) {
+                if (!isSpaceClear(world, x + dx, y + 1.75D, z + dz)) {
+                    return false;
+                }
+            }
+        }
+        return true;
+    }
+
+    private static boolean isSpaceClear(org.bukkit.World world, double x, double y, double z) {
+        var block = world.getBlockAt((int) Math.floor(x), (int) Math.floor(y), (int) Math.floor(z));
+        if (block.isPassable()) {
+            return true;
+        }
+        var box = block.getBoundingBox();
+        return y >= box.getMaxY() - 0.01D || y <= box.getMinY() + 0.01D;
+    }
+
+    private double findFloorY(org.bukkit.World world, double x, double y, double z, double fallback) {
+        if (plugin.platform().folia() || world == null) {
+            return fallback;
+        }
+        int startY = (int) Math.floor(y + 0.05D);
+        double highest = Double.NEGATIVE_INFINITY;
+        for (double dx : new double[] {-0.24D, 0.24D}) {
+            for (double dz : new double[] {-0.24D, 0.24D}) {
+                int bx = (int) Math.floor(x + dx);
+                int bz = (int) Math.floor(z + dz);
+                if (!world.isChunkLoaded(bx >> 4, bz >> 4)) {
+                    continue;
+                }
+                for (int by = startY; by >= startY - 6; by--) {
+                    var block = world.getBlockAt(bx, by, bz);
+                    if (!block.isPassable()) {
+                        double top = block.getBoundingBox().getMaxY();
+                        if (top <= y + 0.55D && top > highest) {
+                            highest = top;
+                        }
+                        break;
+                    }
+                }
+            }
+        }
+        return highest > Double.NEGATIVE_INFINITY ? highest : fallback;
     }
 
     private void move(Npc npc, double dx, double dy, double dz) {
@@ -574,13 +687,9 @@ public final class Npcs implements Service, Listener {
     }
 
     private static Sound hitSound() {
-        for (String name : new String[] {"ENTITY_PLAYER_HURT", "ENTITY_PLAYER_ATTACK_STRONG"}) {
-            try {
-                return Sound.valueOf(name);
-            } catch (IllegalArgumentException ignored) {
-            }
-        }
-        return Sound.values()[0];
+        return me.everyone.oculusai.core.Sounds.firstOf(
+                Sound.ENTITY_PLAYER_ATTACK_STRONG,
+                "ENTITY_PLAYER_HURT", "ENTITY_PLAYER_ATTACK_STRONG");
     }
 
     private Npc byEntityId(int entityId) {
@@ -597,6 +706,11 @@ public final class Npcs implements Service, Listener {
                 || npc.location().distanceSquared(from) > 16.0D) {
             return;
         }
+        if (!npc.canBeHurt(ticks, HURT_COOLDOWN_TICKS)) {
+            return;
+        }
+        npc.markHurt(ticks);
+
         Location impact = npc.location().add(0, 1, 0);
         plugin.platform().onEntity(attacker, () -> {
             if (critical) {
@@ -607,9 +721,6 @@ public final class Npcs implements Service, Listener {
             }
         });
         for (Player viewer : viewersOf(npc)) {
-            if (critical && viewer.getUniqueId().equals(attacker.getUniqueId())) {
-                continue;
-            }
             protocol.hurt(viewer, npc);
         }
 
@@ -617,7 +728,8 @@ public final class Npcs implements Service, Listener {
         double dz = npc.z() - from.getZ();
         double flat = Math.sqrt(dx * dx + dz * dz);
         if (npc.owner() != null && !npc.options().stationary() && flat > 0.0001D) {
-            npc.knockBack(dx / flat * KNOCKBACK, dz / flat * KNOCKBACK, ticks);
+            double kb = attacker.isSprinting() ? KNOCKBACK * 1.35D : KNOCKBACK;
+            npc.knockBack(dx / flat * kb, dz / flat * kb, ticks);
         }
 
         if (npc.options().invulnerable()) {

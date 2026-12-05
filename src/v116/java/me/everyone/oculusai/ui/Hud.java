@@ -73,6 +73,24 @@ public final class Hud implements Service {
         watch(watcher, target, plugin.hudConfig().hologramCompact(), false);
     }
 
+    public boolean toggleWatch(Player watcher, PlayerData target) {
+        Map<UUID, Watch> watches = watching.get(watcher.getUniqueId());
+        if (watches != null) {
+            Watch existing = watches.get(target.uuid());
+            if (existing != null && !existing.permanent()) {
+                watches.remove(target.uuid());
+                destroyHolograms(watcher, existing);
+                if (watches.isEmpty()) {
+                    watching.remove(watcher.getUniqueId());
+                    clearActionBar(watcher);
+                }
+                return false;
+            }
+        }
+        watch(watcher, target, plugin.hudConfig().hologramCompact(), false);
+        return true;
+    }
+
     public boolean supportsAlwaysProb() {
         return false;
     }
@@ -119,6 +137,14 @@ public final class Hud implements Service {
             for (Watch watch : removed.values()) {
                 destroyHolograms(watcher, watch);
             }
+        }
+        clearActionBar(watcher);
+    }
+
+    private static void clearActionBar(Player watcher) {
+        if (watcher != null && watcher.isOnline()) {
+            watcher.spigot().sendMessage(net.md_5.bungee.api.ChatMessageType.ACTION_BAR,
+                    net.md_5.bungee.api.chat.TextComponent.fromLegacyText(""));
         }
     }
 

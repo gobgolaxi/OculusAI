@@ -5,21 +5,21 @@ import java.util.Map;
 import java.util.stream.Collectors;
 import me.everyone.oculusai.OculusAI;
 import me.everyone.oculusai.command.SubCommand;
-import me.everyone.oculusai.player.PlayerData;
 import me.everyone.oculusai.core.Msg;
+import me.everyone.oculusai.player.PlayerData;
 import org.bukkit.command.CommandSender;
 
-public final class PlayerCommand extends SubCommand {
+public final class ProfileCommand extends SubCommand {
 
-    public PlayerCommand(OculusAI plugin) {
-        super(plugin, "player", List.of("pl", "info"), "oculusai.alerts",
-                "/oai player <nick>", "View a player's suspicion data.", false);
+    public ProfileCommand(OculusAI plugin) {
+        super(plugin, "profile", List.of("prof", "info"), "oculusai.alerts",
+                "/ai profile <nick>", "View a player's suspicion profile.", false);
     }
 
     @Override
     public void execute(CommandSender sender, String[] args) {
         if (args.length == 0) {
-            replyKey(sender, "player-cmd.usage", Map.of("value", "/oai player <nick>"));
+            replyKey(sender, "player-cmd.usage", Map.of("value", "/ai profile <nick>"));
             return;
         }
 
@@ -47,21 +47,26 @@ public final class PlayerCommand extends SubCommand {
                 : "%dm %02ds".formatted(seconds / 60, seconds % 60);
 
         replyKey(sender, "player-cmd.header", Map.of("player", data.name()));
-        replyKey(sender, "player-cmd.session-summary", Map.of(
-                "time", duration, "brand", brand == null || brand.isEmpty() ? "—" : brand,
-                "ping", Integer.toString(player.getPing()),
-                "sensitivity", sensitivity < 0 ? "—" : "~" + sensitivity + "%"));
-        replyKey(sender, "player-cmd.detection-summary", Map.of(
-                "buffer", Msg.round(data.buffer(), 1), "max", Msg.round(plugin.config().bufferMax(), 0),
+        replyKey(sender, "player-cmd.line-online", Map.of("time", duration));
+        replyKey(sender, "player-cmd.line-client", Map.of("brand", brand == null || brand.isEmpty() ? "—" : brand));
+        replyKey(sender, "player-cmd.line-ping", Map.of("ping", Integer.toString(player.getPing())));
+        replyKey(sender, "player-cmd.line-sensitivity", Map.of("sensitivity", sensitivity < 0 ? "—" : "~" + sensitivity + "%"));
+        replyKey(sender, "player-cmd.line-buffer", Map.of(
+                "buffer", Msg.round(data.buffer(), 1),
+                "max", Msg.round(plugin.config().bufferMax(), 0)));
+        replyKey(sender, "player-cmd.line-score", Map.of(
                 "current", data.windowsAnalysed() == 0 ? "—" : Msg.probability(
-                        data.displayProbability(!plugin.detection().mathEnabled())),
+                        data.displayProbability(!plugin.detection().mathEnabled()))));
+        replyKey(sender, "player-cmd.line-windows", Map.of(
                 "windows", Integer.toString(data.windowsAnalysed())));
         replyKey(sender, "player-cmd.top-summary", Map.of("top", top.isEmpty() ? "—" : top));
     }
 
     @Override
     public List<String> complete(CommandSender sender, String[] args) {
-        if (args.length != 1) return List.of();
+        if (args.length != 1) {
+            return List.of();
+        }
         return onlineNames(args[0]);
     }
 }

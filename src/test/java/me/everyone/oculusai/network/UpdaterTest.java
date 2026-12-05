@@ -60,6 +60,8 @@ class UpdaterTest {
         assertTrue(Updater.trusted(
                 "https://github.com/gobgolaxi/OculusAI/releases/download/v1.3.8/OculusAI.jar"));
         assertTrue(Updater.trusted("https://objects.githubusercontent.com/x.jar"));
+        assertTrue(Updater.trusted("https://release-assets.githubusercontent.com/x.jar"));
+        assertTrue(Updater.trusted("https://oculusai.space/downloads/OculusAI.jar"));
 
         assertFalse(Updater.trusted("http://github.com/x.jar"));
         assertFalse(Updater.trusted("https://evil.example/x.jar"));

@@ -110,7 +110,7 @@ public final class PunishmentMenu extends Menu {
                         Map.of("value", banCommand())))));
 
         button(SLOT_BACK, item(Material.ARROW, plugin.lang().text("shared.back"), null),
-                () -> new DashboardMenu(plugin, viewer).open());
+                () -> new ProtectionMenu(plugin, viewer).open());
     }
 
     private void choose(String id) {

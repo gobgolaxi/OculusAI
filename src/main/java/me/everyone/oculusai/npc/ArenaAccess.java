@@ -117,8 +117,8 @@ final class ArenaAccess implements Listener {
             world.setSpawnFlags(false, false);
             world.setStorm(false);
             world.setTime(18000);
-            world.setGameRule(org.bukkit.GameRule.DO_DAYLIGHT_CYCLE, false);
-            world.setGameRule(org.bukkit.GameRule.DO_WEATHER_CYCLE, false);
+            setBooleanRule(world, "doDaylightCycle", false);
+            setBooleanRule(world, "doWeatherCycle", false);
             waiting = waitingLocation(world);
             if (localLogin()) {
                 registerPasswordCommand("register", "reg", true);
@@ -126,6 +126,14 @@ final class ArenaAccess implements Listener {
             }
         } else {
             plugin.getLogger().severe("The official test server sign-in world could not be loaded.");
+        }
+    }
+
+    @SuppressWarnings("unchecked")
+    private static void setBooleanRule(World world, String name, boolean value) {
+        org.bukkit.GameRule<?> rule = org.bukkit.GameRule.getByName(name);
+        if (rule != null && rule.getType() == Boolean.class) {
+            world.setGameRule((org.bukkit.GameRule<Boolean>) rule, value);
         }
     }
 

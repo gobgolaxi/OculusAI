@@ -39,13 +39,22 @@ public final class NpcPackets implements NpcProtocol {
                 PlayerInfoAction.UPDATE_LISTED,
                 PlayerInfoAction.UPDATE_GAME_MODE,
                 PlayerInfoAction.UPDATE_DISPLAY_NAME);
-        if (MinecraftVersion.getCurrentVersion().isAtLeast(MinecraftVersion.v1_21_2)) {
-            actions.add(PlayerInfoAction.UPDATE_LIST_ORDER);
+        boolean hasListOrder = false;
+        try {
+            if (MinecraftVersion.getCurrentVersion().isAtLeast(MinecraftVersion.v1_21_2)) {
+                actions.add(PlayerInfoAction.UPDATE_LIST_ORDER);
+                hasListOrder = true;
+            }
+        } catch (Throwable ignored) {
         }
         info.getPlayerInfoActions().write(0, actions);
-        info.getPlayerInfoDataLists().write(PlayerInfoLayout.entriesIndex(info.getPlayerInfoDataLists().size()), List.of(new PlayerInfoData(
-                npc.uuid(), 0, true, NativeGameMode.SURVIVAL, npc.profile(),
-                WrappedChatComponent.fromText(tabName), NPC_TAB_ORDER, null)));
+        PlayerInfoData data = hasListOrder
+                ? new PlayerInfoData(npc.uuid(), 0, true, NativeGameMode.SURVIVAL, npc.profile(),
+                        WrappedChatComponent.fromText(tabName), NPC_TAB_ORDER, null)
+                : new PlayerInfoData(npc.uuid(), 0, true, NativeGameMode.SURVIVAL, npc.profile(),
+                        WrappedChatComponent.fromText(tabName));
+        info.getPlayerInfoDataLists().write(
+                PlayerInfoLayout.entriesIndex(info.getPlayerInfoDataLists().size()), List.of(data));
         send(viewer, info);
 
         PacketContainer spawn = SpawnEntityPackets.create(ProtocolLibrary.getProtocolManager(),

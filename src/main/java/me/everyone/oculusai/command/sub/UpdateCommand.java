@@ -8,8 +8,8 @@ import org.bukkit.command.CommandSender;
 public final class UpdateCommand extends SubCommand {
 
     public UpdateCommand(OculusAI plugin) {
-        super(plugin, "update", List.of("version", "ver"), "oculusai.command",
-                "/oai update", "Check for a newer build of the anticheat.", false);
+        super(plugin, "update", List.of(), "oculusai.command",
+                "/ai update", "Check for a newer build of the anticheat.", false);
     }
 
     @Override

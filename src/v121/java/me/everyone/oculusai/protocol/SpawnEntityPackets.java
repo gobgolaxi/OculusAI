@@ -38,12 +38,7 @@ public final class SpawnEntityPackets {
             try {
                 nmsType = entityType.getField(type.name()).get(null);
             } catch (NoSuchFieldException removedConstants) {
-                Class<?> identifier = Class.forName("net.minecraft.resources.Identifier");
-                Object key = identifier.getMethod("parse", String.class).invoke(null, type.getKey().toString());
-                Object registry = Class.forName("net.minecraft.core.registries.BuiltInRegistries")
-                        .getField("ENTITY_TYPE").get(null);
-                nmsType = Class.forName("net.minecraft.core.Registry")
-                        .getMethod("getValue", identifier).invoke(registry, key);
+                nmsType = lookupEntityType(type.getKey().toString());
             }
             Object zero = vector.getConstructor(double.class, double.class, double.class)
                     .newInstance(0D, 0D, 0D);
@@ -54,6 +49,31 @@ public final class SpawnEntityPackets {
         } catch (ReflectiveOperationException e) {
             throw new IllegalStateException("Cannot build spawn packet for " + type, e);
         }
+    }
+
+    private static Object lookupEntityType(String namespacedKey) throws ReflectiveOperationException {
+        Object registry = Class.forName("net.minecraft.core.registries.BuiltInRegistries")
+                .getField("ENTITY_TYPE").get(null);
+        Class<?> registryClass = Class.forName("net.minecraft.core.Registry");
+        for (String keyClassName : new String[]{
+                "net.minecraft.resources.Identifier",
+                "net.minecraft.resources.ResourceLocation"}) {
+            try {
+                Class<?> keyClass = Class.forName(keyClassName);
+                Object key = keyClass.getMethod("parse", String.class).invoke(null, namespacedKey);
+                for (String getter : new String[]{"getValue", "get"}) {
+                    try {
+                        Object found = registryClass.getMethod(getter, keyClass).invoke(registry, key);
+                        if (found != null) {
+                            return found;
+                        }
+                    } catch (NoSuchMethodException ignored) {
+                    }
+                }
+            } catch (ClassNotFoundException ignored) {
+            }
+        }
+        throw new IllegalStateException("Could not resolve NMS EntityType for " + namespacedKey);
     }
 
     private static byte angle(float degrees) {

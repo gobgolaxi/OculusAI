@@ -10,7 +10,8 @@ import me.everyone.oculusai.core.Values;
 import me.everyone.oculusai.player.PlayerData;
 
 final class HudFormat {
-    private static final String STALE_ACTION_BAR =
+    private static final long MODE_ALTERNATE_MS = 2_000L;
+    private static final String STALE_BODY =
             "<gray>@<gradient:#ffffff:#a1a1aa>%player%</gradient> <dark_gray>[<gray>--<dark_gray>]";
 
     private HudFormat() {
@@ -20,23 +21,57 @@ final class HudFormat {
         return target.displayProbability(!plugin.detection().mathEnabled());
     }
 
+    private static boolean showCrystal(PlayerData target, long staleMs) {
+        boolean aimActive = target.analysing(staleMs);
+        boolean crystalActive = target.crystal().analysing(staleMs);
+        if (crystalActive && !aimActive) {
+            return true;
+        }
+        if (crystalActive && aimActive) {
+            return ((System.currentTimeMillis() / MODE_ALTERNATE_MS) & 1L) == 1L;
+        }
+        return false;
+    }
+
+    private static String modePrefix(OculusAI plugin, boolean crystal) {
+        if (crystal) {
+            return "<dark_gray>[<gradient:#c084fc:#38bdf8>Crystal</gradient><dark_gray>] ";
+        }
+        var theme = plugin.theme().current();
+        return "<dark_gray>[<gradient:" + theme.primary() + ":" + theme.secondary() + ">Aim</gradient><dark_gray>] ";
+    }
+
     static String actionBarForTarget(OculusAI plugin, PlayerData target) {
+        long staleMs = plugin.hudConfig().staleMs();
+        boolean crystal = showCrystal(target, staleMs);
+        String prefix = modePrefix(plugin, crystal);
+        if (crystal) {
+            return Msg.parse(prefix + plugin.hudConfig().actionBarFormat(),
+                    crystalPlaceholders(plugin, target));
+        }
         double fraction = target.buffer() / plugin.config().bufferMax();
-        if (!target.analysing(plugin.hudConfig().staleMs())) {
-            return Msg.parse(STALE_ACTION_BAR,
+        if (!target.analysing(staleMs)) {
+            return Msg.parse(prefix + STALE_BODY,
                     placeholders(plugin, target, fraction, 10, Map.of("trend", "-----")));
         }
-        return Msg.parse(plugin.hudConfig().actionBarFormat(),
+        return Msg.parse(prefix + plugin.hudConfig().actionBarFormat(),
                 placeholders(plugin, target, fraction, 10, null));
     }
 
     static String compactActionBarForTarget(OculusAI plugin, PlayerData target) {
+        long staleMs = plugin.hudConfig().staleMs();
+        boolean crystal = showCrystal(target, staleMs);
+        String prefix = modePrefix(plugin, crystal);
+        if (crystal) {
+            return Msg.parse(prefix + plugin.hudConfig().actionBarFormat(),
+                    crystalPlaceholders(plugin, target));
+        }
         double fraction = target.buffer() / plugin.config().bufferMax();
-        if (!target.analysing(plugin.hudConfig().staleMs())) {
-            return Msg.parse(STALE_ACTION_BAR,
+        if (!target.analysing(staleMs)) {
+            return Msg.parse(prefix + STALE_BODY,
                     placeholders(plugin, target, fraction, 10, Map.of("trend", "-----")));
         }
-        return Msg.parse(plugin.hudConfig().actionBarFormat(),
+        return Msg.parse(prefix + plugin.hudConfig().actionBarFormat(),
                 placeholders(plugin, target, fraction, 10,
                         Map.of("trend", compactHistory(target.bufferHistory()))));
     }
@@ -53,8 +88,18 @@ final class HudFormat {
             if (!first) {
                 builder.append("  ");
             }
+            boolean crystal = showCrystal(target, staleMs);
+            builder.append(modePrefix(plugin, crystal));
             builder.append("<gray>@<gradient:#ffffff:#a1a1aa>").append(target.name()).append("</gradient> ");
-            if (!target.analysing(staleMs)) {
+            if (crystal) {
+                double prob = target.crystal().probability();
+                double buf = target.crystal().buffer();
+                builder.append("<dark_gray>[<white><bold>")
+                        .append(Msg.probability(prob))
+                        .append("</bold><dark_gray>, <").append(accent).append(">")
+                        .append(Msg.round(buf, 1))
+                        .append("<dark_gray>]");
+            } else if (!target.analysing(staleMs)) {
                 builder.append("<dark_gray>[<gray>--<dark_gray>]");
             } else {
                 builder.append("<dark_gray>[<white><bold>")
@@ -66,6 +111,29 @@ final class HudFormat {
             first = false;
         }
         return Msg.parse(builder.toString());
+    }
+
+    private static Map<String, String> crystalPlaceholders(OculusAI plugin, PlayerData target) {
+        var theme = plugin.theme().current();
+        double prob = target.crystal().probability();
+        double buf = target.crystal().buffer();
+        double maxBuf = plugin.config().bufferMax();
+        double fraction = Math.max(0.0D, Math.min(1.0D, buf / maxBuf));
+        Map<String, String> placeholders = new HashMap<>();
+        placeholders.put("bar", Msg.bar(fraction, 10));
+        placeholders.put("arrow", "<dark_gray>\u25ac");
+        placeholders.put("probability", Double.isFinite(prob) ? Msg.probability(prob) : "--");
+        placeholders.put("avg", Double.isFinite(prob) ? Msg.probability(prob) : "--");
+        placeholders.put("recent", "");
+        placeholders.put("buffer", Msg.round(buf, 1));
+        placeholders.put("max_buffer", Msg.round(maxBuf, 0));
+        placeholders.put("player", target.name());
+        placeholders.put("primary", theme.primary());
+        placeholders.put("secondary", theme.secondary());
+        placeholders.put("accent", theme.accent());
+        placeholders.put("accent_soft", theme.accentSoft());
+        placeholders.put("trend", "-----");
+        return placeholders;
     }
 
     static List<String> hologramLines(OculusAI plugin, PlayerData target, boolean compact) {
@@ -101,8 +169,13 @@ final class HudFormat {
     }
 
     static String compactLine(OculusAI plugin, PlayerData target) {
+        long staleMs = plugin.hudConfig().staleMs();
+        if (showCrystal(target, staleMs)) {
+            return Msg.parse(modePrefix(plugin, true) + plugin.hudConfig().hologramCompactFormat(),
+                    crystalPlaceholders(plugin, target));
+        }
         double fraction = target.buffer() / plugin.config().bufferMax();
-        if (!target.analysing(plugin.hudConfig().staleMs())) {
+        if (!target.analysing(staleMs)) {
             return Msg.parse(plugin.hudConfig().staleFormat(),
                     placeholders(plugin, target, fraction, 10, Map.of("trend", "-----")));
         }

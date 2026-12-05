@@ -66,7 +66,7 @@ public final class ChecksMenu extends Menu {
 
         button(SLOT_BACK, item(Material.ARROW, plugin.lang().text("checks-menu.back"),
                 List.of(plugin.lang().text("checks-menu.back-hint"))),
-                () -> new DashboardMenu(plugin, viewer).open());
+                () -> new ProtectionMenu(plugin, viewer).open());
     }
 
     private boolean enabled(Check check) {

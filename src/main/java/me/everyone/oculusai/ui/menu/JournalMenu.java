@@ -16,7 +16,8 @@ import org.bukkit.event.inventory.InventoryClickEvent;
 
 public final class JournalMenu extends Menu {
 
-    private static final int SLOT_REFRESH = 49;
+    private static final int SLOT_BACK = 48;
+    private static final int SLOT_REFRESH = 50;
 
     private final List<JournalStore.Entry> shown = new ArrayList<>();
 
@@ -50,6 +51,7 @@ public final class JournalMenu extends Menu {
             set(grid[slot++], head(player, name(entry), lore(entry)));
         }
 
+        set(SLOT_BACK, item(Material.ARROW, plugin.lang().text("shared.back"), null));
         set(SLOT_REFRESH, item(Material.CLOCK, plugin.lang().text("journal.refresh.name"),
                 List.of(plugin.lang().text("journal.refresh.lore"))));
     }
@@ -111,6 +113,10 @@ public final class JournalMenu extends Menu {
     @Override
     public void onClick(InventoryClickEvent event) {
         int slot = event.getSlot();
+        if (slot == SLOT_BACK) {
+            new MonitoringMenu(plugin, viewer).open();
+            return;
+        }
         if (slot == SLOT_REFRESH) {
             refresh();
             return;

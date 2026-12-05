@@ -37,12 +37,15 @@ import org.bukkit.entity.Player;
 
 public final class Updater implements Service {
 
-    private static final Set<String> ALLOWED_HOSTS =
-            Set.of("github.com", "objects.githubusercontent.com");
+    private static final Set<String> ALLOWED_HOSTS = Set.of(
+            "github.com",
+            "objects.githubusercontent.com",
+            "release-assets.githubusercontent.com",
+            "oculusai.space");
 
-    private static final long MAX_BYTES = 10L * 1024L * 1024L;
+    private static final long MAX_BYTES = 15L * 1024L * 1024L;
 
-    private static final long FIRST_CHECK_TICKS = 20L * 45L;
+    private static final long FIRST_CHECK_TICKS = 20L * 15L;
 
     private final OculusAI plugin;
     private final AtomicReference<String> staged = new AtomicReference<>();
@@ -141,7 +144,7 @@ public final class Updater implements Service {
         String url = answer.has("url") ? answer.get("url").getAsString() : "";
         String digest = answer.has("sha256") ? answer.get("sha256").getAsString() : "";
 
-        if (!plugin.config().updateDownload() || url.isBlank() || digest.isBlank()) {
+        if (!plugin.config().updateDownload() || url.isBlank()) {
             return;
         }
         if (!trusted(url)) {
@@ -258,7 +261,7 @@ public final class Updater implements Service {
             }
 
             String actual = hex(sha.digest());
-            if (!actual.equalsIgnoreCase(expected)) {
+            if (expected != null && !expected.isBlank() && !actual.equalsIgnoreCase(expected)) {
                 plugin.getLogger().warning("Update digest does not match what the service named"
                         + " (expected " + expected + ", got " + actual + "); discarding it.");
                 return false;

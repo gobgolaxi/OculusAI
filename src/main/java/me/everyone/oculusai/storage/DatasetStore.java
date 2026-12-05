@@ -1,6 +1,5 @@
 package me.everyone.oculusai.storage;
 
-
 import me.everyone.oculusai.core.Service;
 import me.everyone.oculusai.core.TickLoop;
 import com.google.gson.JsonObject;

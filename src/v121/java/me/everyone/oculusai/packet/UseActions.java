@@ -25,7 +25,6 @@ public final class UseActions {
         return type == PacketType.Play.Client.USE_ENTITY || type == ATTACK_PACKET;
     }
 
-
     public static String of(PacketContainer packet) {
         if (packet.getType() == ATTACK_PACKET) return "ATTACK";
         if (ATTACK_PACKET != null && ATTACK_PACKET.isSupported()) return "INTERACT";

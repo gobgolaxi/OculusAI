@@ -1,6 +1,5 @@
 package me.everyone.oculusai.packet;
 
-
 import me.everyone.oculusai.core.Service;
 import com.comphenix.protocol.PacketType;
 import com.comphenix.protocol.ProtocolLibrary;

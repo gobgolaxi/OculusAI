@@ -164,11 +164,7 @@ public final class NpcPackets implements NpcProtocol {
         }
         packet.getIntegers().write(0, npc.entityId());
         packet.getSlotStackPairLists().write(0, List.of(
-                new Pair<>(ItemSlot.MAINHAND, gear(Material.NETHERITE_SWORD)),
-                new Pair<>(ItemSlot.HEAD, gear(Material.IRON_HELMET)),
-                new Pair<>(ItemSlot.CHEST, gear(Material.IRON_CHESTPLATE)),
-                new Pair<>(ItemSlot.LEGS, gear(Material.IRON_LEGGINGS)),
-                new Pair<>(ItemSlot.FEET, gear(Material.IRON_BOOTS))));
+                new Pair<>(ItemSlot.MAINHAND, gear(Material.NETHERITE_SWORD))));
         send(viewer, packet);
     }
 

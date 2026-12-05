@@ -29,6 +29,11 @@ public final class ChecksMenu extends Menu {
     }
 
     @Override
+    protected boolean fillBackground() {
+        return true;
+    }
+
+    @Override
     protected void build() {
         List<Check> checks = plugin.checks().all();
         set(SLOT_HEADER, item(Material.COMPARATOR, plugin.lang().text("checks-menu.header"),
@@ -44,16 +49,17 @@ public final class ChecksMenu extends Menu {
         for (int i = 0; i < checks.size() && i < slots.length; i++) {
             Check check = checks.get(i);
             boolean enabled = enabled(check);
-            ItemStack icon = item(icon(check), plugin.lang().textOr(
-                            "check.name." + check.id(), check.id()),
+            ItemStack icon = item(icon(check),
+                    heading(org.bukkit.ChatColor.stripColor(plugin.lang().textOr(
+                            "check.name." + check.id(), check.id()))),
                     List.of(
                             plugin.lang().text(enabled
                                     ? "checks-menu.state-on" : "checks-menu.state-off"),
-                            plugin.lang().textOr("check.desc." + check.id(),
-                                    plugin.lang().text("checks-menu.no-description")),
-                            "",
                             plugin.lang().text("checks-menu.left"),
                             plugin.lang().text("checks-menu.right")));
+            if (enabled) {
+                glow(icon);
+            }
             toggle(slots[i], icon,
                     () -> setEnabled(check, !enabled),
                     () -> new CheckSettingsMenu(plugin, viewer, check.id()).open());

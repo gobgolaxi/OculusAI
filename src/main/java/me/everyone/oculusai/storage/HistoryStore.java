@@ -1,6 +1,5 @@
 package me.everyone.oculusai.storage;
 
-
 import me.everyone.oculusai.core.Service;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;

@@ -5,8 +5,10 @@ import java.util.Map;
 import me.everyone.oculusai.OculusAI;
 import me.everyone.oculusai.check.Check;
 import me.everyone.oculusai.ui.gui.Menu;
+import org.bukkit.ChatColor;
 import org.bukkit.Material;
 import org.bukkit.entity.Player;
+import org.bukkit.inventory.ItemStack;
 
 public final class ProtectionMenu extends Menu {
 
@@ -30,6 +32,11 @@ public final class ProtectionMenu extends Menu {
     }
 
     @Override
+    protected boolean fillBackground() {
+        return true;
+    }
+
+    @Override
     protected void build() {
         List<Check> checks = plugin.checks().all();
         long enabledChecks = checks.stream()
@@ -37,43 +44,36 @@ public final class ProtectionMenu extends Menu {
                 .count();
         boolean analysisOn = plugin.config().analysisEnabled();
 
-        button(SLOT_CHECKS, item(analysisOn ? Material.SHIELD : Material.GRAY_DYE,
-                        plugin.lang().text("dashboard.checks.name"),
-                        List.of(
-                                plugin.lang().text(analysisOn
-                                        ? "dashboard.checks.state-on" : "dashboard.checks.state-off"),
-                                plugin.lang().text("category.protection.checks-active",
-                                        Map.of(
-                                                "enabled", Long.toString(enabledChecks),
-                                                "total", Integer.toString(checks.size()))),
-                                "",
-                                plugin.lang().text("category.click-open"))),
-                () -> new ChecksMenu(plugin, viewer).open());
+        ItemStack checksIcon = item(analysisOn ? Material.SHIELD : Material.GRAY_DYE,
+                heading(ChatColor.stripColor(plugin.lang().text("dashboard.checks.name"))),
+                List.of(plugin.lang().text("category.protection.checks-active",
+                        Map.of(
+                                "enabled", Long.toString(enabledChecks),
+                                "total", Integer.toString(checks.size())))));
+        if (analysisOn && enabledChecks > 0) {
+            glow(checksIcon);
+        }
+        button(SLOT_CHECKS, checksIcon, () -> new ChecksMenu(plugin, viewer).open());
 
-        String animation = plugin.config().punishmentAnimation();
         boolean punishing = plugin.config().punishmentEnabled();
-        button(SLOT_PUNISHMENT, item(punishing ? Material.IRON_SWORD : Material.WOODEN_SWORD,
-                        plugin.lang().text("dashboard.punish.name"),
-                        List.of(
-                                plugin.lang().text(punishing
-                                        ? "dashboard.punish.state-on" : "dashboard.punish.state-off"),
-                                plugin.lang().text("dashboard.kickanim.current",
-                                        Map.of("value", plugin.lang().textOr(
-                                                "kickanim." + animation, animation))),
-                                "",
-                                plugin.lang().text("category.click-open"))),
-                () -> new PunishmentMenu(plugin, viewer).open());
+        ItemStack punishIcon = item(punishing ? Material.NETHERITE_SWORD : Material.WOODEN_SWORD,
+                heading(ChatColor.stripColor(plugin.lang().text("dashboard.punish.name"))),
+                List.of(plugin.lang().text(punishing
+                        ? "dashboard.punish.state-on" : "dashboard.punish.state-off")));
+        if (punishing) {
+            glow(punishIcon);
+        }
+        button(SLOT_PUNISHMENT, punishIcon, () -> new PunishmentMenu(plugin, viewer).open());
 
         boolean testMode = plugin.config().checkTestMode();
-        toggleButton(SLOT_TEST_MODE, item(Material.LEVER,
-                        plugin.lang().text("settings.test.name"),
-                        List.of(
-                                plugin.lang().text(testMode
-                                        ? "settings.test.enabled" : "settings.test.disabled"),
-                                "",
-                                plugin.lang().text("settings.test.hint"),
-                                plugin.lang().text("shared.click-toggle"))),
-                "checks.test-mode", true);
+        ItemStack testIcon = item(testMode ? Material.REDSTONE_TORCH : Material.LEVER,
+                heading(ChatColor.stripColor(plugin.lang().text("settings.test.name"))),
+                List.of(plugin.lang().text(testMode
+                        ? "settings.test.enabled" : "settings.test.disabled")));
+        if (testMode) {
+            glow(testIcon);
+        }
+        toggleButton(SLOT_TEST_MODE, testIcon, "checks.test-mode", true);
 
         button(SLOT_BACK, item(Material.ARROW, plugin.lang().text("shared.back"), null),
                 () -> new DashboardMenu(plugin, viewer).open());

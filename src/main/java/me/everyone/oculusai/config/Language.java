@@ -1,6 +1,5 @@
 package me.everyone.oculusai.config;
 
-
 import me.everyone.oculusai.core.Service;
 import java.io.File;
 import java.io.IOException;
@@ -304,13 +303,11 @@ public final class Language implements Service {
             migrated++;
         }
 
-
         migrated += migrateMessages(lang, defaults);
 
         migrated += migrateHistory(lang, defaults, legacy);
 
         migrated += migrateAimNames(lang, defaults);
-
 
         if (added == 0 && removed == 0 && migrated == 0) {
             return;

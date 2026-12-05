@@ -1,6 +1,5 @@
 package me.everyone.oculusai.command;
 
-
 import me.everyone.oculusai.core.Service;
 import java.util.ArrayList;
 import java.util.Arrays;

@@ -1,6 +1,5 @@
 package me.everyone.oculusai.network;
 
-
 import me.everyone.oculusai.core.Service;
 import me.everyone.oculusai.core.TickLoop;
 import com.google.gson.JsonArray;
@@ -506,7 +505,7 @@ public final class ApiClient implements Service {
     }
 
     private CompletableFuture<JsonObject> send(HttpRequest request, boolean votes) {
-        // Only the independent heartbeat decides whether analysis is globally paused.
+
         final boolean healthCheck = votes && request.uri().getPath().endsWith("/health");
         return client.sendAsync(request, HttpResponse.BodyHandlers.ofString())
                 .orTimeout(request.timeout().orElse(Duration.ofMillis(plugin.config().apiTimeoutMs())).toMillis()

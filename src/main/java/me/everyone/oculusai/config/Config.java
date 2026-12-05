@@ -1,6 +1,5 @@
 package me.everyone.oculusai.config;
 
-
 import me.everyone.oculusai.core.Service;
 import java.util.Locale;
 import me.everyone.oculusai.OculusAI;

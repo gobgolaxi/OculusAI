@@ -13,8 +13,8 @@ public final class NpcCommand extends SubCommand {
 
     public NpcCommand(OculusAI plugin) {
         super(plugin, "npc", List.of("dummy", "sparring"), "oculusai.npc",
-                "/oai npc [count|clear] [hp:<n>] [still] [mortal]",
-                "Spawn a sparring dummy that attacks you.", true);
+                "/ai npc",
+                "Toggle a sparring dummy that attacks you.", true);
     }
 
     @Override
@@ -22,6 +22,12 @@ public final class NpcCommand extends SubCommand {
         Player player = (Player) sender;
 
         if (args.length > 0 && (args[0].equalsIgnoreCase("clear") || args[0].equalsIgnoreCase("off"))) {
+            plugin.npcs().clearOwned(player.getUniqueId());
+            replyKey(sender, "npc.cleared");
+            return;
+        }
+
+        if (args.length == 0 && plugin.npcs().hasOwned(player.getUniqueId())) {
             plugin.npcs().clearOwned(player.getUniqueId());
             replyKey(sender, "npc.cleared");
             return;
@@ -69,9 +75,6 @@ public final class NpcCommand extends SubCommand {
 
     @Override
     public List<String> complete(CommandSender sender, String[] args) {
-        if (args.length == 0) {
-            return List.of();
-        }
-        return List.of("1", "3", "clear", "hp:50", "still", "mortal");
+        return List.of();
     }
 }

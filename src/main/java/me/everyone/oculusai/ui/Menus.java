@@ -1,6 +1,5 @@
 package me.everyone.oculusai.ui;
 
-
 import me.everyone.oculusai.core.Service;
 import com.google.gson.JsonObject;
 import java.util.Map;

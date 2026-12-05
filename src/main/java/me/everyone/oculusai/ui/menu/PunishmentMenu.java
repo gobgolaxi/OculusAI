@@ -37,6 +37,11 @@ public final class PunishmentMenu extends Menu {
     }
 
     @Override
+    protected boolean fillBackground() {
+        return true;
+    }
+
+    @Override
     protected void build() {
         boolean enabled = plugin.config().punishmentEnabled();
         boolean strip = plugin.config().punishmentStrip();
@@ -65,7 +70,10 @@ public final class PunishmentMenu extends Menu {
                 lore.add(plugin.lang().text("punish-menu.ascend-needs-strip"));
             }
             ItemStack icon = item(icon(id),
-                    plugin.lang().textOr("kickanim." + id, id), lore);
+                    heading(org.bukkit.ChatColor.stripColor(plugin.lang().textOr("kickanim." + id, id))), lore);
+            if (chosen) {
+                glow(icon);
+            }
             int slot = ANIMATION_SLOTS[i];
             button(slot, icon, () -> choose(id));
         }

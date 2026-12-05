@@ -69,7 +69,6 @@ public final class CrystalTimeline {
     private double yaw;
     private double pitch;
 
-
     public synchronized void placed(double angleDegrees, double distanceBlocks) {
         placed = true;
         angle = angleDegrees;
@@ -126,7 +125,6 @@ public final class CrystalTimeline {
             remaining = CrystalSchema.POST;
         }
     }
-
 
     public synchronized void spawned(int entityId, boolean crystal, double x, double y, double z) {
         long now = System.currentTimeMillis();
@@ -243,7 +241,6 @@ public final class CrystalTimeline {
                 + toZ * cosPitch * Math.cos(yawRad)) / length;
         return new double[]{Math.toDegrees(Math.acos(Math.max(-1.0D, Math.min(1.0D, dot)))), length};
     }
-
 
     public synchronized void onTick(RotationSample sample) {
         double[] frame = new double[CHANNELS];
@@ -370,7 +367,6 @@ public final class CrystalTimeline {
                 blastTicks == 0 ? NONE : blastSum / blastTicks,
                 unseen};
     }
-
 
     public synchronized void sink(Sink value) {
         sink = value;

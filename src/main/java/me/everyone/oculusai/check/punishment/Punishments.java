@@ -1,6 +1,5 @@
 package me.everyone.oculusai.check.punishment;
 
-
 import me.everyone.oculusai.core.Platform;
 import me.everyone.oculusai.core.Service;
 import java.util.ArrayList;

@@ -9,6 +9,7 @@ import java.util.Map;
 import java.util.Set;
 import java.util.function.Consumer;
 import me.everyone.oculusai.OculusAI;
+import me.everyone.oculusai.core.Msg;
 import me.everyone.oculusai.core.Platform;
 import org.bukkit.Bukkit;
 import org.bukkit.Material;
@@ -34,7 +35,7 @@ public abstract class Menu implements InventoryHolder {
     private record Button(ItemStack item, Consumer<Click> action) {
     }
 
-    private static final int REVEAL_STEP_TICKS = 2;
+    private static final int REVEAL_STEP_TICKS = 1;
     private static final int SNAKE_STEP_TICKS = 2;
     private static final int FLICKER_TICKS = 10;
     private static final int OPEN_GRACE_TICKS = 40;
@@ -63,6 +64,10 @@ public abstract class Menu implements InventoryHolder {
     protected abstract int size();
 
     protected abstract void build();
+
+    protected boolean fillBackground() {
+        return false;
+    }
 
     protected void onClick(InventoryClickEvent event) {
     }
@@ -121,7 +126,6 @@ public abstract class Menu implements InventoryHolder {
     public final Inventory getInventory() {
         return inventory;
     }
-
 
     protected final void button(int slot, ItemStack item, Runnable action) {
         button(slot, item, click -> action.run());
@@ -239,14 +243,42 @@ public abstract class Menu implements InventoryHolder {
         onClick(event);
     }
 
+    protected final String heading(String text) {
+        var theme = plugin.theme().current();
+        return Msg.parse("<gradient:" + theme.primary() + ":" + theme.secondary() + "><bold>"
+                + text + "</bold></gradient>");
+    }
+
+    protected static String divider() {
+        return Msg.parse("<dark_gray>────────────────");
+    }
+
+    protected static ItemStack glow(ItemStack stack) {
+        if (stack == null || GLOW == null) {
+            return stack;
+        }
+        ItemMeta meta = stack.getItemMeta();
+        if (meta != null) {
+            meta.addEnchant(GLOW, 1, true);
+            meta.addItemFlags(ItemFlag.HIDE_ENCHANTS);
+            stack.setItemMeta(meta);
+        }
+        return stack;
+    }
+
     protected static ItemStack item(Material material, String name, List<String> lore) {
         ItemStack stack = new ItemStack(material);
         ItemMeta meta = stack.getItemMeta();
-        meta.setDisplayName(name);
-        if (lore != null && !lore.isEmpty()) {
-            meta.setLore(new ArrayList<>(lore));
+        if (meta != null) {
+            meta.setDisplayName(name);
+            if (lore != null && !lore.isEmpty()) {
+                meta.setLore(new ArrayList<>(lore));
+            }
+            for (ItemFlag flag : ItemFlag.values()) {
+                meta.addItemFlags(flag);
+            }
+            stack.setItemMeta(meta);
         }
-        stack.setItemMeta(meta);
         return stack;
     }
 
@@ -258,7 +290,6 @@ public abstract class Menu implements InventoryHolder {
         }
         return stack;
     }
-
 
     private void animate() {
         boolean open = viewer.isOnline() && viewer.getOpenInventory().getTopInventory() == inventory;
@@ -300,11 +331,11 @@ public abstract class Menu implements InventoryHolder {
             if (Math.abs(slot % 9 - 4) == step) {
                 ItemStack item = content.get(slot);
                 inventory.setItem(slot, item != null ? item
-                        : border.contains(slot) ? glass(Material.BLACK_STAINED_GLASS_PANE) : null);
+                        : border.contains(slot) ? glass(Material.BLACK_STAINED_GLASS_PANE)
+                        : fillBackground() ? glass(Material.GRAY_STAINED_GLASS_PANE) : null);
             }
         }
-        viewer.playSound(viewer.getLocation(), Sound.BLOCK_NOTE_BLOCK_HAT, 0.5F, 0.8F + step * 0.2F);
-        viewer.playSound(viewer.getLocation(), Sound.BLOCK_NOTE_BLOCK_PLING, 0.2F, 0.7F + step * 0.25F);
+        viewer.playSound(viewer.getLocation(), Sound.BLOCK_NOTE_BLOCK_HAT, 0.25F, 1.0F + step * 0.15F);
     }
 
     private void paintAll() {
@@ -313,7 +344,7 @@ public abstract class Menu implements InventoryHolder {
             if (item != null) {
                 inventory.setItem(slot, item);
             } else if (!border.contains(slot)) {
-                inventory.setItem(slot, null);
+                inventory.setItem(slot, fillBackground() ? glass(Material.GRAY_STAINED_GLASS_PANE) : null);
             }
         }
         paintBorder();

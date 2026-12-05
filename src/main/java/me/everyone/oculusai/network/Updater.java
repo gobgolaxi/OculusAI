@@ -1,6 +1,5 @@
 package me.everyone.oculusai.network;
 
-
 import me.everyone.oculusai.core.Service;
 import me.everyone.oculusai.core.TickLoop;
 import com.google.gson.JsonObject;
@@ -295,7 +294,6 @@ public final class Updater implements Service {
         }
         return builder.toString();
     }
-
 
     private void startReminder() {
         if (reminder != null) {

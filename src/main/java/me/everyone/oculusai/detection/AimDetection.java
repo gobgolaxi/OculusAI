@@ -113,7 +113,7 @@ public final class AimDetection implements Service {
             UUID combatId = unstable ? data.aimDiagnosticId() : data.beginAimCombat();
             plugin.api().predict(playerId, combatId, window.features(),
                     wantsTicks ? window.ticks() : null, wantsTicks ? RotationWindowCodec.CHANNELS.size() : 0)
-                    // Bound the complete future, including HTTP completion callbacks.
+
                     .orTimeout(Math.max(3000L, plugin.config().apiTimeoutMs() + 1000L), TimeUnit.MILLISECONDS)
                     .thenAccept(prediction -> {
                         if (prediction != null && !Double.isNaN(prediction.probability())) {

@@ -43,7 +43,7 @@ public final class Npc {
     private long recoverUntil;
     private Footwork footwork = Footwork.STRAFE;
     private double strafeDirection = 1.0D;
-    private double orbitRadius = 2.6D;
+    private double orbitRadius = 1.5D;
     private double velocityX;
     private double velocityY;
     private double velocityZ;
@@ -193,7 +193,7 @@ public final class Npc {
         if (random.nextBoolean()) {
             strafeDirection = -strafeDirection;
         }
-        orbitRadius = random.nextDouble(2.4D, 2.95D);
+        orbitRadius = random.nextDouble(1.35D, 1.70D);
         changeMovementTick = tick + random.nextInt(16, 36);
     }
 

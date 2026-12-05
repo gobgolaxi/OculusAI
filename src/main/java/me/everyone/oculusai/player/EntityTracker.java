@@ -1,6 +1,5 @@
 package me.everyone.oculusai.player;
 
-
 import me.everyone.oculusai.core.Platform;
 import me.everyone.oculusai.core.Service;
 import me.everyone.oculusai.core.TickLoop;

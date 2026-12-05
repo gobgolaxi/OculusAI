@@ -16,11 +16,6 @@ import org.bukkit.event.HandlerList;
 import org.bukkit.event.Listener;
 import org.bukkit.event.entity.EntityDamageByEntityEvent;
 
-/**
- * Silent combat damage mitigation driven by a player's suspicion buffer.
- * Scales outgoing damage down smoothly once buffer crosses mitigation.start-at
- * and optionally drops hits silently above mitigation.cancel-at.
- */
 public final class Mitigation implements Service, Listener {
 
     private final OculusAI plugin;

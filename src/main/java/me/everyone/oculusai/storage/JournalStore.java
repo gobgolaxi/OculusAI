@@ -1,6 +1,5 @@
 package me.everyone.oculusai.storage;
 
-
 import me.everyone.oculusai.core.Service;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
@@ -179,7 +178,6 @@ public final class JournalStore implements Service {
             plugin.worker().execute(this::write);
         }
     }
-
 
     private Path file() {
         return plugin.getDataFolder().toPath().resolve("journal.json");

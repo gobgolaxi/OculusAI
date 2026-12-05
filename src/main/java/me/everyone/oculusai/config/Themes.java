@@ -1,6 +1,5 @@
 package me.everyone.oculusai.config;
 
-
 import me.everyone.oculusai.core.Service;
 import java.util.LinkedHashMap;
 import java.util.List;

@@ -1,6 +1,5 @@
 package me.everyone.oculusai.npc;
 
-
 import me.everyone.oculusai.core.Service;
 import me.everyone.oculusai.core.TickLoop;
 import com.comphenix.protocol.PacketType;
@@ -158,7 +157,7 @@ public final class Npcs implements Service, Listener {
             } else {
                 forward.normalize();
             }
-            Location spot = ownerLoc.clone().add(forward.multiply(2.6D));
+            Location spot = ownerLoc.clone().add(forward.multiply(1.5D));
             double floor = findFloorY(spot.getWorld(), spot.getX(), spot.getY() + 1.0D, spot.getZ(), spot.getY());
             if (Double.isFinite(floor) && Math.abs(floor - ownerLoc.getY()) <= 3.0D) {
                 spot.setY(floor);
@@ -182,6 +181,15 @@ public final class Npcs implements Service, Listener {
                 new WrappedGameProfile(uuid, name), null, location,
                 new NpcOptions(-1, true, true));
         npcs.put(uuid, npc);
+    }
+
+    public boolean hasOwned(UUID owner) {
+        for (Npc npc : npcs.values()) {
+            if (owner.equals(npc.owner())) {
+                return true;
+            }
+        }
+        return false;
     }
 
     public void clearOwned(UUID owner) {
@@ -345,15 +353,26 @@ public final class Npcs implements Service, Listener {
     }
 
     private void moveWithPhysics(Npc npc, double vx, double vz) {
+        double curY = npc.y();
+
+        double embeddedTop = embeddedFloorTop(npc.world(), npc.x(), curY, npc.z());
+        double liftY = 0.0D;
+        if (embeddedTop > curY + 0.01D && embeddedTop - curY <= STEP_HEIGHT
+                && hasHeadroom(npc, npc.x(), embeddedTop, npc.z())) {
+            liftY = embeddedTop - curY;
+            curY = embeddedTop;
+            npc.groundY(embeddedTop);
+            npc.onGround(true);
+        }
+
         double nx = npc.x() + vx;
         double nz = npc.z() + vz;
-        double curY = npc.y();
         double stepUp = 0.0D;
 
         boolean blocked = false;
         if (canStandAt(npc, nx, curY, nz)) {
-            // direct horizontal move ok
-        } else if (npc.onGround() && canStandAt(npc, nx, curY + STEP_HEIGHT, nz)) {
+
+        } else if (canStandAt(npc, nx, curY + STEP_HEIGHT, nz)) {
             double newFloor = findFloorY(npc.world(), nx, curY + STEP_HEIGHT, nz, curY);
             if (newFloor - curY > 0.01D && newFloor - curY <= STEP_HEIGHT) {
                 stepUp = newFloor - curY;
@@ -385,7 +404,11 @@ public final class Npcs implements Service, Listener {
         double floor = findFloorY(npc.world(), nx, curY + stepUp, nz, npc.groundY());
         double dy;
         if (stepUp > 0.0D) {
-            dy = stepUp;
+            dy = liftY + stepUp;
+            npc.groundY(floor);
+            npc.onGround(true);
+        } else if (liftY > 0.0D) {
+            dy = liftY;
             npc.groundY(floor);
             npc.onGround(true);
         } else {
@@ -396,6 +419,31 @@ public final class Npcs implements Service, Listener {
             }
         }
         move(npc, nx - npc.x(), dy, nz - npc.z());
+    }
+
+    private double embeddedFloorTop(org.bukkit.World world, double x, double y, double z) {
+        if (plugin.platform().folia() || world == null) {
+            return y;
+        }
+        double highest = y;
+        int by = (int) Math.floor(y + 0.05D);
+        for (double dx : new double[] {-0.24D, 0.24D}) {
+            for (double dz : new double[] {-0.24D, 0.24D}) {
+                int bx = (int) Math.floor(x + dx);
+                int bz = (int) Math.floor(z + dz);
+                if (!world.isChunkLoaded(bx >> 4, bz >> 4)) {
+                    continue;
+                }
+                var block = world.getBlockAt(bx, by, bz);
+                if (!block.isPassable()) {
+                    double top = block.getBoundingBox().getMaxY();
+                    if (top > highest && top - y <= STEP_HEIGHT) {
+                        highest = top;
+                    }
+                }
+            }
+        }
+        return highest;
     }
 
     private boolean canStandAt(Npc npc, double x, double y, double z) {
@@ -417,7 +465,7 @@ public final class Npcs implements Service, Listener {
                 }
             }
         }
-        // Avoid walking straight off a steep cliff (> 3 blocks drop)
+
         double below = findFloorY(world, x, y, z, Double.NaN);
         return !Double.isNaN(below) && (y - below) <= 3.5D;
     }
@@ -667,8 +715,9 @@ public final class Npcs implements Service, Listener {
         if ("ATTACK".equals(action)) {
             Location from = player.getLocation();
             float charge = player.getAttackCooldown();
+            boolean sprinting = player.isSprinting();
             boolean fallingAttack = charge > 0.9F && player.getFallDistance() > 0
-                    && !player.isOnGround() && !player.isSprinting() && !player.isInWater()
+                    && !player.isOnGround() && !player.isInWater()
                     && !player.isInsideVehicle() && !player.hasPotionEffect(PotionEffectType.BLINDNESS);
             plugin.platform().onEntity(player, () -> {
                 if (!player.isOnline() || !player.getWorld().equals(from.getWorld())
@@ -676,7 +725,7 @@ public final class Npcs implements Service, Listener {
                     return;
                 }
                 boolean critical = fallingAttack && !Tag.CLIMBABLE.isTagged(from.getBlock().getType());
-                plugin.platform().onGlobal(() -> hit(npc, player, from, charge, critical));
+                plugin.platform().onGlobal(() -> hit(npc, player, from, charge, critical, sprinting));
             });
             return;
         }
@@ -701,7 +750,7 @@ public final class Npcs implements Service, Listener {
         return null;
     }
 
-    private void hit(Npc npc, Player attacker, Location from, float charge, boolean critical) {
+    private void hit(Npc npc, Player attacker, Location from, float charge, boolean critical, boolean sprinting) {
         if (npc.dying() || !npcs.containsKey(npc.uuid()) || !npc.world().equals(from.getWorld())
                 || npc.location().distanceSquared(from) > 16.0D) {
             return;
@@ -713,6 +762,11 @@ public final class Npcs implements Service, Listener {
 
         Location impact = npc.location().add(0, 1, 0);
         plugin.platform().onEntity(attacker, () -> {
+            if (attacker.isSprinting() || sprinting) {
+                Vector vel = attacker.getVelocity();
+                attacker.setVelocity(new Vector(vel.getX() * 0.6D, vel.getY(), vel.getZ() * 0.6D));
+                attacker.setSprinting(false);
+            }
             if (critical) {
                 playCriticalSound(attacker, attacker.getLocation());
                 attacker.spawnParticle(Particle.CRIT, impact, 12, 0.3D, 0.35D, 0.3D);
@@ -728,7 +782,7 @@ public final class Npcs implements Service, Listener {
         double dz = npc.z() - from.getZ();
         double flat = Math.sqrt(dx * dx + dz * dz);
         if (npc.owner() != null && !npc.options().stationary() && flat > 0.0001D) {
-            double kb = attacker.isSprinting() ? KNOCKBACK * 1.35D : KNOCKBACK;
+            double kb = sprinting ? KNOCKBACK * 1.35D : KNOCKBACK;
             npc.knockBack(dx / flat * kb, dz / flat * kb, ticks);
         }
 

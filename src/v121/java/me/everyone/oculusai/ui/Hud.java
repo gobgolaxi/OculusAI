@@ -1,6 +1,5 @@
 package me.everyone.oculusai.ui;
 
-
 import me.everyone.oculusai.protocol.SpawnEntityPackets;
 import me.everyone.oculusai.core.Platform;
 import me.everyone.oculusai.core.Service;

@@ -2,7 +2,6 @@ package me.everyone.oculusai.npc;
 
 import com.destroystokyo.paper.event.player.PlayerAdvancementCriterionGrantEvent;
 
-
 import me.everyone.oculusai.core.Service;
 import me.everyone.oculusai.core.TickLoop;
 import java.util.List;
@@ -485,7 +484,6 @@ public final class TestServer implements Service, Listener {
     private Enchantment enchantment(String key) {
         return Enchantment.getByKey(NamespacedKey.minecraft(key));
     }
-
 
     public int spawnDummies(Player player, int count) {
         return spawnDummies(player, count, NpcOptions.DEFAULT);

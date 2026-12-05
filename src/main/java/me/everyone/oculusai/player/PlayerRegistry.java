@@ -1,6 +1,5 @@
 package me.everyone.oculusai.player;
 
-
 import me.everyone.oculusai.core.Service;
 import java.util.Collection;
 import java.util.Collections;

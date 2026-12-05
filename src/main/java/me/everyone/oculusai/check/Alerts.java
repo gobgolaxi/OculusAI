@@ -108,18 +108,18 @@ public final class Alerts implements Service {
         boolean metrics = check.showsMetrics();
         String primary = plugin.theme().current().primary();
         String secondary = plugin.theme().current().secondary();
-        String modelName = alertModelName(check);
-        String modelTag = modelName.isEmpty()
-                ? ""
-                : Msg.parse("<white>[<gradient:" + primary + ":" + secondary + ">"
-                        + modelName + "</gradient><white>] ");
-        String message = plugin.config().prefix() + plugin.lang().text(
+        String modelShort = alertModelShort(check);
+        String prefix = modelShort.isEmpty()
+                ? plugin.config().prefix()
+                : Msg.parse("<gradient:" + primary + ":" + secondary + "><bold>"
+                        + modelShort + "</bold></gradient> <dark_gray>» <white>");
+        String message = prefix + plugin.lang().text(
                 test ? "check.test-line" : "check.alert-line",
                 Map.ofEntries(
                         Map.entry("player", data.name()),
                         Map.entry("check", checkName),
-                        Map.entry("model", modelName),
-                        Map.entry("model_tag", modelTag),
+                        Map.entry("model", modelShort),
+                        Map.entry("model_tag", ""),
                         Map.entry("detail", detail),
                         Map.entry("accent", plugin.theme().current().accent()),
                         Map.entry("primary", primary),
@@ -153,24 +153,24 @@ public final class Alerts implements Service {
         }
     }
 
-    private String alertModelName(Check check) {
+    private String alertModelShort(Check check) {
         String id = check.id();
         if ("crystal".equals(id)) {
-            return "Oculus Crystal";
+            return "Crystal";
         }
         if ("aim".equals(id)) {
             String name = plugin.api().activeModelName();
             if (name != null && !name.isBlank()) {
-                return name;
+                return name.startsWith("Oculus ") ? name.substring("Oculus ".length()).trim() : name;
             }
             String choice = plugin.api().activeModelChoice();
             if (choice == null || choice.isBlank()) {
                 choice = plugin.api().serviceModel();
             }
             if (choice != null && !choice.isBlank()) {
-                return "Oculus " + Character.toUpperCase(choice.charAt(0)) + choice.substring(1);
+                return Character.toUpperCase(choice.charAt(0)) + choice.substring(1);
             }
-            return "Oculus Pro";
+            return "Pro";
         }
         return "";
     }

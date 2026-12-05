@@ -74,7 +74,7 @@
 
 ## 🔗 Ссылки
 
-- 🌐 **Панель и тарифы:** [oculusai.space](https://oculusai.space/)
-- 📊 **Бенчмарки моделей:** [oculusai.space/benchmarks](https://oculusai.space/benchmarks)
-- 📈 **Статус сервиса:** [oculusai.space/stats](https://oculusai.space/stats)
-- 📖 **Документация:** [oculusai.space/guide](https://oculusai.space/guide)
+-  **Панель и тарифы:** [oculusai.space](https://oculusai.space/)
+-  **Бенчмарки моделей:** [oculusai.space/benchmarks](https://oculusai.space/benchmarks)
+-  **Статус сервиса:** [oculusai.space/stats](https://oculusai.space/stats)
+-  **Документация:** [oculusai.space/guide](https://oculusai.space/guide)

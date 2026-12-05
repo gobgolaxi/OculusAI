@@ -519,6 +519,12 @@ public final class TestServer implements Service, Listener {
         plugin.npcs().updateOptions(id, options);
     }
 
+    public void refreshScoreboards() {
+        if (plugin.config().testServerEnabled()) {
+            refreshAll();
+        }
+    }
+
     private void refreshAll() {
         for (Player player : plugin.getServer().getOnlinePlayers()) {
             plugin.platform().onEntity(player, () -> {
@@ -581,10 +587,21 @@ public final class TestServer implements Service, Listener {
     }
 
     private String modelLabel(ArenaAccess.Profile profile) {
+        String name = plugin.api().activeModelName();
+        if (name != null && !name.isBlank()) {
+            return name.startsWith("Oculus ") ? name.substring("Oculus ".length()).trim() : name;
+        }
+        String choice = plugin.api().activeModelChoice();
+        if (choice == null || choice.isBlank()) {
+            choice = plugin.api().serviceModel();
+        }
+        if (choice != null && !choice.isBlank()) {
+            return Character.toUpperCase(choice.charAt(0)) + choice.substring(1);
+        }
         if (profile != null && !profile.devModel().isEmpty()) {
             return "Dev";
         }
-        return "fast".equalsIgnoreCase(plugin.api().serviceModel()) ? "Fast" : "Pro";
+        return "Pro";
     }
 
     private List<String> profileLines(ArenaAccess.Profile profile) {

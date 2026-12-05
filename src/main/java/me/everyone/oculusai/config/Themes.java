@@ -37,12 +37,12 @@ public final class Themes implements Service {
     }
 
     private void registerDefaults() {
-        themes.put("aurora", new Theme("aurora", "#8e7bff", "#38bdf8", "#ffd166", "#b8f2e6"));
-        themes.put("ember", new Theme("ember", "#ff6b6b", "#ff9f1c", "#ffe66d", "#f7b267"));
-        themes.put("ocean", new Theme("ocean", "#00c6ff", "#0072ff", "#80ffdb", "#72efdd"));
-        themes.put("rose", new Theme("rose", "#ff4d8d", "#ff8fab", "#ffd6e0", "#ffc2d1"));
-        themes.put("mint", new Theme("mint", "#06d6a0", "#1b9aaa", "#f4f1bb", "#94d2bd"));
-        themes.put("midnight", new Theme("midnight", "#577590", "#277da1", "#90be6d", "#4d908e"));
+        themes.put("aurora", new Theme("aurora", "#8e7bff", "#5b9dff", "#8e7bff", "#b8a9ff"));
+        themes.put("ember", new Theme("ember", "#ff5c5c", "#ff944d", "#ff7854", "#ffb08a"));
+        themes.put("ocean", new Theme("ocean", "#38bdf8", "#0284c7", "#38bdf8", "#7dd3fc"));
+        themes.put("rose", new Theme("rose", "#ff4d8d", "#ff85b3", "#ff669e", "#ffb3cf"));
+        themes.put("mint", new Theme("mint", "#10b981", "#34d399", "#34d399", "#6ee7b7"));
+        themes.put("midnight", new Theme("midnight", "#60a5fa", "#3b82f6", "#60a5fa", "#93c5fd"));
     }
 
     public Theme current() {

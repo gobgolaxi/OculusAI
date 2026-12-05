@@ -551,8 +551,8 @@ check:
     hitbox: "<gray>Hits outside the target's real hitbox."
     crystal: "<gray>Neural check of crystal PvP: CrystalAura, AutoCrystal."
     crystalpredict: "<gray>Hits a crystal before the client could have seen it (AutoCrystal ID prediction)."
-  test-line: "<dark_gray>[TEST] <accent><bold>%symbol%</accent> <white><bold>%player% <dark_gray>| <accent><bold>%check%"
-  alert-line: "<accent><bold>%symbol%</accent> <white><bold>%player% <dark_gray>| <accent><bold>%check%"
+  test-line: "<dark_gray>[TEST] <gray>@<gradient:#ffffff:#a1a1aa>%player%</gradient> %model_tag%<gradient:%primary%:%secondary%>%check%</gradient> %metrics%"
+  alert-line: "<gray>@<gradient:#ffffff:#a1a1aa>%player%</gradient> %model_tag%<gradient:%primary%:%secondary%>%check%</gradient> %metrics%"
   reason:
     wall: "no line of sight"
     aim: "window above threshold"

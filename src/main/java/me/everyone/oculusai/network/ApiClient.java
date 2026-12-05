@@ -33,7 +33,7 @@ public final class ApiClient implements Service {
     private static final long THROTTLE_LOG_INTERVAL_MS = 60_000L;
     private static final long PROBE_PERIOD_TICKS = 20L * 5L;
     private static final long PRESENCE_SAMPLE_TICKS = 20L * 5L;
-    private static final int SETTINGS_EVERY_PROBES = 6;
+    private static final int SETTINGS_EVERY_PROBES = 2;
     private static final long TRAIN_TIMEOUT_MS = 10L * 60L * 1000L;
 
     private static final long DATASET_TIMEOUT_MS = 60L * 1000L;
@@ -279,6 +279,9 @@ public final class ApiClient implements Service {
                     allowedModels = List.copyOf(choices);
                 }
             }
+            String prevChoice = activeModelChoice;
+            String prevName = activeModelName;
+            String prevTier = serviceModel;
             updateActiveModel(response, "active_model_id", "active_model_choice", "active_model_name");
             if (response.has("feature_versions")) {
                 Set<Integer> schemas = new java.util.LinkedHashSet<>();
@@ -295,6 +298,11 @@ public final class ApiClient implements Service {
             }
             if (response.has("model_tier")) {
                 serviceModel = response.get("model_tier").getAsString();
+            }
+            if (!prevChoice.equals(activeModelChoice)
+                    || !prevName.equals(activeModelName)
+                    || !prevTier.equals(serviceModel)) {
+                plugin.mainThread().run(() -> plugin.testServer().refreshScoreboards());
             }
             modelDemoted = response.has("model_demoted")
                     && response.get("model_demoted").getAsBoolean();

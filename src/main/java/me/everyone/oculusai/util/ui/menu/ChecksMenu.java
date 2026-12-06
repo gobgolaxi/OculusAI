@@ -97,7 +97,7 @@ public final class ChecksMenu extends Menu {
         if (page > 0) {
             button(SLOT_PREV, item(Material.ARROW,
                     heading("« " + page + "/" + totalPages),
-                    List.of("&7← " + (page) + "/" + totalPages)),
+                    List.of()),
                     () -> {
                         page--;
                         refresh();
@@ -106,7 +106,7 @@ public final class ChecksMenu extends Menu {
         if (page + 1 < totalPages) {
             button(SLOT_NEXT, item(Material.ARROW,
                     heading((page + 2) + "/" + totalPages + " »"),
-                    List.of("&7→ " + (page + 2) + "/" + totalPages)),
+                    List.of()),
                     () -> {
                         page++;
                         refresh();

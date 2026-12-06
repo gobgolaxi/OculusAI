@@ -66,10 +66,9 @@ public final class PlayerData {
     private final List<double[]> recordedTicks = new ArrayList<>();
     private final me.everyone.oculusai.detection.crystal.CrystalTimeline crystal =
             new me.everyone.oculusai.detection.crystal.CrystalTimeline();
-    private final me.everyone.oculusai.detection.sentinel.SentinelTracker sentinel =
-            new me.everyone.oculusai.detection.sentinel.SentinelTracker();
     private final me.everyone.oculusai.check.engine.CheckState checkState =
             new me.everyone.oculusai.check.engine.CheckState();
+    private volatile me.everyone.oculusai.detection.sentinel.SentinelVerdict sentinelVerdict;
     private final List<String> recordedNames = new ArrayList<>();
 
     private volatile boolean attackedThisTick;
@@ -112,6 +111,14 @@ public final class PlayerData {
 
     public me.everyone.oculusai.check.engine.CheckState checkState() {
         return checkState;
+    }
+
+    public me.everyone.oculusai.detection.sentinel.SentinelVerdict sentinelVerdict() {
+        return sentinelVerdict;
+    }
+
+    public void sentinelVerdict(me.everyone.oculusai.detection.sentinel.SentinelVerdict verdict) {
+        this.sentinelVerdict = verdict;
     }
 
     public void smoothWindows(int smoothWindows) {
@@ -229,10 +236,6 @@ public final class PlayerData {
 
     public me.everyone.oculusai.detection.crystal.CrystalTimeline crystal() {
         return crystal;
-    }
-
-    public me.everyone.oculusai.detection.sentinel.SentinelTracker sentinel() {
-        return sentinel;
     }
 
     public void noteSprint(boolean nowSprinting) {

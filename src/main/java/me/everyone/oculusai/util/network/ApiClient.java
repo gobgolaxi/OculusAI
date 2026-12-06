@@ -149,6 +149,48 @@ public final class ApiClient implements Service {
         return crystalModel;
     }
 
+    public boolean sentinelModel() {
+        return sentinelModel;
+    }
+
+    public CompletableFuture<me.everyone.oculusai.detection.sentinel.SentinelVerdict> predictSentinel(
+            UUID player, Map<String, Double> features) {
+        JsonObject body = new JsonObject();
+        JsonObject values = new JsonObject();
+        features.forEach(values::addProperty);
+        body.add("features", values);
+        if (player != null) {
+            body.addProperty("uuid", player.toString());
+        }
+        return postVoting("/predict/sentinel", body).thenApply(response -> {
+            if (response == null || !response.has("probability")) {
+                return null;
+            }
+            double prob = response.get("probability").getAsDouble();
+            String label = response.has("label") && !response.get("label").isJsonNull()
+                    ? response.get("label").getAsString() : "CLEAN";
+            String modelId = response.has("model_id") && !response.get("model_id").isJsonNull()
+                    ? response.get("model_id").getAsString() : "";
+            List<String> reasons = new ArrayList<>();
+            if (response.has("reasons") && response.get("reasons").isJsonArray()) {
+                response.getAsJsonArray("reasons").forEach(el -> {
+                    if (el.isJsonObject()) {
+                        JsonObject obj = el.getAsJsonObject();
+                        if (obj.has("label") && !obj.get("label").isJsonNull()) {
+                            reasons.add(obj.get("label").getAsString());
+                        } else if (obj.has("feature") && !obj.get("feature").isJsonNull()) {
+                            reasons.add(obj.get("feature").getAsString());
+                        }
+                    } else if (el.isJsonPrimitive()) {
+                        reasons.add(el.getAsString());
+                    }
+                });
+            }
+            return new me.everyone.oculusai.detection.sentinel.SentinelVerdict(
+                    prob, label, reasons, modelId, System.currentTimeMillis());
+        });
+    }
+
     public CompletableFuture<Double> predictCrystal(UUID player, Map<String, Double> features,
                                                     double[] ticks, int tickChannels) {
         JsonObject body = new JsonObject();
@@ -608,26 +650,6 @@ public final class ApiClient implements Service {
         }
         String trimmed = body.strip();
         return trimmed.length() <= 200 ? trimmed : trimmed.substring(0, 197) + "...";
-    }
-
-    public boolean sentinelModel() {
-        return sentinelModel;
-    }
-
-    public CompletableFuture<Double> predictSentinel(UUID player, Map<String, Double> features) {
-        JsonObject body = new JsonObject();
-        body.addProperty("uuid", player.toString());
-        JsonObject feat = new JsonObject();
-        for (Map.Entry<String, Double> entry : features.entrySet()) {
-            feat.addProperty(entry.getKey(), entry.getValue());
-        }
-        body.add("features", feat);
-        return post("/predict/sentinel", body).thenApply(response -> {
-            if (response == null || !response.has("probability")) {
-                return Double.NaN;
-            }
-            return response.get("probability").getAsDouble();
-        });
     }
 
     public boolean reachable() {

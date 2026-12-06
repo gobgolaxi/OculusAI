@@ -60,27 +60,19 @@ public final class ProfileCommand extends SubCommand {
         replyKey(sender, "player-cmd.line-windows", Map.of(
                 "windows", Integer.toString(data.windowsAnalysed())));
         replyKey(sender, "player-cmd.top-summary", Map.of("top", top.isEmpty() ? "—" : top));
-
-        var sentinel = data.sentinel();
-        boolean ru = "ru".equalsIgnoreCase(plugin.config().language());
-        if (!sentinel.hasEnoughData()) {
-            int have = sentinel.windowsEvaluated();
-            int need = me.everyone.oculusai.detection.sentinel.SentinelSchema.MIN_VERDICT_WINDOWS;
-            reply(sender, ru
-                    ? "<gray>Oculus Sentinel: <dark_gray>Недостаточно данных (" + have + "/" + need + ")"
-                    : "<gray>Oculus Sentinel: <dark_gray>Not enough data (" + have + "/" + need + ")");
+        var sentinel = data.sentinelVerdict();
+        if (sentinel != null) {
+            String color = switch (sentinel.label()) {
+                case "CHEAT" -> "<red>";
+                case "SUSPECT" -> "<gold>";
+                case "WATCH" -> "<yellow>";
+                default -> "<green>";
+            };
+            reply(sender, "<gray>Sentinel: " + color + sentinel.label()
+                    + " <white>(" + Msg.probability(sentinel.probability()) + ")"
+                    + (sentinel.topReasons().isEmpty() ? "" : " <dark_gray>[<gray>" + sentinel.reasonsSummary() + "<dark_gray>]"));
         } else {
-            double prob = sentinel.probability();
-            String verdictText;
-            if (prob >= 0.78D) {
-                verdictText = ru ? "<red>Высокий риск" : "<red>High risk";
-            } else if (prob >= 0.45D) {
-                verdictText = ru ? "<yellow>Под наблюдением" : "<yellow>Suspicious";
-            } else {
-                verdictText = ru ? "<green>Чистый" : "<green>Clean";
-            }
-            reply(sender, "<gray>Oculus Sentinel: <white><bold>" + Msg.probability(prob)
-                    + "</bold> <dark_gray>(" + verdictText + "<dark_gray>)");
+            reply(sender, "<gray>Sentinel: <dark_gray>—");
         }
     }
 

@@ -79,6 +79,9 @@ public final class CrystalDetection implements Service {
                 || plugin.api().excluded(player)) {
             return;
         }
+        if (plugin.sentinel() != null) {
+            plugin.sentinel().recordCrystalProb(data.uuid(), probability);
+        }
         data.crystal().applyProbability(probability,
                 plugin.config().suspicion(),
                 plugin.config().gain(),

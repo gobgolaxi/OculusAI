@@ -113,6 +113,8 @@ checks:
     confirmations: 1
     cooldown-ms: 2000
     test-only: false
+  sentinel:
+    enabled: true
 
 replay:
   enabled: true

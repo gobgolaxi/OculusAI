@@ -22,6 +22,9 @@ final class AimVerdict {
             return;
         }
         double probability = prediction.probability();
+        if (plugin.sentinel() != null) {
+            plugin.sentinel().recordAimProb(data.uuid(), probability);
+        }
         if (unstable) {
             data.rawProbability(probability);
             data.observeAimProbability(probability);

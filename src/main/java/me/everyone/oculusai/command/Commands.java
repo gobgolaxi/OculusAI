@@ -21,6 +21,7 @@ import me.everyone.oculusai.command.sub.ProbCommand;
 import me.everyone.oculusai.command.sub.ProfileCommand;
 import me.everyone.oculusai.command.sub.PunishCommand;
 import me.everyone.oculusai.command.sub.ReloadCommand;
+import me.everyone.oculusai.command.sub.SentinelCommand;
 import me.everyone.oculusai.command.sub.TestWorldCommand;
 import me.everyone.oculusai.command.sub.UpdateCommand;
 import me.everyone.oculusai.command.sub.VerboseCommand;
@@ -56,6 +57,7 @@ public final class Commands implements Service, CommandExecutor, TabCompleter {
         subCommands.add(PunishCommand.kick(plugin));
         subCommands.add(PunishCommand.ban(plugin));
         subCommands.add(new MlCommand(plugin));
+        subCommands.add(new SentinelCommand(plugin));
         subCommands.add(new NpcCommand(plugin));
         subCommands.add(new TestWorldCommand(plugin));
         subCommands.add(new ConnectCommand(plugin));

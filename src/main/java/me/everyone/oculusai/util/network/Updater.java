@@ -49,6 +49,7 @@ public final class Updater implements Service {
 
     private static final long MAX_BYTES = 30L * 1024L * 1024L;
     private static final long FIRST_CHECK_TICKS = 20L * 15L;
+    private static final long AUTO_CHECK_PERIOD_MS = 60_000L;
 
     private final OculusAI plugin;
     private final AtomicReference<String> staged = new AtomicReference<>();
@@ -77,8 +78,7 @@ public final class Updater implements Service {
             thread.setDaemon(true);
             return thread;
         });
-        long period = Math.max(1L, plugin.config().updateCheckHours()) * 20L * 60L * 60L;
-        task = plugin.worker().repeat(this::check, FIRST_CHECK_TICKS * 50L, period * 50L,
+        task = plugin.worker().repeat(this::check, FIRST_CHECK_TICKS * 50L, AUTO_CHECK_PERIOD_MS,
                 TimeUnit.MILLISECONDS);
     }
 
@@ -189,7 +189,7 @@ public final class Updater implements Service {
             boolean disabled = false;
             try {
                 // 1. Unregister commands bound to the old plugin instance
-                unregisterCommands(pm, oldPlugin);
+                unregisterCommands(server, pm, oldPlugin);
 
                 // 2. Disable the old plugin (unregisters all Bukkit & ProtocolLib listeners, tasks, threads)
                 pm.disablePlugin(oldPlugin);
@@ -215,10 +215,16 @@ public final class Updater implements Service {
                 fresh.onLoad();
                 pm.enablePlugin(fresh);
 
-                // 6. Sync command tree for online players
+                // 6. Sync command tree for server and all online players
                 try {
                     server.getClass().getMethod("syncCommands").invoke(server);
                 } catch (Throwable ignored) {
+                }
+                for (org.bukkit.entity.Player p : server.getOnlinePlayers()) {
+                    try {
+                        p.updateCommands();
+                    } catch (Throwable ignored) {
+                    }
                 }
 
                 // 7. ONLY AFTER new plugin is enabled: close old classloader and remove old JAR
@@ -261,16 +267,22 @@ public final class Updater implements Service {
     }
 
     @SuppressWarnings("unchecked")
-    private static void unregisterCommands(PluginManager pm, Plugin target) {
+    private static void unregisterCommands(Server server, PluginManager pm, Plugin target) {
         try {
-            Object manager = unwrapPluginManager(pm);
-            Field cmapField = findField(manager.getClass(), "commandMap");
-            if (cmapField == null) {
-                return;
+            Object cmap = null;
+            try {
+                cmap = server.getClass().getMethod("getCommandMap").invoke(server);
+            } catch (Throwable ignored) {
             }
-            cmapField.setAccessible(true);
-            Object cmap = cmapField.get(manager);
-            if (!(cmap instanceof SimpleCommandMap)) {
+            if (cmap == null) {
+                Object manager = unwrapPluginManager(pm);
+                Field cmapField = findField(manager.getClass(), "commandMap");
+                if (cmapField != null) {
+                    cmapField.setAccessible(true);
+                    cmap = cmapField.get(manager);
+                }
+            }
+            if (!(cmap instanceof SimpleCommandMap simpleMap)) {
                 return;
             }
             Field knownField = findField(cmap.getClass(), "knownCommands");
@@ -282,11 +294,15 @@ public final class Updater implements Service {
             if (known == null) {
                 return;
             }
+            String prefix = target.getName().toLowerCase(Locale.ROOT) + ":";
             Iterator<Map.Entry<String, Command>> it = known.entrySet().iterator();
             while (it.hasNext()) {
-                Command cmd = it.next().getValue();
-                if (cmd instanceof PluginCommand pcmd && pcmd.getPlugin() == target) {
-                    cmd.unregister((SimpleCommandMap) cmap);
+                Map.Entry<String, Command> entry = it.next();
+                Command cmd = entry.getValue();
+                boolean owned = (cmd instanceof PluginCommand pcmd && pcmd.getPlugin() == target)
+                        || entry.getKey().toLowerCase(Locale.ROOT).startsWith(prefix);
+                if (owned) {
+                    cmd.unregister(simpleMap);
                     it.remove();
                 }
             }

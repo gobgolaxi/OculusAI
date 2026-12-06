@@ -49,6 +49,7 @@ public final class ApiClient implements Service {
     private volatile Set<Integer> serviceSchemas = Set.of();
     private volatile Boolean predictWantsTicks;
     private volatile boolean crystalModel;
+    private volatile boolean sentinelModel;
     private volatile String servicePlan = "";
     private volatile String serviceModel = "";
     private volatile List<ModelChoice> allowedModels = List.of(
@@ -314,6 +315,8 @@ public final class ApiClient implements Service {
                     && response.get("predict_wants_ticks").getAsBoolean();
             crystalModel = response.has("crystal_model")
                     && response.get("crystal_model").getAsBoolean();
+            sentinelModel = response.has("sentinel_model")
+                    && response.get("sentinel_model").getAsBoolean();
             exclusions.update(response);
         });
     }
@@ -605,6 +608,26 @@ public final class ApiClient implements Service {
         }
         String trimmed = body.strip();
         return trimmed.length() <= 200 ? trimmed : trimmed.substring(0, 197) + "...";
+    }
+
+    public boolean sentinelModel() {
+        return sentinelModel;
+    }
+
+    public CompletableFuture<Double> predictSentinel(UUID player, Map<String, Double> features) {
+        JsonObject body = new JsonObject();
+        body.addProperty("uuid", player.toString());
+        JsonObject feat = new JsonObject();
+        for (Map.Entry<String, Double> entry : features.entrySet()) {
+            feat.addProperty(entry.getKey(), entry.getValue());
+        }
+        body.add("features", feat);
+        return post("/predict/sentinel", body).thenApply(response -> {
+            if (response == null || !response.has("probability")) {
+                return Double.NaN;
+            }
+            return response.get("probability").getAsDouble();
+        });
     }
 
     public boolean reachable() {

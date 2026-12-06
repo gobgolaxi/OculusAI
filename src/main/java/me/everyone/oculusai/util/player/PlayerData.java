@@ -66,6 +66,8 @@ public final class PlayerData {
     private final List<double[]> recordedTicks = new ArrayList<>();
     private final me.everyone.oculusai.detection.crystal.CrystalTimeline crystal =
             new me.everyone.oculusai.detection.crystal.CrystalTimeline();
+    private final me.everyone.oculusai.detection.sentinel.SentinelTracker sentinel =
+            new me.everyone.oculusai.detection.sentinel.SentinelTracker();
     private final me.everyone.oculusai.check.engine.CheckState checkState =
             new me.everyone.oculusai.check.engine.CheckState();
     private final List<String> recordedNames = new ArrayList<>();
@@ -227,6 +229,10 @@ public final class PlayerData {
 
     public me.everyone.oculusai.detection.crystal.CrystalTimeline crystal() {
         return crystal;
+    }
+
+    public me.everyone.oculusai.detection.sentinel.SentinelTracker sentinel() {
+        return sentinel;
     }
 
     public void noteSprint(boolean nowSprinting) {

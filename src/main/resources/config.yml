@@ -99,8 +99,8 @@ checks:
   hitbox:
     enabled: true
     max-distance: 6.0
-    # Maximum per-face tolerance; clamped to 0.03 blocks.
-    hitbox-margin: 0.03
+    # Maximum per-face tolerance; clamped to 0.45 blocks.
+    hitbox-margin: 0.28
     max-angle: 25.0
     debug: false
     cooldown-ms: 5000

@@ -859,22 +859,26 @@ public final class PacketCheckPipeline implements Service, Listener {
                 || plugin.bypass().isBypassed(attacker)) {
             return;
         }
+        PlayerData data = plugin.data().get(attacker);
+        if (data == null) {
+            return;
+        }
         if (combatReachA != null && combatReachA.enabled()) {
-            combatReachA.enforce(event);
-            if (event.isCancelled()) {
+            FlagContext reachFlag = combatReachA.checkReach(attacker, data, event.getEntity(), violations);
+            if (dispatchEventFlag(data, combatReachA, reachFlag)) {
+                event.setCancelled(true);
                 return;
             }
         }
         if (event.getCause() == EntityDamageEvent.DamageCause.ENTITY_ATTACK
-                && !allowsHitbox(attacker.getEyeLocation(), event.getEntity().getBoundingBox())) {
-            event.setCancelled(true);
-            return;
+                && combatHitboxA != null && combatHitboxA.enabled()) {
+            FlagContext hitboxFlag = combatHitboxA.checkHitbox(attacker, data, event.getEntity(), violations);
+            if (dispatchEventFlag(data, combatHitboxA, hitboxFlag)) {
+                event.setCancelled(true);
+                return;
+            }
         }
         if (combatWallA == null || !combatWallA.enabled()) {
-            return;
-        }
-        PlayerData data = plugin.data().get(attacker);
-        if (data == null) {
             return;
         }
         FlagContext flag = combatWallA.checkLineOfSight(attacker, data, event.getEntity(), violations);

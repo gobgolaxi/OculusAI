@@ -234,8 +234,8 @@ public final class Config implements Service {
         hitboxCheckEnabled = config.getBoolean("checks.hitbox.enabled", true);
         hitboxMaxDistance = Math.max(0.5D,
                 config.getDouble("checks.hitbox.max-distance", 6.0D));
-        hitboxMargin = config.getDouble("checks.hitbox.hitbox-margin", 0.03D);
-        hitboxMargin = Double.isFinite(hitboxMargin) ? Math.max(0.0D, Math.min(0.03D, hitboxMargin)) : 0.03D;
+        hitboxMargin = config.getDouble("checks.hitbox.hitbox-margin", 0.28D);
+        hitboxMargin = Double.isFinite(hitboxMargin) ? Math.max(0.0D, Math.min(0.45D, hitboxMargin)) : 0.28D;
         hitboxMaxAngle = Math.max(0.0D, Math.min(45.0D,
                 config.getDouble("checks.hitbox.max-angle", 25.0D)));
         hitboxDebug = config.getBoolean("checks.hitbox.debug", false);

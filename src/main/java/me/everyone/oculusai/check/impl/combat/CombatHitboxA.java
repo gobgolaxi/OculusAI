@@ -1,5 +1,6 @@
 package me.everyone.oculusai.check.impl.combat;
 
+import java.util.Locale;
 import me.everyone.oculusai.OculusAI;
 import me.everyone.oculusai.check.engine.CheckCategory;
 import me.everyone.oculusai.check.engine.CheckState;
@@ -9,12 +10,22 @@ import me.everyone.oculusai.check.engine.PacketFrame;
 import me.everyone.oculusai.check.engine.ViolationTracker;
 import me.everyone.oculusai.util.player.MeleeHitbox;
 import me.everyone.oculusai.util.player.PlayerData;
+import org.bukkit.GameMode;
 import org.bukkit.Location;
+import org.bukkit.entity.Entity;
 import org.bukkit.entity.Player;
 import org.bukkit.util.BoundingBox;
 
-/** Cancels missed look rays without assigning cheating violations from latency-sensitive geometry. */
+/**
+ * CombatHitbox (A) — Sprint/latency-tolerant look-ray vs hitbox check.
+ * Flags and cancels blatant hitbox-expanded or off-ray melee hits while allowing
+ * normal sprint/strafe desync.
+ */
 public final class CombatHitboxA extends PacketCheck {
+
+    private static final double MIN_SPRINT_SAFE_MARGIN = 0.26D;
+    private static final double SPRINT_EXTRA_MARGIN = 0.08D;
+
     public CombatHitboxA(OculusAI plugin) {
         super(plugin, CheckCategory.COMBAT, "CombatHitbox", "A");
     }
@@ -29,14 +40,63 @@ public final class CombatHitboxA extends PacketCheck {
         return plugin.config().checkHitboxTestOnly();
     }
 
+    @Override
+    public double defaultBufferThreshold() {
+        return 2.0D;
+    }
+
+    @Override
+    public double defaultBufferDecay() {
+        return 0.5D;
+    }
+
+    @Override
+    public int defaultMaxVl() {
+        return 8;
+    }
+
     public boolean allows(Location eye, BoundingBox target) {
-        return !enabled() || testOnly() || MeleeHitbox.intersects(eye, target, plugin.config().hitboxMargin());
+        double margin = Math.max(MIN_SPRINT_SAFE_MARGIN, plugin.config().hitboxMargin());
+        return !enabled() || testOnly() || MeleeHitbox.intersects(eye, target, margin);
+    }
+
+    public FlagContext checkHitbox(
+            Player attacker,
+            PlayerData data,
+            Entity victim,
+            ViolationTracker tracker
+    ) {
+        if (attacker == null || victim == null || attacker.equals(victim)
+                || attacker.getGameMode() == GameMode.CREATIVE) {
+            return null;
+        }
+        if (!attacker.getWorld().equals(victim.getWorld())) {
+            return null;
+        }
+
+        double margin = Math.max(MIN_SPRINT_SAFE_MARGIN, plugin.config().hitboxMargin());
+        if (attacker.isSprinting() || victim.getVelocity().lengthSquared() > 0.01D) {
+            margin = Math.min(MeleeHitbox.MAX_MARGIN, margin + SPRINT_EXTRA_MARGIN);
+        }
+
+        if (!MeleeHitbox.intersects(attacker.getEyeLocation(), victim.getBoundingBox(), margin, MeleeHitbox.MAX_RAY_LENGTH)) {
+            return flag(
+                    data,
+                    tracker,
+                    1.0D,
+                    String.format(Locale.US, "hitbox_miss target=%s margin=%.2f", victim.getName(), margin),
+                    true,
+                    false
+            );
+        }
+
+        reward(data, tracker);
+        return null;
     }
 
     @Override
     public FlagContext onPacket(Player player, PlayerData data, CheckState state,
                                 PacketFrame frame, ViolationTracker tracker) {
-        // Use the real target hitbox at damage time; packet snapshots are not synchronized.
         return null;
     }
 }

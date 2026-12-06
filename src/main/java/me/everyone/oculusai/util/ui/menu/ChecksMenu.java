@@ -1,5 +1,6 @@
 package me.everyone.oculusai.util.ui.menu;
 
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -13,10 +14,19 @@ import org.bukkit.inventory.ItemStack;
 public final class ChecksMenu extends Menu {
 
     private static final int SLOT_HEADER = 4;
+    private static final int SLOT_PREV = 38;
     private static final int SLOT_BACK = 40;
+    private static final int SLOT_NEXT = 42;
+
+    private int page;
 
     public ChecksMenu(OculusAI plugin, Player viewer) {
+        this(plugin, viewer, 0);
+    }
+
+    public ChecksMenu(OculusAI plugin, Player viewer, int page) {
         super(plugin, viewer);
+        this.page = Math.max(0, page);
     }
 
     @Override
@@ -37,18 +47,32 @@ public final class ChecksMenu extends Menu {
     @Override
     protected void build() {
         List<Check> checks = plugin.checks().all();
-        set(SLOT_HEADER, item(Material.COMPARATOR, plugin.lang().text("checks-menu.header"),
-                List.of(
-                        plugin.lang().text("checks-menu.registered",
-                                Map.of("value", Integer.toString(checks.size()))),
-                        plugin.lang().text(plugin.config().analysisEnabled()
-                                ? "checks-menu.analysis-on" : "checks-menu.analysis-off"),
-                        "",
-                        plugin.lang().text("checks-menu.hint"))));
+        int[] gridSlots = grid();
+        int perPage = gridSlots.length;
+        int totalPages = Math.max(1, (checks.size() + perPage - 1) / perPage);
+        if (page >= totalPages) {
+            page = totalPages - 1;
+        }
+        int start = page * perPage;
+        int end = Math.min(checks.size(), start + perPage);
+        List<Check> slice = checks.subList(start, end);
 
-        int[] slots = checks.size() <= 7 ? centred(2, checks.size()) : grid();
-        for (int i = 0; i < checks.size() && i < slots.length; i++) {
-            Check check = checks.get(i);
+        List<String> headerLore = new ArrayList<>();
+        headerLore.add(plugin.lang().text("checks-menu.registered",
+                Map.of("value", Integer.toString(checks.size()))));
+        headerLore.add(plugin.lang().text(plugin.config().analysisEnabled()
+                ? "checks-menu.analysis-on" : "checks-menu.analysis-off"));
+        if (totalPages > 1) {
+            headerLore.add("&7Page &f" + (page + 1) + "&8/&7" + totalPages);
+        }
+        headerLore.add("");
+        headerLore.add(plugin.lang().text("checks-menu.hint"));
+
+        set(SLOT_HEADER, item(Material.COMPARATOR, plugin.lang().text("checks-menu.header"), headerLore));
+
+        int[] slots = (totalPages == 1 && slice.size() <= 7) ? centred(2, slice.size()) : gridSlots;
+        for (int i = 0; i < slice.size() && i < slots.length; i++) {
+            Check check = slice.get(i);
             boolean enabled = enabled(check);
             ItemStack icon = item(icon(check),
                     heading(displayName(check)),
@@ -68,6 +92,25 @@ public final class ChecksMenu extends Menu {
         if (checks.isEmpty()) {
             set(22, item(Material.BARRIER, plugin.lang().text("checks-menu.empty"),
                     List.of(plugin.lang().text("checks-menu.empty-hint"))));
+        }
+
+        if (page > 0) {
+            button(SLOT_PREV, item(Material.ARROW,
+                    heading("« " + page + "/" + totalPages),
+                    List.of("&7← " + (page) + "/" + totalPages)),
+                    () -> {
+                        page--;
+                        refresh();
+                    });
+        }
+        if (page + 1 < totalPages) {
+            button(SLOT_NEXT, item(Material.ARROW,
+                    heading((page + 2) + "/" + totalPages + " »"),
+                    List.of("&7→ " + (page + 2) + "/" + totalPages)),
+                    () -> {
+                        page++;
+                        refresh();
+                    });
         }
 
         button(SLOT_BACK, item(Material.ARROW, plugin.lang().text("checks-menu.back"),

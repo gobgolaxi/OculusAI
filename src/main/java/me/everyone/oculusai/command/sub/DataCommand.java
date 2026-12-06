@@ -18,7 +18,7 @@ public final class DataCommand extends SubCommand {
 
     public DataCommand(OculusAI plugin) {
         super(plugin, "data", List.of("dataset"), "oculusai.data",
-                "/ai ml data add|rem|train|stop|list ...", "Record and label training data.", false);
+                "/ai ml data add|rem|collect|stop|list ...", "Record and label training data.", false);
     }
 
     @Override
@@ -31,7 +31,7 @@ public final class DataCommand extends SubCommand {
         switch (args[0].toLowerCase(Locale.ROOT)) {
             case "add" -> add(sender, args);
             case "rem", "remove" -> remove(sender, args);
-            case "train", "start" -> start(sender, args);
+            case "collect", "start" -> start(sender, args);
             case "stop" -> stop(sender);
             case "list" -> list(sender);
             case "delete" -> delete(sender, args);
@@ -55,7 +55,7 @@ public final class DataCommand extends SubCommand {
         reply(sender, "<white>Signed up <accent>" + data.name() + "<white> as <accent>" + label
                 + "<white>." + (plugin.datasets().collecting()
                 ? " <white>Recording already running, they joined it."
-                : " <white>Start with <accent>/ai ml data train<white>."));
+                : " <white>Start with <accent>/ai ml data collect<white>."));
     }
 
     private void remove(CommandSender sender, String[] args) {
@@ -78,7 +78,7 @@ public final class DataCommand extends SubCommand {
         if (args.length > 1) {
             schema = DatasetStore.parseSchema(args[1]);
             if (schema == -1) {
-                reply(sender, "<white>Usage: <accent>/ai ml data train [both|old|new|auto]");
+                reply(sender, "<white>Usage: <accent>/ai ml data collect [both|old|new|auto]");
                 return;
             }
         }
@@ -201,12 +201,12 @@ public final class DataCommand extends SubCommand {
         reply(sender, "<accent>1. <white>Sign the cast up:");
         reply(sender, "   <accent>/ai ml data add cheater &lt;player&gt;");
         reply(sender, "   <accent>/ai ml data add legit &lt;player&gt;");
-        reply(sender, "<accent>2. <white>Run it: <accent>/ai ml data train <white>... they fight ... <accent>/ai ml data stop");
+        reply(sender, "<accent>2. <white>Run it: <accent>/ai ml data collect <white>... they fight ... <accent>/ai ml data stop");
         reply(sender, "   <white>Stopping sends every capture to the service straight away.");
         reply(sender, "   <white>By default one capture becomes two sessions, one per schema:");
         reply(sender, "   <accent>old<white> is the window columns, which the column models read;");
         reply(sender, "   <accent>new<white> is those plus the raw ticks, which the trajectory model reads.");
-        reply(sender, "   <white>Name one - <accent>/ai ml data train old<white> - only to record just it.");
+        reply(sender, "   <white>Name one - <accent>/ai ml data collect old<white> - only to record just it.");
         reply(sender, "   <white>Two or three short sessions per player beats one long one.");
         reply(sender, "<white>Also: <accent>list<white>, <accent>rem &lt;player&gt;<white> (off the roster),");
         reply(sender, "<white><accent>delete cheater|legit &lt;player&gt;<white> (drop stored data).");
@@ -216,12 +216,12 @@ public final class DataCommand extends SubCommand {
     @Override
     public List<String> complete(CommandSender sender, String[] args) {
         if (args.length == 1) {
-            List<String> options = new ArrayList<>(List.of("add", "rem", "train", "stop", "list", "delete"));
+            List<String> options = new ArrayList<>(List.of("add", "rem", "collect", "stop", "list", "delete"));
             options.removeIf(option -> !option.startsWith(args[0].toLowerCase(Locale.ROOT)));
             return options;
         }
 
-        if (args.length == 2 && (args[0].equalsIgnoreCase("train") || args[0].equalsIgnoreCase("start"))) {
+        if (args.length == 2 && (args[0].equalsIgnoreCase("collect") || args[0].equalsIgnoreCase("start"))) {
             List<String> versions = new ArrayList<>(List.of("both", "old", "new", "auto"));
             versions.removeIf(version -> !version.startsWith(args[1].toLowerCase(Locale.ROOT)));
             return versions;

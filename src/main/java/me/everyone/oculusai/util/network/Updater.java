@@ -188,8 +188,8 @@ public final class Updater implements Service {
         plugin.mainThread().run(() -> {
             boolean disabled = false;
             try {
-                // 1. Unregister commands bound to the old plugin instance
-                unregisterCommands(server, pm, oldPlugin);
+                // 1. Capture & unregister commands bound to the old plugin instance
+                java.util.List<PluginCommand> oldCommands = unregisterCommands(server, pm, oldPlugin);
 
                 // 2. Disable the old plugin (unregisters all Bukkit & ProtocolLib listeners, tasks, threads)
                 pm.disablePlugin(oldPlugin);
@@ -214,6 +214,9 @@ public final class Updater implements Service {
                 }
                 fresh.onLoad();
                 pm.enablePlugin(fresh);
+
+                // 5b. Rebind any cached Brigadier PluginCommand wrappers to the new live plugin instance
+                rebindOldCommands(oldCommands, fresh);
 
                 // 6. Sync command tree for server and all online players
                 try {
@@ -267,7 +270,8 @@ public final class Updater implements Service {
     }
 
     @SuppressWarnings("unchecked")
-    private static void unregisterCommands(Server server, PluginManager pm, Plugin target) {
+    private static java.util.List<PluginCommand> unregisterCommands(Server server, PluginManager pm, Plugin target) {
+        java.util.List<PluginCommand> captured = new java.util.ArrayList<>();
         try {
             Object cmap = null;
             try {
@@ -283,34 +287,60 @@ public final class Updater implements Service {
                 }
             }
             if (!(cmap instanceof SimpleCommandMap simpleMap)) {
-                return;
+                return captured;
             }
             Field knownField = findField(cmap.getClass(), "knownCommands");
             if (knownField == null) {
-                return;
+                return captured;
             }
             knownField.setAccessible(true);
             Map<String, Command> known = (Map<String, Command>) knownField.get(cmap);
             if (known == null) {
-                return;
+                return captured;
             }
             String prefix = target.getName().toLowerCase(Locale.ROOT) + ":";
             java.util.Set<String> removedLabels = new java.util.HashSet<>();
-            Iterator<Map.Entry<String, Command>> it = known.entrySet().iterator();
-            while (it.hasNext()) {
-                Map.Entry<String, Command> entry = it.next();
+            for (Map.Entry<String, Command> entry : new java.util.ArrayList<>(known.entrySet())) {
                 Command cmd = entry.getValue();
                 boolean owned = (cmd instanceof PluginCommand pcmd && pcmd.getPlugin() == target)
                         || entry.getKey().toLowerCase(Locale.ROOT).startsWith(prefix);
                 if (owned) {
+                    if (cmd instanceof PluginCommand pcmd && !captured.contains(pcmd)) {
+                        captured.add(pcmd);
+                    }
                     removedLabels.add(entry.getKey().toLowerCase(Locale.ROOT));
                     cmd.unregister(simpleMap);
-                    it.remove();
+                    known.remove(entry.getKey());
                 }
             }
-            // Paper 1.21+: purge cached Brigadier CommandNodes from BOTH NMS Commands dispatcher AND PaperCommands
             if (!removedLabels.isEmpty()) {
                 purgeBrigadierNodes(server, removedLabels);
+            }
+        } catch (Exception error) {
+            server.getLogger().log(java.util.logging.Level.WARNING,
+                    "[OculusAI] Could not unregister commands before live update", error);
+        }
+        return captured;
+    }
+
+    private static void rebindOldCommands(java.util.List<PluginCommand> oldCommands, Plugin fresh) {
+        if (oldCommands == null || oldCommands.isEmpty() || !(fresh instanceof org.bukkit.plugin.java.JavaPlugin jp)) {
+            return;
+        }
+        try {
+            Field ownerField = findField(PluginCommand.class, "owningPlugin");
+            if (ownerField != null) {
+                ownerField.setAccessible(true);
+            }
+            for (PluginCommand oldCmd : oldCommands) {
+                PluginCommand freshCmd = jp.getCommand(oldCmd.getName());
+                if (ownerField != null) {
+                    ownerField.set(oldCmd, fresh);
+                }
+                if (freshCmd != null) {
+                    oldCmd.setExecutor(freshCmd.getExecutor());
+                    oldCmd.setTabCompleter(freshCmd.getTabCompleter());
+                }
             }
         } catch (Throwable ignored) {
         }

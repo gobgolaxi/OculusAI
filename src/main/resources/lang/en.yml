@@ -61,7 +61,7 @@ dashboard:
     stored: "<white>Stored: <accent>%value%"
   cheater:
     name: "<white>Cheater windows"
-    line1: "<white>Recorded with <accent>/ai ml data train"
+    line1: "<white>Recorded with <accent>/ai ml data collect"
     line2: "<white>then committed with <accent>add cheater"
   legit:
     name: "<white>Legit windows"
@@ -157,7 +157,7 @@ sessions:
   title: "Datasets"
   empty:
     name: "<white>No sessions"
-    line1: "<white>Record one with <accent>/ai ml data train "
+    line1: "<white>Record one with <accent>/ai ml data collect "
     line2: "<white>then commit it with <accent>/ai ml data add ..."
   previous: "<white>← Back"
   next: "<white>Next →"

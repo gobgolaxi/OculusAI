@@ -49,7 +49,12 @@ final class HudFormat {
         return Msg.parse(prefix
                 + "<gray>@<gradient:#ffffff:#a1a1aa>" + target.name() + "</gradient> "
                 + "<dark_gray>[<white><bold>" + have + "</bold><dark_gray>/<gray>" + need
-                + " <yellow>collecting<dark_gray>]");
+                + " " + collectingText(plugin) + "<dark_gray>]");
+    }
+
+    private static String collectingText(OculusAI plugin) {
+        var theme = plugin.theme().current();
+        return "<gradient:" + theme.primary() + ":" + theme.secondary() + ">collecting</gradient>";
     }
 
     static String actionBarForTarget(OculusAI plugin, PlayerData target) {
@@ -68,11 +73,6 @@ final class HudFormat {
         }
         double fraction = target.buffer() / plugin.config().bufferMax();
         if (!target.analysing(staleMs)) {
-            int have = target.windowSampleCount();
-            int need = plugin.config().windowTicks();
-            if (have > 0 && have < need) {
-                return collectingLine(plugin, target, false);
-            }
             return Msg.parse(prefix + STALE_BODY,
                     placeholders(plugin, target, fraction, 10, Map.of("trend", "-----")));
         }
@@ -96,11 +96,6 @@ final class HudFormat {
         }
         double fraction = target.buffer() / plugin.config().bufferMax();
         if (!target.analysing(staleMs)) {
-            int have = target.windowSampleCount();
-            int need = plugin.config().windowTicks();
-            if (have > 0 && have < need) {
-                return collectingLine(plugin, target, false);
-            }
             return Msg.parse(prefix + STALE_BODY,
                     placeholders(plugin, target, fraction, 10, Map.of("trend", "-----")));
         }
@@ -131,7 +126,7 @@ final class HudFormat {
                 builder.append("<gray>@<gradient:#ffffff:#a1a1aa>").append(target.name()).append("</gradient> ");
                 builder.append("<dark_gray>[<white><bold>").append(have)
                         .append("</bold><dark_gray>/<gray>").append(need)
-                        .append(" <yellow>collecting<dark_gray>]");
+                        .append(" ").append(collectingText(plugin)).append("<dark_gray>]");
                 first = false;
                 continue;
             }

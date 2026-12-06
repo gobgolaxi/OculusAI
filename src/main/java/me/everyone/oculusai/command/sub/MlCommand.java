@@ -32,7 +32,7 @@ public final class MlCommand extends SubCommand {
     public void execute(CommandSender sender, String[] args) {
         if (args.length == 0) {
             if (canUseDatasets(sender)) {
-                reply(sender, "<white>Usage: <accent>/ai ml data add|train|stop|rem|list");
+                reply(sender, "<white>Usage: <accent>/ai ml data add|collect|stop|rem|list");
                 reply(sender, "<white>Dataset: <accent>/ai ml datatype default|crystal|both");
             }
             reply(sender, "<white>Model: <accent>/ai ml change [model]");
@@ -63,7 +63,7 @@ public final class MlCommand extends SubCommand {
         if (action.equals("data") || action.equals("default") || action.equals("crystal")) {
             String selected = action.equals("data") ? type : action;
             if (rest.length == 0) {
-                reply(sender, "<white>Usage: <accent>/ai ml data add|train|stop|rem|list");
+                reply(sender, "<white>Usage: <accent>/ai ml data add|collect|stop|rem|list");
                 return;
             }
             if (selected.equals("crystal") && rest[0].equalsIgnoreCase("delete")) {

@@ -61,7 +61,7 @@ dashboard:
     stored: "<white>Сохранено: <accent>%value%"
   cheater:
     name: "<white>Окна читеров"
-    line1: "<white>Записываются через <accent>/ai ml data train"
+    line1: "<white>Записываются через <accent>/ai ml data collect"
     line2: "<white>потом коммитятся как <accent>add cheater"
   legit:
     name: "<white>Окна легитов"
@@ -157,7 +157,7 @@ sessions:
   title: "Datasets"
   empty:
     name: "<white>Сессий нет"
-    line1: "<white>Запиши одну через <accent>/ai ml data train "
+    line1: "<white>Запиши одну через <accent>/ai ml data collect "
     line2: "<white>потом закоммить через <accent>/ai ml data add ..."
   previous: "<white>← Назад"
   next: "<white>Вперёд →"

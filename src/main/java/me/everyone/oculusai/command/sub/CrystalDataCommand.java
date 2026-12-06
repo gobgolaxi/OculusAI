@@ -13,11 +13,11 @@ import org.bukkit.command.CommandSender;
 
 public final class CrystalDataCommand extends SubCommand {
 
-    private static final List<String> ACTIONS = List.of("add", "rem", "train", "stop", "list");
+    private static final List<String> ACTIONS = List.of("add", "rem", "collect", "stop", "list");
 
     public CrystalDataCommand(OculusAI plugin) {
         super(plugin, "datacrystal", List.of("crystaldata"), "oculusai.data",
-                "/ai ml crystal add|rem|train|stop|list",
+                "/ai ml crystal add|rem|collect|stop|list",
                 "Record the crystal PvP dataset (CrystalAura, AutoCrystal).", false);
     }
 
@@ -31,7 +31,7 @@ public final class CrystalDataCommand extends SubCommand {
         switch (action) {
             case "add" -> add(sender, args);
             case "rem", "remove" -> remove(sender, args);
-            case "train", "start" -> start(sender);
+            case "collect", "start" -> start(sender);
             case "stop" -> stop(sender);
             case "list" -> list(sender);
             default -> replyKey(sender, "crystal-data.usage");

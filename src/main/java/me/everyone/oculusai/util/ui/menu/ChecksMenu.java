@@ -91,7 +91,6 @@ public final class ChecksMenu extends Menu {
             case "aim" -> "neuro";
             case "crystal" -> "neuro_crystal";
             case "crystalpredict" -> "crystal_predict";
-            case "hitbox" -> "hitboxes";
             default -> check.id().toLowerCase(Locale.ROOT);
         };
     }

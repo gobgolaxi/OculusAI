@@ -176,14 +176,14 @@ public final class Updater implements Service {
         if (currentJar == null || !reloading.compareAndSet(false, true)) {
             return;
         }
-        // Capture all JDK/Bukkit references before disabling the old plugin & closing its classloader
+        // Capture all JDK/Bukkit references before disabling the old plugin
         final Server server = plugin.getServer();
         final Logger log = server.getLogger();
         final PluginManager pm = server.getPluginManager();
         final Plugin oldPlugin = plugin;
         final String pluginName = oldPlugin.getName();
         final ClassLoader oldLoader = oldPlugin.getClass().getClassLoader();
-        final Path pluginsDir = currentJar.getParent();
+        final Path pluginsDir = resolvePluginsDir(server, currentJar);
 
         plugin.mainThread().run(() -> {
             boolean disabled = false;
@@ -195,44 +195,47 @@ public final class Updater implements Service {
                 pm.disablePlugin(oldPlugin);
                 disabled = true;
 
-                // 3. Remove old plugin entry from PluginManager internal maps/lists
-                removeFromPluginManager(pm, oldPlugin, pluginName);
+                // 3. Remove old plugin from SimplePluginManager, PaperPluginInstanceManager, LaunchEntryPointHandler & ClassLoaderStorage
+                removeFromPluginManagers(pm, oldPlugin, pluginName, oldLoader);
 
-                // 4. Close the old JAR classloader so OS (especially Windows) releases the file lock
+                // 4. Write new JAR to a clean versioned file in plugins/ BEFORE closing oldLoader
+                //    so if loadPlugin ever fails, oldPlugin can still be safely re-enabled!
+                Path targetPath = pluginsDir.resolve("OculusAI-" + newest + ".jar");
+                if (targetPath.toAbsolutePath().normalize().equals(currentJar.toAbsolutePath().normalize())) {
+                    targetPath = pluginsDir.resolve("OculusAI-" + newest + "-live.jar");
+                }
+                Files.copy(stagedJar, targetPath, StandardCopyOption.REPLACE_EXISTING);
+                Files.deleteIfExists(stagedJar);
+
+                // 5. Load & enable the new plugin JAR live
+                Plugin fresh = pm.loadPlugin(targetPath.toFile());
+                if (fresh == null) {
+                    throw new IllegalStateException("PluginManager.loadPlugin returned null for " + targetPath.getFileName());
+                }
+                fresh.onLoad();
+                pm.enablePlugin(fresh);
+
+                // 6. Sync command tree for online players
+                try {
+                    server.getClass().getMethod("syncCommands").invoke(server);
+                } catch (Throwable ignored) {
+                }
+
+                // 7. ONLY AFTER new plugin is enabled: close old classloader and remove old JAR
                 if (oldLoader instanceof URLClassLoader ucl) {
                     try {
                         ucl.close();
                     } catch (IOException ignored) {
                     }
                 }
-                System.gc();
-
-                // 5. Replace the plugin JAR (or load side-by-side if old JAR is still locked on Windows)
-                File targetFile;
                 try {
-                    Files.copy(stagedJar, currentJar, StandardCopyOption.REPLACE_EXISTING);
-                    Files.deleteIfExists(stagedJar);
-                    targetFile = currentJar.toFile();
+                    if (!currentJar.toAbsolutePath().normalize().equals(targetPath.toAbsolutePath().normalize())
+                            && currentJar.getParent() != null
+                            && currentJar.getParent().toAbsolutePath().normalize().equals(pluginsDir.toAbsolutePath().normalize())) {
+                        Files.deleteIfExists(currentJar);
+                    }
                 } catch (IOException locked) {
-                    Path sideBySide = pluginsDir.resolve("OculusAI-" + newest + ".jar");
-                    Files.copy(stagedJar, sideBySide, StandardCopyOption.REPLACE_EXISTING);
-                    Files.deleteIfExists(stagedJar);
                     currentJar.toFile().deleteOnExit();
-                    targetFile = sideBySide.toFile();
-                }
-
-                // 6. Load & enable the new plugin JAR live
-                Plugin fresh = pm.loadPlugin(targetFile);
-                if (fresh == null) {
-                    throw new IllegalStateException("PluginManager.loadPlugin returned null for " + targetFile.getName());
-                }
-                fresh.onLoad();
-                pm.enablePlugin(fresh);
-
-                // 7. Sync command tree for online players
-                try {
-                    server.getClass().getMethod("syncCommands").invoke(server);
-                } catch (Throwable ignored) {
                 }
 
                 log.info("[OculusAI] Auto-updated and hot-reloaded to v" + newest + " live without restart.");
@@ -247,6 +250,14 @@ public final class Updater implements Service {
                 }
             }
         });
+    }
+
+    private static Path resolvePluginsDir(Server server, Path currentJar) {
+        File updateFolder = server.getUpdateFolderFile();
+        if (updateFolder != null && updateFolder.getParentFile() != null) {
+            return updateFolder.getParentFile().toPath();
+        }
+        return currentJar.getParent();
     }
 
     @SuppressWarnings("unchecked")
@@ -284,9 +295,90 @@ public final class Updater implements Service {
     }
 
     @SuppressWarnings("unchecked")
-    private static void removeFromPluginManager(PluginManager pm, Plugin target, String name) {
+    private static void removeFromPluginManagers(PluginManager pm, Plugin target, String name, ClassLoader oldLoader) {
+        // 1. Clean Bukkit SimplePluginManager directly
+        cleanManagerFields(pm, target, name);
+
+        // 2. Clean Paper 1.20.5+ / 1.21+ PaperPluginManagerImpl & PaperPluginInstanceManager
         try {
-            Object manager = unwrapPluginManager(pm);
+            Class<?> paperPmCls = Class.forName("io.papermc.paper.plugin.manager.PaperPluginManagerImpl");
+            Object paperPm = paperPmCls.getMethod("getInstance").invoke(null);
+            if (paperPm != null) {
+                Field instField = findField(paperPm.getClass(), "instanceManager");
+                if (instField != null) {
+                    instField.setAccessible(true);
+                    Object inst = instField.get(paperPm);
+                    if (inst != null) {
+                        cleanManagerFields(inst, target, name);
+                        // Remove plugin node from Paper's dependencyTree graph
+                        try {
+                            Object graph = inst.getClass().getMethod("getDependencyGraph").invoke(inst);
+                            if (graph != null) {
+                                graph.getClass().getMethod("removeNode", Object.class).invoke(graph, name);
+                            }
+                        } catch (Throwable ignored) {
+                        }
+                    }
+                }
+            }
+        } catch (Throwable ignored) {
+        }
+
+        // 3. Clean Paper LaunchEntryPointHandler provider storage (prevents "duplicate plugin identifier")
+        try {
+            Class<?> handlerCls = Class.forName("io.papermc.paper.plugin.entrypoint.LaunchEntryPointHandler");
+            Object handler = handlerCls.getField("INSTANCE").get(null);
+            if (handler != null) {
+                Object storageMap = handlerCls.getMethod("getStorage").invoke(handler);
+                if (storageMap instanceof Map<?, ?> map) {
+                    for (Object storage : map.values()) {
+                        if (storage == null) {
+                            continue;
+                        }
+                        try {
+                            Object providers = storage.getClass().getMethod("getRegisteredProviders").invoke(storage);
+                            if (providers instanceof java.util.Collection<?> col) {
+                                Iterator<?> it = col.iterator();
+                                while (it.hasNext()) {
+                                    Object provider = it.next();
+                                    try {
+                                        Object meta = provider.getClass().getMethod("getMeta").invoke(provider);
+                                        if (meta != null) {
+                                            String pName = String.valueOf(meta.getClass().getMethod("getName").invoke(meta));
+                                            if (name.equalsIgnoreCase(pName)) {
+                                                it.remove();
+                                            }
+                                        }
+                                    } catch (Throwable ignored) {
+                                    }
+                                }
+                            }
+                        } catch (Throwable ignored) {
+                        }
+                    }
+                }
+            }
+        } catch (Throwable ignored) {
+        }
+
+        // 4. Unregister old ConfiguredPluginClassLoader from PaperClassLoaderStorage
+        try {
+            Class<?> clStorageCls = Class.forName("io.papermc.paper.plugin.provider.classloader.PaperClassLoaderStorage");
+            Object clStorage = clStorageCls.getMethod("instance").invoke(null);
+            if (clStorage != null) {
+                for (java.lang.reflect.Method m : clStorage.getClass().getMethods()) {
+                    if (m.getName().equals("unregisterClassloader") && m.getParameterCount() == 1) {
+                        m.invoke(clStorage, oldLoader);
+                        break;
+                    }
+                }
+            }
+        } catch (Throwable ignored) {
+        }
+    }
+
+    private static void cleanManagerFields(Object manager, Plugin target, String name) {
+        try {
             Field pluginsField = findField(manager.getClass(), "plugins");
             if (pluginsField != null) {
                 pluginsField.setAccessible(true);

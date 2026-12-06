@@ -1,6 +1,7 @@
 package me.everyone.oculusai.util.ui.menu;
 
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import me.everyone.oculusai.OculusAI;
 import me.everyone.oculusai.check.Check;
@@ -50,8 +51,7 @@ public final class ChecksMenu extends Menu {
             Check check = checks.get(i);
             boolean enabled = enabled(check);
             ItemStack icon = item(icon(check),
-                    heading(org.bukkit.ChatColor.stripColor(plugin.lang().textOr(
-                            "check.name." + check.id(), check.id()))),
+                    heading(displayName(check)),
                     List.of(
                             plugin.lang().text(enabled
                                     ? "checks-menu.state-on" : "checks-menu.state-off"),
@@ -86,14 +86,17 @@ public final class ChecksMenu extends Menu {
         refresh();
     }
 
-    private Material icon(Check check) {
-        return switch (check.id()) {
-            case "wall" -> Material.IRON_DOOR;
-            case "aim" -> Material.ENDER_EYE;
-            case "hitbox" -> Material.ARMOR_STAND;
-            case "crystal" -> Material.END_CRYSTAL;
-            case "crystalpredict" -> Material.FIRE_CHARGE;
-            default -> Material.PAPER;
+    private String displayName(Check check) {
+        return switch (check.id().toLowerCase(Locale.ROOT)) {
+            case "aim" -> "neuro";
+            case "crystal" -> "neuro_crystal";
+            case "crystalpredict" -> "crystal_predict";
+            case "hitbox" -> "hitboxes";
+            default -> check.id().toLowerCase(Locale.ROOT);
         };
+    }
+
+    private Material icon(Check check) {
+        return Material.PAPER;
     }
 }

@@ -1,0 +1,206 @@
+package me.everyone.oculusai.check.impl.combat;
+
+import java.util.Locale;
+import me.everyone.oculusai.OculusAI;
+import me.everyone.oculusai.check.engine.CheckCategory;
+import me.everyone.oculusai.check.engine.CheckState;
+import me.everyone.oculusai.check.engine.FlagContext;
+import me.everyone.oculusai.check.engine.PacketCheck;
+import me.everyone.oculusai.check.engine.PacketFrame;
+import me.everyone.oculusai.check.engine.ViolationTracker;
+import me.everyone.oculusai.check.engine.WorldProbe;
+import me.everyone.oculusai.util.player.PlayerData;
+import org.bukkit.Location;
+import org.bukkit.Material;
+import org.bukkit.World;
+import org.bukkit.entity.Entity;
+import org.bukkit.entity.Player;
+import org.bukkit.util.BoundingBox;
+
+/**
+ * CombatWall (A) — Multi-ray 3D DDA line-of-sight check.
+ * Traces up to 7 rays from the attacker's eye to the victim's actual BoundingBox
+ * (center, head, feet, and 4 body corners) using zero-allocation 3D voxel DDA.
+ * Early-exits on the first unobstructed ray; flags & cancels only when ALL 7 rays
+ * are blocked by full solid occluding walls.
+ */
+public final class CombatWallA extends PacketCheck {
+
+    private static final double MIN_DIST_SQ = 1.44D; // 1.2 blocks (skip point-blank)
+    private static final double BOX_INSET = 0.04D;
+
+    public CombatWallA(OculusAI plugin) {
+        super(plugin, CheckCategory.COMBAT, "CombatWall", "A");
+    }
+
+    @Override
+    public double defaultBufferThreshold() {
+        return 1.0D;
+    }
+
+    @Override
+    public double defaultBufferDecay() {
+        return 0.4D;
+    }
+
+    @Override
+    public int defaultMaxVl() {
+        return 6;
+    }
+
+    @Override
+    public FlagContext onPacket(
+            Player player,
+            PlayerData data,
+            CheckState state,
+            PacketFrame frame,
+            ViolationTracker tracker
+    ) {
+        return null;
+    }
+
+    public FlagContext checkLineOfSight(
+            Player attacker,
+            PlayerData data,
+            Entity victim,
+            ViolationTracker tracker
+    ) {
+        if (attacker == null || victim == null || attacker.equals(victim)) {
+            return null;
+        }
+        World world = attacker.getWorld();
+        if (world == null || !world.equals(victim.getWorld())) {
+            return null;
+        }
+        Location eye = attacker.getEyeLocation();
+        double ox = eye.getX();
+        double oy = eye.getY();
+        double oz = eye.getZ();
+
+        BoundingBox box = victim.getBoundingBox();
+        double cx = box.getCenterX();
+        double cy = box.getCenterY();
+        double cz = box.getCenterZ();
+
+        double dSq = (cx - ox) * (cx - ox) + (cy - oy) * (cy - oy) + (cz - oz) * (cz - oz);
+        if (dSq < MIN_DIST_SQ) {
+            return null;
+        }
+
+        double minX = box.getMinX() + BOX_INSET;
+        double maxX = box.getMaxX() - BOX_INSET;
+        double minY = box.getMinY() + 0.08D;
+        double maxY = box.getMaxY() - 0.08D;
+        double minZ = box.getMinZ() + BOX_INSET;
+        double maxZ = box.getMaxZ() - BOX_INSET;
+
+        // Early-exit on the first unobstructed ray (99.9% of legit hits finish on ray #1!)
+        if (isRayClear(world, ox, oy, oz, cx, cy, cz)) {
+            reward(data, tracker);
+            return null;
+        }
+        if (isRayClear(world, ox, oy, oz, cx, maxY, cz)
+                || isRayClear(world, ox, oy, oz, cx, minY, cz)
+                || isRayClear(world, ox, oy, oz, minX, cy, minZ)
+                || isRayClear(world, ox, oy, oz, maxX, cy, maxZ)
+                || isRayClear(world, ox, oy, oz, minX, maxY, maxZ)
+                || isRayClear(world, ox, oy, oz, maxX, maxY, minZ)) {
+            reward(data, tracker);
+            return null;
+        }
+
+        double dist = Math.sqrt(dSq);
+        return flagImmediate(
+                data,
+                tracker,
+                String.format(Locale.US, "through_wall target=%s dist=%.2f", victim.getName(), dist),
+                true,
+                false
+        );
+    }
+
+    /**
+     * Zero-allocation 3D Amanatides & Woo voxel DDA ray traversal.
+     * Returns true if no full solid occluding block intersects the segment (ox,oy,oz) -> (tx,ty,tz).
+     */
+    private static boolean isRayClear(
+            World world,
+            double ox, double oy, double oz,
+            double tx, double ty, double tz
+    ) {
+        double dx = tx - ox;
+        double dy = ty - oy;
+        double dz = tz - oz;
+
+        int x = (int) Math.floor(ox);
+        int y = (int) Math.floor(oy);
+        int z = (int) Math.floor(oz);
+
+        int endX = (int) Math.floor(tx);
+        int endY = (int) Math.floor(ty);
+        int endZ = (int) Math.floor(tz);
+
+        if (x == endX && y == endY && z == endZ) {
+            return true;
+        }
+
+        int stepX = dx > 0.0D ? 1 : (dx < 0.0D ? -1 : 0);
+        int stepY = dy > 0.0D ? 1 : (dy < 0.0D ? -1 : 0);
+        int stepZ = dz > 0.0D ? 1 : (dz < 0.0D ? -1 : 0);
+
+        double tDeltaX = stepX != 0 ? Math.abs(1.0D / dx) : Double.POSITIVE_INFINITY;
+        double tDeltaY = stepY != 0 ? Math.abs(1.0D / dy) : Double.POSITIVE_INFINITY;
+        double tDeltaZ = stepZ != 0 ? Math.abs(1.0D / dz) : Double.POSITIVE_INFINITY;
+
+        double tMaxX = stepX > 0 ? ((x + 1.0D - ox) * tDeltaX)
+                : (stepX < 0 ? ((ox - x) * tDeltaX) : Double.POSITIVE_INFINITY);
+        double tMaxY = stepY > 0 ? ((y + 1.0D - oy) * tDeltaY)
+                : (stepY < 0 ? ((oy - y) * tDeltaY) : Double.POSITIVE_INFINITY);
+        double tMaxZ = stepZ > 0 ? ((z + 1.0D - oz) * tDeltaZ)
+                : (stepZ < 0 ? ((oz - z) * tDeltaZ) : Double.POSITIVE_INFINITY);
+
+        int lastCx = Integer.MIN_VALUE;
+        int lastCz = Integer.MIN_VALUE;
+
+        // Max 24 voxel steps (covers > 12 blocks reach)
+        for (int step = 0; step < 24; step++) {
+            if (tMaxX < tMaxY) {
+                if (tMaxX < tMaxZ) {
+                    x += stepX;
+                    tMaxX += tDeltaX;
+                } else {
+                    z += stepZ;
+                    tMaxZ += tDeltaZ;
+                }
+            } else {
+                if (tMaxY < tMaxZ) {
+                    y += stepY;
+                    tMaxY += tDeltaY;
+                } else {
+                    z += stepZ;
+                    tMaxZ += tDeltaZ;
+                }
+            }
+
+            if (x == endX && y == endY && z == endZ) {
+                return true;
+            }
+
+            int cx = x >> 4;
+            int cz = z >> 4;
+            if (cx != lastCx || cz != lastCz) {
+                if (!world.isChunkLoaded(cx, cz)) {
+                    return true;
+                }
+                lastCx = cx;
+                lastCz = cz;
+            }
+
+            Material mat = world.getBlockAt(x, y, z).getType();
+            if (WorldProbe.isFullOpaqueWall(mat)) {
+                return false;
+            }
+        }
+        return true;
+    }
+}

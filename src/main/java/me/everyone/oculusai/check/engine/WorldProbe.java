@@ -12,14 +12,104 @@ import org.bukkit.inventory.ItemStack;
 
 /**
  * Samples the player's surrounding Minecraft blocks and armor enchantments on the entity/main thread.
- * Uses string-based Material/Enchantment matching so it compiles and runs identically across 1.16.5 - 26.3.
+ * Uses a precomputed O(1) bitmask table per Material ordinal for zero-allocation hot-path lookups
+ * across Minecraft 1.16.5 - 26.3.
  */
 public final class WorldProbe {
 
     private static final Enchantment DEPTH_STRIDER = findEnchant("DEPTH_STRIDER", "depth_strider");
     private static final Enchantment SOUL_SPEED = findEnchant("SOUL_SPEED", "soul_speed");
 
+    private static final int F_AIR           = 1;
+    private static final int F_SOLID_SUPPORT = 1 << 1;
+    private static final int F_ICE           = 1 << 2;
+    private static final int F_BLUE_ICE      = 1 << 3;
+    private static final int F_SLIME         = 1 << 4;
+    private static final int F_SOUL          = 1 << 5;
+    private static final int F_WATER         = 1 << 6;
+    private static final int F_BUBBLE        = 1 << 7;
+    private static final int F_LAVA          = 1 << 8;
+    private static final int F_CLIMBABLE     = 1 << 9;
+    private static final int F_SLOW          = 1 << 10;
+    private static final int F_STAIR_SLAB    = 1 << 11;
+    private static final int F_OPAQUE_WALL   = 1 << 12;
+
+    private static final int[] MAT_FLAGS = buildMaterialFlags();
+
+    private static final double[] CORNER_OFFSETS = {-0.3D, 0.3D};
+    private static final double[] WALL_OFFSETS = {-0.55D, 0.55D};
+    private static final int[] FLOW_DX = {1, -1, 0, 0};
+    private static final int[] FLOW_DZ = {0, 0, 1, -1};
+
     private WorldProbe() {
+    }
+
+    private static int[] buildMaterialFlags() {
+        Material[] all = Material.values();
+        int[] flags = new int[all.length];
+        for (int i = 0; i < all.length; i++) {
+            Material mat = all[i];
+            String n = mat.name();
+            int f = 0;
+            boolean air = (mat == Material.AIR || n.endsWith("_AIR"));
+            if (air) {
+                f |= F_AIR;
+            }
+            boolean water = n.equals("WATER") || n.equals("BUBBLE_COLUMN")
+                    || n.equals("KELP") || n.equals("KELP_PLANT")
+                    || n.equals("SEAGRASS") || n.equals("TALL_SEAGRASS");
+            if (water) {
+                f |= F_WATER;
+            }
+            if (n.equals("BUBBLE_COLUMN")) {
+                f |= F_BUBBLE;
+            }
+            if (mat == Material.LAVA) {
+                f |= F_LAVA;
+            }
+            if (!air && !water && mat != Material.LAVA) {
+                if (mat.isSolid() || n.contains("SLAB") || n.contains("STAIRS")
+                        || n.contains("CARPET") || n.contains("SNOW")
+                        || n.contains("LILY_PAD") || n.contains("SCAFFOLDING")) {
+                    f |= F_SOLID_SUPPORT;
+                }
+            }
+            if (n.equals("BLUE_ICE")) {
+                f |= F_ICE | F_BLUE_ICE;
+            } else if (n.endsWith("_ICE") || n.equals("ICE")) {
+                f |= F_ICE;
+            } else if (n.equals("SLIME_BLOCK")) {
+                f |= F_SLIME;
+            } else if (n.equals("SOUL_SAND") || n.equals("SOUL_SOIL")) {
+                f |= F_SOUL;
+            }
+            if (n.equals("LADDER") || n.equals("VINE") || n.equals("SCAFFOLDING")
+                    || n.endsWith("_VINES") || n.endsWith("_VINES_PLANT")) {
+                f |= F_CLIMBABLE;
+            }
+            if (n.equals("COBWEB") || n.equals("SWEET_BERRY_BUSH")
+                    || n.equals("POWDER_SNOW") || n.equals("HONEY_BLOCK")) {
+                f |= F_SLOW;
+            }
+            if (n.contains("STAIRS") || n.contains("SLAB") || n.contains("BED")
+                    || n.contains("TRAPDOOR") || n.contains("FENCE") || n.contains("WALL")) {
+                f |= F_STAIR_SLAB;
+            }
+            if (!air && mat.isSolid() && mat.isOccluding()
+                    && !n.contains("GLASS") && !n.contains("SLAB") && !n.contains("STAIRS")
+                    && !n.contains("DOOR") && !n.contains("FENCE") && !n.contains("WALL")
+                    && !n.contains("TRAPDOOR") && !n.contains("CARPET") && !n.contains("SIGN")
+                    && !n.contains("CHEST") && !n.contains("LEAVES") && !n.contains("BARS")
+                    && !n.contains("PANE") && !n.contains("SNOW") && !n.contains("BED")) {
+                f |= F_OPAQUE_WALL;
+            }
+            flags[i] = f;
+        }
+        return flags;
+    }
+
+    public static boolean isFullOpaqueWall(Material mat) {
+        return mat != null && (MAT_FLAGS[mat.ordinal()] & F_OPAQUE_WALL) != 0;
     }
 
     public static EnvironmentSnapshot sample(Player player) {
@@ -54,102 +144,108 @@ public final class WorldProbe {
         boolean inWeb = false;
         boolean nearStairs = false;
 
-        // Sample 4 corners of player's 0.6-wide hitbox for ground, feet, body, and ceiling
-        double[] offsets = {-0.3D, 0.3D};
-        for (double ox : offsets) {
-            for (double oz : offsets) {
-                Material below = blockType(world, x + ox, y - 0.55D, z + oz);
-                Material belowDeep = blockType(world, x + ox, y - 0.95D, z + oz);
-                Material feet = blockType(world, x + ox, y + 0.05D, z + oz);
-                Material body = blockType(world, x + ox, y + 1.0D, z + oz);
-                Material head = blockType(world, x + ox, y + 2.05D, z + oz);
+        int yBelow = (int) Math.floor(y - 0.55D);
+        int yBelowDeep = (int) Math.floor(y - 0.95D);
+        int yJustBelow = (int) Math.floor(y - 0.18D);
+        int yFeet = (int) Math.floor(y + 0.05D);
+        int yBody = (int) Math.floor(y + 1.0D);
+        int yHead = (int) Math.floor(y + 2.05D);
 
-                if (isSolidOrSupport(below) || isSolidOrSupport(belowDeep)) {
+        for (double ox : CORNER_OFFSETS) {
+            int bx = (int) Math.floor(x + ox);
+            int cx = bx >> 4;
+            for (double oz : CORNER_OFFSETS) {
+                int bz = (int) Math.floor(z + oz);
+                if (!world.isChunkLoaded(cx, bz >> 4)) {
+                    continue;
+                }
+                int fBelow = MAT_FLAGS[world.getBlockAt(bx, yBelow, bz).getType().ordinal()];
+                int fBelowDeep = MAT_FLAGS[world.getBlockAt(bx, yBelowDeep, bz).getType().ordinal()];
+                int fFeet = MAT_FLAGS[world.getBlockAt(bx, yFeet, bz).getType().ordinal()];
+                int fBody = MAT_FLAGS[world.getBlockAt(bx, yBody, bz).getType().ordinal()];
+                int fHead = MAT_FLAGS[world.getBlockAt(bx, yHead, bz).getType().ordinal()];
+                int fJustBelow = (yJustBelow == yBelow) ? fBelow
+                        : MAT_FLAGS[world.getBlockAt(bx, yJustBelow, bz).getType().ordinal()];
+
+                if (((fBelow | fBelowDeep) & F_SOLID_SUPPORT) != 0) {
                     nearGround = true;
                 }
-                if (isSolidOrSupport(head)) {
+                if ((fHead & F_SOLID_SUPPORT) != 0) {
                     underCeiling = true;
                 }
-
-                String belowName = below.name();
-                if (belowName.equals("BLUE_ICE")) {
+                if ((fBelow & F_BLUE_ICE) != 0) {
                     groundFriction = Math.max(groundFriction, PhysicsConstants.BLUE_ICE_FRICTION);
                     onIce = true;
-                } else if (belowName.endsWith("_ICE") || belowName.equals("ICE")) {
+                } else if ((fBelow & F_ICE) != 0) {
                     groundFriction = Math.max(groundFriction, PhysicsConstants.ICE_FRICTION);
                     onIce = true;
-                } else if (belowName.equals("SLIME_BLOCK")) {
+                } else if ((fBelow & F_SLIME) != 0) {
                     groundFriction = Math.max(groundFriction, PhysicsConstants.SLIME_FRICTION);
                     onSlime = true;
-                } else if (belowName.equals("SOUL_SAND") || belowName.equals("SOUL_SOIL")) {
+                } else if ((fBelow & F_SOUL) != 0) {
                     onSoulBlock = true;
                 }
 
-                if (isStairOrSlab(belowName) || isStairOrSlab(feet.name())) {
+                if (((fBelow | fFeet) & F_STAIR_SLAB) != 0) {
                     nearStairs = true;
                     nearGround = true;
                 }
-
-                if (isWater(feet) || isWater(body)) {
+                if (((fFeet | fBody) & F_WATER) != 0) {
                     inWater = true;
                 }
-                Material justBelow = blockType(world, x + ox, y - 0.18D, z + oz);
-                if ((isWater(justBelow) || justBelow == Material.LAVA) && !isSolidOrSupport(feet)) {
+                if ((fJustBelow & (F_WATER | F_LAVA)) != 0 && (fFeet & F_SOLID_SUPPORT) == 0) {
                     aboveLiquid = true;
                 }
-                if (feet.name().equals("BUBBLE_COLUMN") || body.name().equals("BUBBLE_COLUMN")) {
+                if (((fFeet | fBody) & F_BUBBLE) != 0) {
                     inWater = true;
                     inBubble = true;
                 }
-                if (feet == Material.LAVA || body == Material.LAVA) {
+                if (((fFeet | fBody) & F_LAVA) != 0) {
                     inLava = true;
                 }
-                if (isClimbable(feet) || isClimbable(body)) {
+                if (((fFeet | fBody) & F_CLIMBABLE) != 0) {
                     onClimbable = true;
                 }
-                if (isSlowBlock(feet) || isSlowBlock(body) || belowName.equals("HONEY_BLOCK")) {
+                if (((fFeet | fBody | fBelow) & F_SLOW) != 0) {
                     inWeb = true;
                 }
             }
         }
 
-        // Check horizontal wall adjacency (prevents Anti-KB & flowing-water false positives when pushed against a wall)
-        double[] wallOffsets = {-0.55D, 0.55D};
-        for (double o : wallOffsets) {
-            if (isSolidOrSupport(blockType(world, x + o, y + 0.5D, z))
-                    || isSolidOrSupport(blockType(world, x, y + 0.5D, z + o))
-                    || isSolidOrSupport(blockType(world, x + o, y + 1.3D, z))
-                    || isSolidOrSupport(blockType(world, x, y + 1.3D, z + o))) {
+        int yMid1 = (int) Math.floor(y + 0.5D);
+        int yMid2 = (int) Math.floor(y + 1.3D);
+        int bxCenter = (int) Math.floor(x);
+        int bzCenter = (int) Math.floor(z);
+        for (double o : WALL_OFFSETS) {
+            int bxO = (int) Math.floor(x + o);
+            int bzO = (int) Math.floor(z + o);
+            if (isSolidLoaded(world, bxO, yMid1, bzCenter)
+                    || isSolidLoaded(world, bxCenter, yMid1, bzO)
+                    || isSolidLoaded(world, bxO, yMid2, bzCenter)
+                    || isSolidLoaded(world, bxCenter, yMid2, bzO)) {
                 nearWall = true;
                 break;
             }
         }
 
-        // Sample flowing water current vector if player is in water
         if (inWater && !inBubble) {
-            int bx = (int) Math.floor(x);
             int by = (int) Math.floor(y + 0.1D);
-            int bz = (int) Math.floor(z);
-            int centerLevel = waterLevel(world, bx, by, bz);
+            int centerLevel = waterLevel(world, bxCenter, by, bzCenter);
             if (centerLevel > 0) {
                 inFlowingWater = true;
             }
             if (centerLevel >= 0) {
-                int[] dxs = {1, -1, 0, 0};
-                int[] dzs = {0, 0, 1, -1};
                 for (int i = 0; i < 4; i++) {
-                    int nLevel = waterLevel(world, bx + dxs[i], by, bz + dzs[i]);
+                    int nLevel = waterLevel(world, bxCenter + FLOW_DX[i], by, bzCenter + FLOW_DZ[i]);
                     if (nLevel >= 0 && nLevel != centerLevel) {
-                        // Water flows from lower level value (fuller) toward higher level value (shallower)
                         if (nLevel > centerLevel) {
-                            waterFlowX += dxs[i];
-                            waterFlowZ += dzs[i];
-                            inFlowingWater = true;
+                            waterFlowX += FLOW_DX[i];
+                            waterFlowZ += FLOW_DZ[i];
                         } else {
-                            waterFlowX -= dxs[i];
-                            waterFlowZ -= dzs[i];
-                            inFlowingWater = true;
+                            waterFlowX -= FLOW_DX[i];
+                            waterFlowZ -= FLOW_DZ[i];
                         }
+                        inFlowingWater = true;
                     }
                 }
                 double flen = Math.hypot(waterFlowX, waterFlowZ);
@@ -195,6 +291,13 @@ public final class WorldProbe {
         );
     }
 
+    private static boolean isSolidLoaded(World world, int bx, int by, int bz) {
+        if (!world.isChunkLoaded(bx >> 4, bz >> 4)) {
+            return false;
+        }
+        return (MAT_FLAGS[world.getBlockAt(bx, by, bz).getType().ordinal()] & F_SOLID_SUPPORT) != 0;
+    }
+
     private static int waterLevel(World world, int bx, int by, int bz) {
         if (!world.isChunkLoaded(bx >> 4, bz >> 4)) {
             return -1;
@@ -208,52 +311,6 @@ public final class WorldProbe {
             return levelled.getLevel();
         }
         return 0;
-    }
-
-    private static Material blockType(World world, double x, double y, double z) {
-        int bx = (int) Math.floor(x);
-        int by = (int) Math.floor(y);
-        int bz = (int) Math.floor(z);
-        if (!world.isChunkLoaded(bx >> 4, bz >> 4)) {
-            return Material.AIR;
-        }
-        Block block = world.getBlockAt(bx, by, bz);
-        return block.getType();
-    }
-
-    private static boolean isSolidOrSupport(Material mat) {
-        if (mat == Material.AIR || mat.name().endsWith("_AIR")) {
-            return false;
-        }
-        if (isWater(mat) || mat == Material.LAVA) {
-            return false;
-        }
-        return mat.isSolid() || mat.name().contains("SLAB") || mat.name().contains("STAIRS")
-                || mat.name().contains("CARPET") || mat.name().contains("SNOW")
-                || mat.name().contains("LILY_PAD") || mat.name().contains("SCAFFOLDING");
-    }
-
-    private static boolean isWater(Material mat) {
-        String n = mat.name();
-        return n.equals("WATER") || n.equals("BUBBLE_COLUMN")
-                || n.equals("KELP") || n.equals("KELP_PLANT")
-                || n.equals("SEAGRASS") || n.equals("TALL_SEAGRASS");
-    }
-
-    private static boolean isClimbable(Material mat) {
-        String n = mat.name();
-        return n.equals("LADDER") || n.equals("VINE") || n.equals("SCAFFOLDING")
-                || n.endsWith("_VINES") || n.endsWith("_VINES_PLANT");
-    }
-
-    private static boolean isSlowBlock(Material mat) {
-        String n = mat.name();
-        return n.equals("COBWEB") || n.equals("SWEET_BERRY_BUSH") || n.equals("POWDER_SNOW");
-    }
-
-    private static boolean isStairOrSlab(String name) {
-        return name.contains("STAIRS") || name.contains("SLAB") || name.contains("BED")
-                || name.contains("TRAPDOOR") || name.contains("FENCE") || name.contains("WALL");
     }
 
     @SuppressWarnings("deprecation")

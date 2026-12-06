@@ -26,6 +26,7 @@ import me.everyone.oculusai.check.impl.badpackets.BadPacketsF;
 import me.everyone.oculusai.check.impl.combat.CombatAngleA;
 import me.everyone.oculusai.check.impl.combat.CombatCriticalsA;
 import me.everyone.oculusai.check.impl.combat.CombatReachA;
+import me.everyone.oculusai.check.impl.combat.CombatWallA;
 import me.everyone.oculusai.check.impl.packetorder.PacketLagA;
 import me.everyone.oculusai.check.impl.packetorder.PacketOrderA;
 import me.everyone.oculusai.check.impl.packetorder.PacketOrderB;
@@ -53,6 +54,7 @@ import org.bukkit.event.HandlerList;
 import org.bukkit.event.Listener;
 import org.bukkit.event.block.Action;
 import org.bukkit.event.block.BlockPlaceEvent;
+import org.bukkit.event.entity.EntityDamageByEntityEvent;
 import org.bukkit.event.entity.EntityDamageEvent;
 import org.bukkit.event.entity.EntityExplodeEvent;
 import org.bukkit.event.entity.EntityResurrectEvent;
@@ -87,10 +89,18 @@ public final class PacketCheckPipeline implements Service, Listener {
     private TickLoop.Handle tickTask;
     private BadPacketsE badPacketsE;
     private BadPacketsF badPacketsF;
+    private CombatWallA combatWallA;
     private InventoryMoveA inventoryMoveA;
     private InventorySwapA inventorySwapA;
     private ItemDelayA itemDelayA;
     private AutoTotemA autoTotemA;
+    private SimulationA simulationCheck;
+
+    // Pre-split plain arrays for zero-allocation hot-path packet dispatch
+    private volatile PacketCheck[] allChecksArr = new PacketCheck[0];
+    private volatile PacketCheck[] orderChecksArr = new PacketCheck[0];
+    private volatile PacketCheck[] nonOrderChecksArr = new PacketCheck[0];
+    private volatile PacketCheck[] badPacketChecksArr = new PacketCheck[0];
 
     public PacketCheckPipeline(OculusAI plugin) {
         this.plugin = plugin;
@@ -184,6 +194,8 @@ public final class PacketCheckPipeline implements Service, Listener {
         checks.add(new CombatAngleA(plugin));
         checks.add(new CombatCriticalsA(plugin));
         checks.add(new CombatReachA(plugin));
+        combatWallA = new CombatWallA(plugin);
+        checks.add(combatWallA);
         // Player
         inventoryMoveA = new InventoryMoveA(plugin);
         checks.add(inventoryMoveA);
@@ -194,7 +206,27 @@ public final class PacketCheckPipeline implements Service, Listener {
         autoTotemA = new AutoTotemA(plugin);
         checks.add(autoTotemA);
         // Simulation (single unified strict movement/gravity simulation check)
-        checks.add(new SimulationA(plugin, simulation));
+        simulationCheck = new SimulationA(plugin, simulation);
+        checks.add(simulationCheck);
+
+        // Build pre-split arrays for zero-allocation hot-path dispatch
+        List<PacketCheck> orderList = new ArrayList<>();
+        List<PacketCheck> nonOrderList = new ArrayList<>();
+        List<PacketCheck> badList = new ArrayList<>();
+        for (PacketCheck c : checks) {
+            if (c.category() == CheckCategory.PACKET_ORDER) {
+                orderList.add(c);
+            } else {
+                nonOrderList.add(c);
+            }
+            if (c.category() == CheckCategory.BAD_PACKETS) {
+                badList.add(c);
+            }
+        }
+        allChecksArr = checks.toArray(PacketCheck[]::new);
+        orderChecksArr = orderList.toArray(PacketCheck[]::new);
+        nonOrderChecksArr = nonOrderList.toArray(PacketCheck[]::new);
+        badPacketChecksArr = badList.toArray(PacketCheck[]::new);
     }
 
     private void sampleEnvironments() {
@@ -321,7 +353,7 @@ public final class PacketCheckPipeline implements Service, Listener {
             return;
         }
 
-        for (PacketCheck check : checks) {
+        for (PacketCheck check : allChecksArr) {
             if (check.enabled()) {
                 dispatchOne(event, player, data, state, frame, check);
             }
@@ -337,12 +369,9 @@ public final class PacketCheckPipeline implements Service, Listener {
             boolean packetOrderOnly
     ) {
         boolean setbackTriggered = false;
-        for (PacketCheck check : checks) {
+        PacketCheck[] target = packetOrderOnly ? orderChecksArr : nonOrderChecksArr;
+        for (PacketCheck check : target) {
             if (!check.enabled()) {
-                continue;
-            }
-            boolean isOrder = check.category() == CheckCategory.PACKET_ORDER;
-            if (packetOrderOnly != isOrder) {
                 continue;
             }
             if (dispatchOne(event, player, data, state, frame, check)) {
@@ -748,6 +777,32 @@ public final class PacketCheckPipeline implements Service, Listener {
         }
     }
 
+    @EventHandler(priority = EventPriority.HIGH, ignoreCancelled = true)
+    public void onEntityDamageByEntity(EntityDamageByEntityEvent event) {
+        if (event.getCause() != EntityDamageEvent.DamageCause.ENTITY_ATTACK
+                && event.getCause() != EntityDamageEvent.DamageCause.ENTITY_SWEEP_ATTACK) {
+            return;
+        }
+        if (!(event.getDamager() instanceof Player attacker)) {
+            return;
+        }
+        if (!plugin.config().analysisEnabled() || !plugin.config().checksEnabled()
+                || plugin.bypass().isBypassed(attacker)) {
+            return;
+        }
+        if (combatWallA == null || !combatWallA.enabled()) {
+            return;
+        }
+        PlayerData data = plugin.data().get(attacker);
+        if (data == null) {
+            return;
+        }
+        FlagContext flag = combatWallA.checkLineOfSight(attacker, data, event.getEntity(), violations);
+        if (dispatchEventFlag(data, combatWallA, flag)) {
+            event.setCancelled(true);
+        }
+    }
+
     @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
     public void onDamage(EntityDamageEvent event) {
         if (!(event.getEntity() instanceof Player player)) {
@@ -827,8 +882,8 @@ public final class PacketCheckPipeline implements Service, Listener {
                 event.setCancelled(true);
             }
         }
-        for (PacketCheck check : checks) {
-            if (!check.enabled() || check.category() != CheckCategory.BAD_PACKETS) {
+        for (PacketCheck check : badPacketChecksArr) {
+            if (!check.enabled()) {
                 continue;
             }
             FlagContext flag = check.onPacket(player, data, state, frame, violations);
@@ -856,14 +911,8 @@ public final class PacketCheckPipeline implements Service, Listener {
         if (!res.flagged()) {
             return;
         }
-        PacketCheck simCheck = null;
-        for (PacketCheck c : checks) {
-            if (c.category() == CheckCategory.SIMULATION && c.enabled()) {
-                simCheck = c;
-                break;
-            }
-        }
-        if (simCheck == null) {
+        PacketCheck simCheck = simulationCheck;
+        if (simCheck == null || !simCheck.enabled()) {
             return;
         }
         int vl = violations.incrementVl(driver.getUniqueId(), simCheck.id());

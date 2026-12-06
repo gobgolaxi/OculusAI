@@ -8,6 +8,7 @@ import me.everyone.oculusai.check.engine.FlagContext;
 import me.everyone.oculusai.check.engine.PacketCheck;
 import me.everyone.oculusai.check.engine.PacketFrame;
 import me.everyone.oculusai.check.engine.ViolationTracker;
+import me.everyone.oculusai.check.engine.WorldProbe;
 import me.everyone.oculusai.util.player.PlayerData;
 import org.bukkit.Location;
 import org.bukkit.Material;
@@ -111,13 +112,6 @@ public final class BadPacketsE extends PacketCheck {
     }
 
     private static boolean isFullOpaqueWall(Material mat) {
-        if (!mat.isSolid() || !mat.isOccluding()) {
-            return false;
-        }
-        String n = mat.name();
-        return !n.contains("GLASS") && !n.contains("SLAB") && !n.contains("STAIRS")
-                && !n.contains("DOOR") && !n.contains("FENCE") && !n.contains("WALL")
-                && !n.contains("TRAPDOOR") && !n.contains("CARPET") && !n.contains("SIGN")
-                && !n.contains("CHEST") && !n.contains("LEAVES");
+        return WorldProbe.isFullOpaqueWall(mat);
     }
 }

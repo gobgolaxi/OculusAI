@@ -308,25 +308,44 @@ public final class Updater implements Service {
                     it.remove();
                 }
             }
-            // Paper 1.21+: also purge cached Brigadier CommandNodes so syncCommands() binds the new PluginCommand
+            // Paper 1.21+: purge cached Brigadier CommandNodes from BOTH NMS Commands dispatcher AND PaperCommands
             if (!removedLabels.isEmpty()) {
-                purgeBrigadierNodes(removedLabels);
+                purgeBrigadierNodes(server, removedLabels);
             }
         } catch (Throwable ignored) {
         }
     }
 
-    private static void purgeBrigadierNodes(java.util.Set<String> labels) {
+    private static void purgeBrigadierNodes(Server server, java.util.Set<String> labels) {
+        // 1. NMS MinecraftServer.getCommands().getDispatcher().getRoot() (the live runtime dispatcher!)
+        try {
+            Object mcServer = server.getClass().getMethod("getServer").invoke(server);
+            if (mcServer != null) {
+                Object nmsCommands = mcServer.getClass().getMethod("getCommands").invoke(mcServer);
+                if (nmsCommands != null) {
+                    Object dispatcher = nmsCommands.getClass().getMethod("getDispatcher").invoke(nmsCommands);
+                    purgeDispatcherRoot(dispatcher, labels);
+                }
+            }
+        } catch (Throwable ignored) {
+        }
+        // 2. PaperCommands.INSTANCE.getDispatcherInternal().getRoot()
         try {
             Class<?> paperCmdsCls = Class.forName("io.papermc.paper.command.brigadier.PaperCommands");
             Object instance = paperCmdsCls.getField("INSTANCE").get(null);
-            if (instance == null) {
-                return;
+            if (instance != null) {
+                Object dispatcher = paperCmdsCls.getMethod("getDispatcherInternal").invoke(instance);
+                purgeDispatcherRoot(dispatcher, labels);
             }
-            Object dispatcher = paperCmdsCls.getMethod("getDispatcherInternal").invoke(instance);
-            if (dispatcher == null) {
-                return;
-            }
+        } catch (Throwable ignored) {
+        }
+    }
+
+    private static void purgeDispatcherRoot(Object dispatcher, java.util.Set<String> labels) {
+        if (dispatcher == null) {
+            return;
+        }
+        try {
             Object root = dispatcher.getClass().getMethod("getRoot").invoke(dispatcher);
             if (root == null) {
                 return;

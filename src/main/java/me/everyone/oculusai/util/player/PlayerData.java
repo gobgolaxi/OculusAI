@@ -58,6 +58,7 @@ public final class PlayerData {
     private volatile UUID aimDiagnosticId;
     private volatile String aimModelId = "";
     private volatile int windowsAnalysed;
+    private volatile int collectingTicks;
 
     private volatile boolean recording;
     private volatile String recordingLabel;
@@ -145,9 +146,11 @@ public final class PlayerData {
     }
 
     public int windowSampleCount() {
-        synchronized (window) {
-            return window.size();
-        }
+        return collectingTicks;
+    }
+
+    public void resetCollectingTicks() {
+        collectingTicks = 0;
     }
 
     public void addSample(float yaw, float pitch, int windowSize) {
@@ -183,6 +186,7 @@ public final class PlayerData {
         synchronized (window) {
             window.addLast(sample);
             lastSampleAtNanos = now;
+            collectingTicks = (collectingTicks >= windowSize) ? 1 : (collectingTicks + 1);
             while (window.size() > windowSize) {
                 window.pollFirst();
             }

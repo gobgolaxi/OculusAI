@@ -49,6 +49,7 @@ public final class CrystalTimeline {
     private int sincePlace = 255;
     private int sinceBreak = 255;
     private int remaining = -1;
+    private int collectingTicks;
     private boolean recording;
     private Sink sink;
     private double probability = Double.NaN;
@@ -70,7 +71,7 @@ public final class CrystalTimeline {
     private double pitch;
 
     public synchronized int currentTicks() {
-        return Math.min(CrystalSchema.WINDOW, frames.size());
+        return collectingTicks;
     }
 
     public synchronized void placed(double angleDegrees, double distanceBlocks) {
@@ -247,6 +248,7 @@ public final class CrystalTimeline {
     }
 
     public synchronized void onTick(RotationSample sample) {
+        collectingTicks = (collectingTicks >= CrystalSchema.WINDOW) ? 1 : (collectingTicks + 1);
         double[] frame = new double[CHANNELS];
         RotationWindowCodec.writeTick(sample, frame, 0);
         sincePlace = placed ? 0 : Math.min(255, sincePlace + 1);

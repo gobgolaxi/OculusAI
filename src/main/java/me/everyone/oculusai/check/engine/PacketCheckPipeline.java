@@ -90,6 +90,7 @@ public final class PacketCheckPipeline implements Service, Listener {
     private BadPacketsE badPacketsE;
     private BadPacketsF badPacketsF;
     private CombatWallA combatWallA;
+    private CombatReachA combatReachA;
     private InventoryMoveA inventoryMoveA;
     private InventorySwapA inventorySwapA;
     private ItemDelayA itemDelayA;
@@ -193,7 +194,8 @@ public final class PacketCheckPipeline implements Service, Listener {
         // Combat
         checks.add(new CombatAngleA(plugin));
         checks.add(new CombatCriticalsA(plugin));
-        checks.add(new CombatReachA(plugin));
+        combatReachA = new CombatReachA(plugin);
+        checks.add(combatReachA);
         combatWallA = new CombatWallA(plugin);
         checks.add(combatWallA);
         // Player
@@ -789,6 +791,12 @@ public final class PacketCheckPipeline implements Service, Listener {
         if (!plugin.config().analysisEnabled() || !plugin.config().checksEnabled()
                 || plugin.bypass().isBypassed(attacker)) {
             return;
+        }
+        if (combatReachA != null && combatReachA.enabled()) {
+            combatReachA.enforce(event);
+            if (event.isCancelled()) {
+                return;
+            }
         }
         if (combatWallA == null || !combatWallA.enabled()) {
             return;

@@ -25,3 +25,6 @@ venv/
 
 .idea/
 *.iml
+
+# Local VPS backups contain private service state and credentials.
+backups/

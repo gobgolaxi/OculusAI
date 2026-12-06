@@ -3,7 +3,7 @@ package me.everyone.oculusai.command.sub;
 import com.google.gson.JsonObject;
 import me.everyone.oculusai.OculusAI;
 import me.everyone.oculusai.command.SubCommand;
-import me.everyone.oculusai.core.TickLoop;
+import me.everyone.oculusai.util.core.TickLoop;
 import net.md_5.bungee.api.chat.ClickEvent;
 import net.md_5.bungee.api.chat.HoverEvent;
 import net.md_5.bungee.api.chat.TextComponent;

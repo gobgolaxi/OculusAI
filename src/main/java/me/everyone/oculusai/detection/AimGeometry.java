@@ -1,6 +1,6 @@
 package me.everyone.oculusai.detection;
 
-import me.everyone.oculusai.player.EntityTracker;
+import me.everyone.oculusai.util.player.EntityTracker;
 
 public final class AimGeometry {
 

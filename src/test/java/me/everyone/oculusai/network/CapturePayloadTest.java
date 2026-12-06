@@ -1,4 +1,4 @@
-package me.everyone.oculusai.network;
+package me.everyone.oculusai.util.network;
 
 import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;

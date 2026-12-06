@@ -1,7 +1,7 @@
 package me.everyone.oculusai.check.punishment;
 
-import me.everyone.oculusai.core.Platform;
-import me.everyone.oculusai.core.Service;
+import me.everyone.oculusai.util.core.Platform;
+import me.everyone.oculusai.util.core.Service;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -11,9 +11,9 @@ import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.IntConsumer;
 import me.everyone.oculusai.OculusAI;
-import me.everyone.oculusai.config.Config;
-import me.everyone.oculusai.player.PlayerData;
-import me.everyone.oculusai.core.Msg;
+import me.everyone.oculusai.util.config.Config;
+import me.everyone.oculusai.util.player.PlayerData;
+import me.everyone.oculusai.util.core.Msg;
 import org.bukkit.Location;
 import org.bukkit.World;
 import org.bukkit.entity.Player;

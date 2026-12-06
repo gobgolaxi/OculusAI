@@ -1,11 +1,11 @@
-package me.everyone.oculusai.core;
+package me.everyone.oculusai.util.core;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.util.ArrayList;
 import java.util.List;
-import me.everyone.oculusai.player.PlayerData;
+import me.everyone.oculusai.util.player.PlayerData;
 import org.junit.jupiter.api.Test;
 
 class ValuesFormatTest {

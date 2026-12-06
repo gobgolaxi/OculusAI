@@ -1,9 +1,9 @@
-package me.everyone.oculusai.storage;
+package me.everyone.oculusai.util.storage;
 
 import java.lang.reflect.Proxy;
 import java.nio.charset.StandardCharsets;
 import java.util.UUID;
-import me.everyone.oculusai.player.PlayerData;
+import me.everyone.oculusai.util.player.PlayerData;
 import org.bukkit.Location;
 import org.bukkit.entity.Player;
 import org.junit.jupiter.api.DisplayName;

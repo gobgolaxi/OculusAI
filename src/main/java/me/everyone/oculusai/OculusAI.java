@@ -5,41 +5,41 @@ import me.everyone.oculusai.check.Alerts;
 import me.everyone.oculusai.check.Checks;
 import me.everyone.oculusai.check.Mitigation;
 import me.everyone.oculusai.command.Commands;
-import me.everyone.oculusai.config.Config;
-import me.everyone.oculusai.config.Configuration;
-import me.everyone.oculusai.config.HudConfig;
-import me.everyone.oculusai.config.Language;
-import me.everyone.oculusai.config.Themes;
-import me.everyone.oculusai.core.AsyncWorker;
-import me.everyone.oculusai.core.MainThread;
-import me.everyone.oculusai.core.Platform;
-import me.everyone.oculusai.core.Service;
-import me.everyone.oculusai.core.ServiceHost;
-import me.everyone.oculusai.core.TickLoop;
+import me.everyone.oculusai.util.config.Config;
+import me.everyone.oculusai.util.config.Configuration;
+import me.everyone.oculusai.util.config.HudConfig;
+import me.everyone.oculusai.util.config.Language;
+import me.everyone.oculusai.util.config.Themes;
+import me.everyone.oculusai.util.core.AsyncWorker;
+import me.everyone.oculusai.util.core.MainThread;
+import me.everyone.oculusai.util.core.Platform;
+import me.everyone.oculusai.util.core.Service;
+import me.everyone.oculusai.util.core.ServiceHost;
+import me.everyone.oculusai.util.core.TickLoop;
 import me.everyone.oculusai.detection.AimDetection;
 import me.everyone.oculusai.npc.TestServer;
-import me.everyone.oculusai.network.ApiClient;
-import me.everyone.oculusai.network.Network;
-import me.everyone.oculusai.network.UploadQueue;
+import me.everyone.oculusai.util.network.ApiClient;
+import me.everyone.oculusai.util.network.Network;
+import me.everyone.oculusai.util.network.UploadQueue;
 import me.everyone.oculusai.npc.Npcs;
 import me.everyone.oculusai.packet.PacketBridge;
-import me.everyone.oculusai.player.Bypass;
-import me.everyone.oculusai.player.EntityTracker;
-import me.everyone.oculusai.player.PlayerRegistry;
-import me.everyone.oculusai.player.Players;
-import me.everyone.oculusai.player.SetupNotifier;
+import me.everyone.oculusai.util.player.Bypass;
+import me.everyone.oculusai.util.player.EntityTracker;
+import me.everyone.oculusai.util.player.PlayerRegistry;
+import me.everyone.oculusai.util.player.Players;
+import me.everyone.oculusai.util.player.SetupNotifier;
 import me.everyone.oculusai.check.punishment.BanCounter;
 import me.everyone.oculusai.check.punishment.Punishments;
-import me.everyone.oculusai.storage.replay.ReplayRecorder;
-import me.everyone.oculusai.storage.DatasetStore;
-import me.everyone.oculusai.storage.HistoryStore;
-import me.everyone.oculusai.storage.JournalStore;
-import me.everyone.oculusai.storage.Storage;
-import me.everyone.oculusai.ui.Hud;
-import me.everyone.oculusai.ui.Menus;
-import me.everyone.oculusai.ui.Monitor;
-import me.everyone.oculusai.ui.Ui;
-import me.everyone.oculusai.network.Updater;
+import me.everyone.oculusai.util.storage.replay.ReplayRecorder;
+import me.everyone.oculusai.util.storage.DatasetStore;
+import me.everyone.oculusai.util.storage.HistoryStore;
+import me.everyone.oculusai.util.storage.JournalStore;
+import me.everyone.oculusai.util.storage.Storage;
+import me.everyone.oculusai.util.ui.Hud;
+import me.everyone.oculusai.util.ui.Menus;
+import me.everyone.oculusai.util.ui.Monitor;
+import me.everyone.oculusai.util.ui.Ui;
+import me.everyone.oculusai.util.network.Updater;
 import org.bukkit.plugin.java.JavaPlugin;
 
 public final class OculusAI extends JavaPlugin {
@@ -56,15 +56,16 @@ public final class OculusAI extends JavaPlugin {
     private Bypass bypass;
     private Storage storage;
     private Ui ui;
-    private me.everyone.oculusai.ui.ResourcePack resourcePack;
+    private me.everyone.oculusai.util.ui.ResourcePack resourcePack;
     private Alerts alerts;
     private Punishments punishments;
     private Mitigation mitigation;
     private BanCounter banCounter;
     private Checks checks;
+    private me.everyone.oculusai.check.engine.PacketCheckPipeline packetChecks;
     private AimDetection detection;
     private me.everyone.oculusai.detection.crystal.Crystals crystals;
-    private me.everyone.oculusai.storage.CrystalDataset crystalData;
+    private me.everyone.oculusai.util.storage.CrystalDataset crystalData;
     private PacketBridge packets;
     private Commands commands;
     private Npcs npcs;
@@ -79,7 +80,7 @@ public final class OculusAI extends JavaPlugin {
     @Override
     public void onEnable() {
         saveDefaultConfig();
-        if (!me.everyone.oculusai.core.ProtocolLibBootstrap.ensureLoaded(this)) {
+        if (!me.everyone.oculusai.util.core.ProtocolLibBootstrap.ensureLoaded(this)) {
             getServer().getPluginManager().disablePlugin(this);
             return;
         }
@@ -129,12 +130,13 @@ public final class OculusAI extends JavaPlugin {
         punishments = register(new Punishments(this));
         mitigation = register(new Mitigation(this));
         checks = register(new Checks(this));
+        packetChecks = register(new me.everyone.oculusai.check.engine.PacketCheckPipeline(this));
         detection = register(new AimDetection(this));
         crystals = register(new me.everyone.oculusai.detection.crystal.Crystals(this));
-        crystalData = register(new me.everyone.oculusai.storage.CrystalDataset(this));
+        crystalData = register(new me.everyone.oculusai.util.storage.CrystalDataset(this));
         register(new me.everyone.oculusai.detection.crystal.CrystalDetection(this));
         ui = register(new Ui(this));
-        resourcePack = register(new me.everyone.oculusai.ui.ResourcePack(this));
+        resourcePack = register(new me.everyone.oculusai.util.ui.ResourcePack(this));
         packets = register(new PacketBridge(this));
         register(new me.everyone.oculusai.packet.CrystalPackets(this));
         commands = register(new Commands(this));
@@ -160,11 +162,11 @@ public final class OculusAI extends JavaPlugin {
         String to = theme == null ? "#38bdf8" : theme.secondary();
         console.sendMessage("");
         for (String line : BANNER) {
-            console.sendMessage(me.everyone.oculusai.core.Msg.parse(
+            console.sendMessage(me.everyone.oculusai.util.core.Msg.parse(
                     "<gradient:" + from + ":" + to + ">" + line + "</gradient>"));
         }
         String version = buildVersion.isEmpty() ? getDescription().getVersion() : buildVersion;
-        console.sendMessage(me.everyone.oculusai.core.Msg.parse(
+        console.sendMessage(me.everyone.oculusai.util.core.Msg.parse(
                 "<white>  AI anticheat <dark_gray>| <white>v" + version
                         + (buildFlavour.isEmpty() ? "" : " <dark_gray>(" + buildFlavour + ")")
                         + " <dark_gray>| <white>service " + config().apiUrl()));
@@ -300,7 +302,7 @@ public final class OculusAI extends JavaPlugin {
         return storage.datasets();
     }
 
-    public me.everyone.oculusai.storage.CrystalDataset crystalData() {
+    public me.everyone.oculusai.util.storage.CrystalDataset crystalData() {
         return crystalData;
     }
 
@@ -348,6 +350,10 @@ public final class OculusAI extends JavaPlugin {
         return checks;
     }
 
+    public me.everyone.oculusai.check.engine.PacketCheckPipeline packetChecks() {
+        return packetChecks;
+    }
+
     public AimDetection detection() {
         return detection;
     }
@@ -364,7 +370,7 @@ public final class OculusAI extends JavaPlugin {
         return npcs;
     }
 
-    public me.everyone.oculusai.ui.ResourcePack resourcePack() {
+    public me.everyone.oculusai.util.ui.ResourcePack resourcePack() {
         return resourcePack;
     }
 

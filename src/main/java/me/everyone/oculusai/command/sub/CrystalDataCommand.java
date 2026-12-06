@@ -7,8 +7,8 @@ import java.util.Map;
 import java.util.concurrent.CompletableFuture;
 import me.everyone.oculusai.OculusAI;
 import me.everyone.oculusai.command.SubCommand;
-import me.everyone.oculusai.player.PlayerData;
-import me.everyone.oculusai.storage.CrystalDataset;
+import me.everyone.oculusai.util.player.PlayerData;
+import me.everyone.oculusai.util.storage.CrystalDataset;
 import org.bukkit.command.CommandSender;
 
 public final class CrystalDataCommand extends SubCommand {

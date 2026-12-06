@@ -3,13 +3,14 @@ package me.everyone.oculusai.check;
 import java.util.ArrayDeque;
 import java.util.Deque;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 import me.everyone.oculusai.OculusAI;
-import me.everyone.oculusai.core.Service;
-import me.everyone.oculusai.player.PlayerData;
-import me.everyone.oculusai.core.Msg;
-import me.everyone.oculusai.core.Values;
+import me.everyone.oculusai.util.core.Service;
+import me.everyone.oculusai.util.player.PlayerData;
+import me.everyone.oculusai.util.core.Msg;
+import me.everyone.oculusai.util.core.Values;
 import org.bukkit.entity.Player;
 
 public final class Alerts implements Service {
@@ -26,6 +27,7 @@ public final class Alerts implements Service {
     private final OculusAI plugin;
     private final Map<String, Long> lastAlert = new ConcurrentHashMap<>();
     private final Map<String, Deque<Long>> failures = new ConcurrentHashMap<>();
+    private final Set<UUID> verboseUsers = ConcurrentHashMap.newKeySet();
 
     public Alerts(OculusAI plugin) {
         this.plugin = plugin;
@@ -50,6 +52,48 @@ public final class Alerts implements Service {
         String prefix = uuid + "|";
         lastAlert.keySet().removeIf(key -> key.startsWith(prefix));
         failures.keySet().removeIf(key -> key.startsWith(prefix));
+        verboseUsers.remove(uuid);
+    }
+
+    public boolean toggleVerbose(UUID uuid) {
+        if (verboseUsers.remove(uuid)) {
+            return false;
+        }
+        verboseUsers.add(uuid);
+        return true;
+    }
+
+    public boolean isVerbose(UUID uuid) {
+        return verboseUsers.contains(uuid);
+    }
+
+    public void sendVerbose(PlayerData data, Check check, String detail) {
+        if (verboseUsers.isEmpty()) {
+            return;
+        }
+        Player suspect = data.player();
+        int ping = suspect != null && suspect.isOnline() ? safePing(suspect) : -1;
+        String pingTag = ping >= 0 ? (" <dark_gray>| <gray>" + ping + "ms") : "";
+        String line = plugin.config().prefix()
+                + Msg.parse("<dark_gray>[<white>Verbose<dark_gray>] <white>" + data.name()
+                        + " <dark_gray>» <gray>" + check.id()
+                        + " <dark_gray>| <white>" + Msg.strip(detail)
+                        + pingTag);
+        for (UUID viewerId : verboseUsers) {
+            Player viewer = plugin.getServer().getPlayer(viewerId);
+            if (viewer == null || !viewer.isOnline() || !viewer.hasPermission(PERMISSION)) {
+                continue;
+            }
+            viewer.sendMessage(line);
+        }
+    }
+
+    private static int safePing(Player player) {
+        try {
+            return player.getPing();
+        } catch (Throwable ignored) {
+            return -1;
+        }
     }
 
     public void reset(UUID uuid, String checkId) {

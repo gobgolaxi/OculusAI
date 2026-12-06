@@ -1,4 +1,4 @@
-package me.everyone.oculusai.network;
+package me.everyone.oculusai.util.network;
 
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;

@@ -8,7 +8,7 @@ import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.logging.Level;
 import me.everyone.oculusai.OculusAI;
-import me.everyone.oculusai.core.Service;
+import me.everyone.oculusai.util.core.Service;
 import org.bukkit.configuration.ConfigurationSection;
 import org.bukkit.configuration.file.YamlConfiguration;
 

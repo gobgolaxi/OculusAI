@@ -1,8 +1,8 @@
 package me.everyone.oculusai.detection.crystal;
 
 import me.everyone.oculusai.OculusAI;
-import me.everyone.oculusai.player.EntityTracker;
-import me.everyone.oculusai.player.PlayerData;
+import me.everyone.oculusai.util.player.EntityTracker;
+import me.everyone.oculusai.util.player.PlayerData;
 import org.bukkit.entity.Player;
 
 public final class CrystalLook {

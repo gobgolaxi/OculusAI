@@ -10,8 +10,8 @@ import com.comphenix.protocol.events.PacketEvent;
 import com.comphenix.protocol.events.PacketListener;
 import java.util.logging.Level;
 import me.everyone.oculusai.OculusAI;
-import me.everyone.oculusai.core.Service;
-import me.everyone.oculusai.player.PlayerData;
+import me.everyone.oculusai.util.core.Service;
+import me.everyone.oculusai.util.player.PlayerData;
 import org.bukkit.entity.EntityType;
 
 public final class CrystalPackets implements Service {

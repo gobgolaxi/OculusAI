@@ -298,6 +298,6 @@ public final class Animations {
     }
 
     private static Sound sound(String... names) {
-        return me.everyone.oculusai.core.Sounds.firstOf(null, names);
+        return me.everyone.oculusai.util.core.Sounds.firstOf(null, names);
     }
 }

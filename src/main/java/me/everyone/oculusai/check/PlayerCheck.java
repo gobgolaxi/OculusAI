@@ -1,6 +1,6 @@
 package me.everyone.oculusai.check;
 
-import me.everyone.oculusai.player.PlayerData;
+import me.everyone.oculusai.util.player.PlayerData;
 
 public interface PlayerCheck extends Check {
 

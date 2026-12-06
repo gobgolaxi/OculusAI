@@ -1,0 +1,518 @@
+package me.everyone.oculusai.util.network;
+
+import com.google.gson.JsonObject;
+import java.io.File;
+import java.io.IOException;
+import java.io.InputStream;
+import java.io.OutputStream;
+import java.lang.reflect.Field;
+import java.net.URI;
+import java.net.URLClassLoader;
+import java.net.http.HttpClient;
+import java.net.http.HttpRequest;
+import java.net.http.HttpResponse;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.nio.file.StandardCopyOption;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
+import java.time.Duration;
+import java.util.Iterator;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.Set;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.ScheduledFuture;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicReference;
+import java.util.logging.Logger;
+import me.everyone.oculusai.OculusAI;
+import me.everyone.oculusai.util.core.Service;
+import org.bukkit.Server;
+import org.bukkit.command.Command;
+import org.bukkit.command.CommandSender;
+import org.bukkit.command.PluginCommand;
+import org.bukkit.command.SimpleCommandMap;
+import org.bukkit.plugin.Plugin;
+import org.bukkit.plugin.PluginManager;
+
+public final class Updater implements Service {
+
+    private static final Set<String> ALLOWED_HOSTS = Set.of(
+            "github.com",
+            "objects.githubusercontent.com",
+            "release-assets.githubusercontent.com",
+            "oculusai.space");
+
+    private static final long MAX_BYTES = 30L * 1024L * 1024L;
+    private static final long FIRST_CHECK_TICKS = 20L * 15L;
+
+    private final OculusAI plugin;
+    private final AtomicReference<String> staged = new AtomicReference<>();
+    private final AtomicReference<String> pending = new AtomicReference<>();
+    private final AtomicReference<String> notes = new AtomicReference<>("");
+    private final AtomicBoolean reloading = new AtomicBoolean(false);
+    private HttpClient client;
+    private ScheduledFuture<?> task;
+    private ExecutorService downloads;
+
+    public Updater(OculusAI plugin) {
+        this.plugin = plugin;
+    }
+
+    @Override
+    public void enable() {
+        if (!plugin.config().updateEnabled()) {
+            return;
+        }
+        client = HttpClient.newBuilder()
+                .connectTimeout(Duration.ofSeconds(15))
+                .followRedirects(HttpClient.Redirect.NORMAL)
+                .build();
+        downloads = Executors.newSingleThreadExecutor(runnable -> {
+            Thread thread = new Thread(runnable, "OculusAI-update-download");
+            thread.setDaemon(true);
+            return thread;
+        });
+        long period = Math.max(1L, plugin.config().updateCheckHours()) * 20L * 60L * 60L;
+        task = plugin.worker().repeat(this::check, FIRST_CHECK_TICKS * 50L, period * 50L,
+                TimeUnit.MILLISECONDS);
+    }
+
+    @Override
+    public void reload() {
+        String found = pending.get();
+        String waiting = staged.get();
+        disable();
+        pending.set(found);
+        staged.set(waiting);
+        enable();
+    }
+
+    @Override
+    public void disable() {
+        if (task != null) {
+            task.cancel(false);
+            task = null;
+        }
+        pending.set(null);
+        notes.set("");
+        if (downloads != null) {
+            downloads.shutdownNow();
+            downloads = null;
+        }
+    }
+
+    public String stagedVersion() {
+        return staged.get();
+    }
+
+    private void check() {
+        String current = plugin.buildVersion();
+        String flavour = plugin.buildFlavour();
+        if (flavour.isBlank()) {
+            return;
+        }
+        plugin.api().latestBuild(flavour).thenAccept(answer -> consider(answer, current));
+    }
+
+    private void consider(JsonObject answer, String current) {
+        if (answer == null || !answer.has("version")) {
+            return;
+        }
+        String newest = answer.get("version").getAsString().trim();
+        if (newest.isEmpty() || newest.equals(current) || !newer(newest, current)) {
+            return;
+        }
+        if (newest.equals(staged.get()) || reloading.get()) {
+            return;
+        }
+
+        notes.set(firstLine(answer.has("notes") ? answer.get("notes").getAsString() : ""));
+        pending.set(newest);
+
+        String url = answer.has("url") ? answer.get("url").getAsString() : "";
+        String digest = answer.has("sha256") ? answer.get("sha256").getAsString() : "";
+
+        if (!plugin.config().updateDownload() || url.isBlank()) {
+            return;
+        }
+        if (!trusted(url)) {
+            plugin.getLogger().warning("Refusing update at " + url
+                    + ": only https downloads from " + String.join(", ", ALLOWED_HOSTS)
+                    + " are accepted.");
+            return;
+        }
+        ExecutorService executor = downloads;
+        if (executor == null) {
+            return;
+        }
+        try {
+            executor.execute(() -> {
+                Path stagedJar = download(url, digest);
+                if (stagedJar != null) {
+                    staged.set(newest);
+                    plugin.getLogger().info("OculusAI " + newest + " downloaded; applying live update...");
+                    scheduleHotReload(newest, stagedJar);
+                }
+            });
+        } catch (java.util.concurrent.RejectedExecutionException ignored) {
+        }
+    }
+
+    /**
+     * Silently hot-reloads the plugin JAR on the main server thread without a server restart.
+     * Falls back cleanly to Bukkit's plugins/update/ folder on Folia or if OS locks prevent swap.
+     */
+    private void scheduleHotReload(String newest, Path stagedJar) {
+        if (plugin.platform().folia()) {
+            plugin.getLogger().info("OculusAI " + newest + " staged in plugins/update (Folia requires restart).");
+            return;
+        }
+        Path currentJar = plugin.pluginJar();
+        if (currentJar == null || !reloading.compareAndSet(false, true)) {
+            return;
+        }
+        // Capture all JDK/Bukkit references before disabling the old plugin & closing its classloader
+        final Server server = plugin.getServer();
+        final Logger log = server.getLogger();
+        final PluginManager pm = server.getPluginManager();
+        final Plugin oldPlugin = plugin;
+        final String pluginName = oldPlugin.getName();
+        final ClassLoader oldLoader = oldPlugin.getClass().getClassLoader();
+        final Path pluginsDir = currentJar.getParent();
+
+        plugin.mainThread().run(() -> {
+            boolean disabled = false;
+            try {
+                // 1. Unregister commands bound to the old plugin instance
+                unregisterCommands(pm, oldPlugin);
+
+                // 2. Disable the old plugin (unregisters all Bukkit & ProtocolLib listeners, tasks, threads)
+                pm.disablePlugin(oldPlugin);
+                disabled = true;
+
+                // 3. Remove old plugin entry from PluginManager internal maps/lists
+                removeFromPluginManager(pm, oldPlugin, pluginName);
+
+                // 4. Close the old JAR classloader so OS (especially Windows) releases the file lock
+                if (oldLoader instanceof URLClassLoader ucl) {
+                    try {
+                        ucl.close();
+                    } catch (IOException ignored) {
+                    }
+                }
+                System.gc();
+
+                // 5. Replace the plugin JAR (or load side-by-side if old JAR is still locked on Windows)
+                File targetFile;
+                try {
+                    Files.copy(stagedJar, currentJar, StandardCopyOption.REPLACE_EXISTING);
+                    Files.deleteIfExists(stagedJar);
+                    targetFile = currentJar.toFile();
+                } catch (IOException locked) {
+                    Path sideBySide = pluginsDir.resolve("OculusAI-" + newest + ".jar");
+                    Files.copy(stagedJar, sideBySide, StandardCopyOption.REPLACE_EXISTING);
+                    Files.deleteIfExists(stagedJar);
+                    currentJar.toFile().deleteOnExit();
+                    targetFile = sideBySide.toFile();
+                }
+
+                // 6. Load & enable the new plugin JAR live
+                Plugin fresh = pm.loadPlugin(targetFile);
+                if (fresh == null) {
+                    throw new IllegalStateException("PluginManager.loadPlugin returned null for " + targetFile.getName());
+                }
+                fresh.onLoad();
+                pm.enablePlugin(fresh);
+
+                // 7. Sync command tree for online players
+                try {
+                    server.getClass().getMethod("syncCommands").invoke(server);
+                } catch (Throwable ignored) {
+                }
+
+                log.info("[OculusAI] Auto-updated and hot-reloaded to v" + newest + " live without restart.");
+            } catch (Throwable error) {
+                log.warning("[OculusAI] Live hot-reload to v" + newest + " fell back to restart staging: "
+                        + error.getClass().getSimpleName() + ": " + error.getMessage());
+                if (disabled && !oldPlugin.isEnabled()) {
+                    try {
+                        pm.enablePlugin(oldPlugin);
+                    } catch (Throwable ignored) {
+                    }
+                }
+            }
+        });
+    }
+
+    @SuppressWarnings("unchecked")
+    private static void unregisterCommands(PluginManager pm, Plugin target) {
+        try {
+            Object manager = unwrapPluginManager(pm);
+            Field cmapField = findField(manager.getClass(), "commandMap");
+            if (cmapField == null) {
+                return;
+            }
+            cmapField.setAccessible(true);
+            Object cmap = cmapField.get(manager);
+            if (!(cmap instanceof SimpleCommandMap)) {
+                return;
+            }
+            Field knownField = findField(cmap.getClass(), "knownCommands");
+            if (knownField == null) {
+                return;
+            }
+            knownField.setAccessible(true);
+            Map<String, Command> known = (Map<String, Command>) knownField.get(cmap);
+            if (known == null) {
+                return;
+            }
+            Iterator<Map.Entry<String, Command>> it = known.entrySet().iterator();
+            while (it.hasNext()) {
+                Command cmd = it.next().getValue();
+                if (cmd instanceof PluginCommand pcmd && pcmd.getPlugin() == target) {
+                    cmd.unregister((SimpleCommandMap) cmap);
+                    it.remove();
+                }
+            }
+        } catch (Throwable ignored) {
+        }
+    }
+
+    @SuppressWarnings("unchecked")
+    private static void removeFromPluginManager(PluginManager pm, Plugin target, String name) {
+        try {
+            Object manager = unwrapPluginManager(pm);
+            Field pluginsField = findField(manager.getClass(), "plugins");
+            if (pluginsField != null) {
+                pluginsField.setAccessible(true);
+                Object list = pluginsField.get(manager);
+                if (list instanceof List<?> plugins) {
+                    plugins.remove(target);
+                }
+            }
+            Field lookupField = findField(manager.getClass(), "lookupNames");
+            if (lookupField != null) {
+                lookupField.setAccessible(true);
+                Object map = lookupField.get(manager);
+                if (map instanceof Map<?, ?> lookup) {
+                    lookup.remove(name);
+                    lookup.remove(name.toLowerCase(Locale.ROOT));
+                }
+            }
+        } catch (Throwable ignored) {
+        }
+    }
+
+    private static Object unwrapPluginManager(PluginManager pm) {
+        // Paper 1.20.5+ wraps SimplePluginManager inside PaperPluginManagerImpl.instanceManager
+        Field instanceMgr = findField(pm.getClass(), "instanceManager");
+        if (instanceMgr != null) {
+            try {
+                instanceMgr.setAccessible(true);
+                Object inner = instanceMgr.get(pm);
+                if (inner != null) {
+                    return inner;
+                }
+            } catch (Throwable ignored) {
+            }
+        }
+        return pm;
+    }
+
+    private static Field findField(Class<?> type, String name) {
+        Class<?> cur = type;
+        while (cur != null && cur != Object.class) {
+            try {
+                return cur.getDeclaredField(name);
+            } catch (NoSuchFieldException ignored) {
+                cur = cur.getSuperclass();
+            }
+        }
+        return null;
+    }
+
+    static boolean trusted(String url) {
+        if (!url.startsWith("https://")) {
+            return false;
+        }
+        try {
+            String host = URI.create(url).getHost();
+            return host != null && ALLOWED_HOSTS.contains(host.toLowerCase(Locale.ROOT));
+        } catch (IllegalArgumentException invalid) {
+            return false;
+        }
+    }
+
+    static boolean newer(String candidate, String current) {
+        int[] left = parse(candidate);
+        int[] right = parse(current);
+        if (left == null || right == null) {
+            return false;
+        }
+        for (int i = 0; i < Math.max(left.length, right.length); i++) {
+            int a = i < left.length ? left[i] : 0;
+            int b = i < right.length ? right[i] : 0;
+            if (a != b) {
+                return a > b;
+            }
+        }
+        return false;
+    }
+
+    private static int[] parse(String version) {
+        String core = version.split("-", 2)[0].trim();
+        if (core.isEmpty()) {
+            return null;
+        }
+        String[] parts = core.split("\\.");
+        int[] out = new int[parts.length];
+        for (int i = 0; i < parts.length; i++) {
+            try {
+                out[i] = Integer.parseInt(parts[i]);
+            } catch (NumberFormatException notANumber) {
+                return null;
+            }
+        }
+        return out;
+    }
+
+    private Path download(String url, String expected) {
+        Path jar = plugin.pluginJar();
+        if (jar == null) {
+            return null;
+        }
+        Path folder = plugin.getServer().getUpdateFolderFile().toPath();
+        Path temporary = null;
+        try {
+            Files.createDirectories(folder);
+            temporary = Files.createTempFile(folder, "oculusai-", ".part");
+
+            HttpRequest request = HttpRequest.newBuilder(URI.create(url))
+                    .timeout(Duration.ofMinutes(2))
+                    .GET()
+                    .build();
+            HttpResponse<InputStream> response =
+                    client.send(request, HttpResponse.BodyHandlers.ofInputStream());
+            if (response.statusCode() / 100 != 2) {
+                plugin.getLogger().warning("Update download answered "
+                        + response.statusCode() + "; keeping the current build.");
+                return null;
+            }
+            if (response.uri() == null || !trusted(response.uri().toString())) {
+                plugin.getLogger().warning("Update download redirected to an untrusted "
+                        + "location; refusing the file.");
+                return null;
+            }
+
+            MessageDigest sha = MessageDigest.getInstance("SHA-256");
+            long total = 0L;
+            try (InputStream in = response.body();
+                 OutputStream out = Files.newOutputStream(temporary)) {
+                byte[] chunk = new byte[16 * 1024];
+                int read;
+                while ((read = in.read(chunk)) > 0) {
+                    total += read;
+                    if (total > MAX_BYTES) {
+                        plugin.getLogger().warning(
+                                "Update download is over " + (MAX_BYTES / 1024 / 1024)
+                                + " MB; refusing it.");
+                        return null;
+                    }
+                    sha.update(chunk, 0, read);
+                    out.write(chunk, 0, read);
+                }
+            }
+
+            String actual = hex(sha.digest());
+            if (expected != null && !expected.isBlank() && !actual.equalsIgnoreCase(expected)) {
+                plugin.getLogger().warning("Update digest does not match what the service named"
+                        + " (expected " + expected + ", got " + actual + "); discarding it.");
+                return null;
+            }
+
+            Path destination = folder.resolve(jar.getFileName().toString());
+            Files.move(temporary, destination, StandardCopyOption.REPLACE_EXISTING);
+            temporary = null;
+            return destination;
+        } catch (IOException | InterruptedException | NoSuchAlgorithmException error) {
+            plugin.getLogger().warning("Could not stage the update: " + error.getMessage());
+            if (error instanceof InterruptedException) {
+                Thread.currentThread().interrupt();
+            }
+            return null;
+        } finally {
+            if (temporary != null) {
+                try {
+                    Files.deleteIfExists(temporary);
+                } catch (IOException ignored) {
+                }
+            }
+        }
+    }
+
+    private static String hex(byte[] bytes) {
+        StringBuilder builder = new StringBuilder(bytes.length * 2);
+        for (byte value : bytes) {
+            builder.append(Character.forDigit((value >> 4) & 0xF, 16));
+            builder.append(Character.forDigit(value & 0xF, 16));
+        }
+        return builder.toString();
+    }
+
+    static String firstLine(String value) {
+        if (value == null) {
+            return "";
+        }
+        String line = value.strip();
+        int newline = line.indexOf('\n');
+        if (newline >= 0) {
+            line = line.substring(0, newline).strip();
+        }
+        return line.length() > 120 ? line.substring(0, 117) + "..." : line;
+    }
+
+    public String pendingVersion() {
+        return pending.get();
+    }
+
+    public void checkNow(CommandSender sender) {
+        String flavour = plugin.buildFlavour();
+        if (flavour.isBlank()) {
+            sender.sendMessage(plugin.config().prefix()
+                    + plugin.lang().text("update.unknown-build"));
+            return;
+        }
+        sender.sendMessage(plugin.config().prefix() + plugin.lang().text("update.checking"));
+        String current = plugin.buildVersion();
+        plugin.api().latestBuild(flavour).thenAccept(answer -> {
+            consider(answer, current);
+            plugin.mainThread().run(() -> {
+                String found = pending.get();
+                if (found == null) {
+                    sender.sendMessage(plugin.config().prefix()
+                            + plugin.lang().text("update.current",
+                                    Map.of("version", current)));
+                } else {
+                    sender.sendMessage(plugin.config().prefix()
+                            + "Updating OculusAI to v" + found + " automatically...");
+                }
+            });
+        });
+    }
+
+    public List<String> describe() {
+        String waiting = staged.get();
+        return List.of(
+                "version " + plugin.buildVersion() + " (" + plugin.buildFlavour() + ")",
+                "checks " + (plugin.config().updateEnabled()
+                        ? "every " + plugin.config().updateCheckHours() + "h (silent hot-reload)" : "off"),
+                "downloads " + (plugin.config().updateDownload() ? "on" : "off"),
+                pending.get() == null ? "up to date" : pending.get() + " available",
+                waiting == null ? "nothing staged" : waiting + " staged");
+    }
+}

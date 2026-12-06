@@ -7,7 +7,7 @@ import java.util.LinkedHashSet;
 import java.util.Set;
 import me.everyone.oculusai.OculusAI;
 import me.everyone.oculusai.command.SubCommand;
-import me.everyone.oculusai.network.ApiClient.ModelChoice;
+import me.everyone.oculusai.util.network.ApiClient.ModelChoice;
 import org.bukkit.command.CommandSender;
 import org.bukkit.command.ConsoleCommandSender;
 

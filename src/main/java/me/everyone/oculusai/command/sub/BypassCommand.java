@@ -5,7 +5,7 @@ import java.util.Map;
 import java.util.UUID;
 import me.everyone.oculusai.OculusAI;
 import me.everyone.oculusai.command.SubCommand;
-import me.everyone.oculusai.player.Bypass;
+import me.everyone.oculusai.util.player.Bypass;
 import org.bukkit.OfflinePlayer;
 import org.bukkit.command.CommandSender;
 import org.bukkit.entity.Player;

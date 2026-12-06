@@ -1,6 +1,6 @@
 package me.everyone.oculusai.command;
 
-import me.everyone.oculusai.core.Service;
+import me.everyone.oculusai.util.core.Service;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
@@ -21,7 +21,9 @@ import me.everyone.oculusai.command.sub.ProbCommand;
 import me.everyone.oculusai.command.sub.ProfileCommand;
 import me.everyone.oculusai.command.sub.PunishCommand;
 import me.everyone.oculusai.command.sub.ReloadCommand;
+import me.everyone.oculusai.command.sub.TestWorldCommand;
 import me.everyone.oculusai.command.sub.UpdateCommand;
+import me.everyone.oculusai.command.sub.VerboseCommand;
 import org.bukkit.command.Command;
 import org.bukkit.command.CommandExecutor;
 import org.bukkit.command.CommandSender;
@@ -47,6 +49,7 @@ public final class Commands implements Service, CommandExecutor, TabCompleter {
         subCommands.add(new JournalCommand(plugin));
         subCommands.add(new HistoryCommand(plugin));
         subCommands.add(new ProbCommand(plugin));
+        subCommands.add(new VerboseCommand(plugin));
         subCommands.add(new BypassCommand(plugin));
         subCommands.add(new MonitorCommand(plugin));
         subCommands.add(new ProfileCommand(plugin));
@@ -54,6 +57,7 @@ public final class Commands implements Service, CommandExecutor, TabCompleter {
         subCommands.add(PunishCommand.ban(plugin));
         subCommands.add(new MlCommand(plugin));
         subCommands.add(new NpcCommand(plugin));
+        subCommands.add(new TestWorldCommand(plugin));
         subCommands.add(new ConnectCommand(plugin));
         subCommands.add(new UpdateCommand(plugin));
         subCommands.add(new ReloadCommand(plugin));

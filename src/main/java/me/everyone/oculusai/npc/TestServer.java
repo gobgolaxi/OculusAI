@@ -2,18 +2,18 @@ package me.everyone.oculusai.npc;
 
 import com.destroystokyo.paper.event.player.PlayerAdvancementCriterionGrantEvent;
 
-import me.everyone.oculusai.core.Service;
-import me.everyone.oculusai.core.TickLoop;
+import me.everyone.oculusai.util.core.Service;
+import me.everyone.oculusai.util.core.TickLoop;
 import java.util.List;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.logging.Level;
 import me.everyone.oculusai.OculusAI;
-import me.everyone.oculusai.storage.DatasetStore;
+import me.everyone.oculusai.util.storage.DatasetStore;
 import me.everyone.oculusai.npc.NpcOptions;
-import me.everyone.oculusai.player.PlayerData;
-import me.everyone.oculusai.core.Msg;
+import me.everyone.oculusai.util.player.PlayerData;
+import me.everyone.oculusai.util.core.Msg;
 import org.bukkit.Bukkit;
 import org.bukkit.GameMode;
 import org.bukkit.Location;
@@ -48,8 +48,8 @@ import org.bukkit.inventory.PlayerInventory;
 import org.bukkit.inventory.meta.ItemMeta;
 import org.bukkit.potion.PotionEffect;
 import org.bukkit.potion.PotionEffectType;
-import me.everyone.oculusai.ui.Sidebar;
-import me.everyone.oculusai.ui.TabStyle;
+import me.everyone.oculusai.util.ui.Sidebar;
+import me.everyone.oculusai.util.ui.TabStyle;
 
 public final class TestServer implements Service, Listener {
 
@@ -66,7 +66,7 @@ public final class TestServer implements Service, Listener {
     private CompletableFuture<Void> arenaBuild = CompletableFuture.completedFuture(null);
     private TickLoop.Handle scoreboardTask;
     private Runnable unregisterTabStyle = () -> {};
-    private me.everyone.oculusai.core.Platform.Cancellable mobSweep;
+    private me.everyone.oculusai.util.core.Platform.Cancellable mobSweep;
     private final java.util.concurrent.atomic.AtomicBoolean scoreboardWarned =
             new java.util.concurrent.atomic.AtomicBoolean();
     private static final double PURGE_RADIUS = 96.0D;

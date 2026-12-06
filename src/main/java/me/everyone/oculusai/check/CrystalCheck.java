@@ -1,7 +1,7 @@
 package me.everyone.oculusai.check;
 
 import me.everyone.oculusai.OculusAI;
-import me.everyone.oculusai.player.PlayerData;
+import me.everyone.oculusai.util.player.PlayerData;
 
 public final class CrystalCheck implements PlayerCheck {
 

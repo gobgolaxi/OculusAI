@@ -5,8 +5,8 @@ import java.util.List;
 import java.util.UUID;
 import java.util.logging.Level;
 import me.everyone.oculusai.OculusAI;
-import me.everyone.oculusai.core.Service;
-import me.everyone.oculusai.player.PlayerData;
+import me.everyone.oculusai.util.core.Service;
+import me.everyone.oculusai.util.player.PlayerData;
 import org.bukkit.entity.Player;
 
 public final class Checks implements Service {
@@ -51,6 +51,9 @@ public final class Checks implements Service {
         }
         if (crystalPredictCheck != null) {
             result.add(crystalPredictCheck);
+        }
+        if (plugin.packetChecks() != null) {
+            result.addAll(plugin.packetChecks().checks());
         }
         return List.copyOf(result);
     }
@@ -185,5 +188,8 @@ public final class Checks implements Service {
 
     public void forget(UUID uuid) {
         plugin.alerts().forget(uuid);
+        if (plugin.packetChecks() != null) {
+            plugin.packetChecks().forget(uuid);
+        }
     }
 }

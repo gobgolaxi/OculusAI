@@ -2,9 +2,9 @@ package me.everyone.oculusai.check;
 
 import java.util.Map;
 import me.everyone.oculusai.OculusAI;
-import me.everyone.oculusai.player.PlayerData;
-import me.everyone.oculusai.core.Msg;
-import me.everyone.oculusai.core.Values;
+import me.everyone.oculusai.util.player.PlayerData;
+import me.everyone.oculusai.util.core.Msg;
+import me.everyone.oculusai.util.core.Values;
 
 public final class AimCheck implements PlayerCheck {
 

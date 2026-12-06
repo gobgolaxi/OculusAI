@@ -32,7 +32,7 @@ public interface Check {
         return false;
     }
 
-    default String flag(me.everyone.oculusai.player.PlayerData data) {
+    default String flag(me.everyone.oculusai.util.player.PlayerData data) {
         return null;
     }
 }

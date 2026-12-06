@@ -1,0 +1,662 @@
+package me.everyone.oculusai.check.engine;
+
+import org.bukkit.Location;
+
+public final class CheckState {
+
+    public static final long SETBACK_LOCK_MS = 500L;
+
+    private boolean initialized;
+    private double x;
+    private double y;
+    private double z;
+    private double lastX;
+    private double lastY;
+    private double lastZ;
+    private double deltaX;
+    private double deltaY;
+    private double deltaZ;
+    private double lastDeltaX;
+    private double lastDeltaY;
+    private double lastDeltaZ;
+
+    private float yaw;
+    private float pitch;
+    private float lastYaw;
+    private float lastPitch;
+
+    private boolean onGround;
+    private boolean lastOnGround;
+    private int groundTicks;
+    private int airTicks;
+
+    private boolean sprinting;
+    private boolean sneaking;
+
+    private int lastHeldSlot = -1;
+    private int swapCurrentSlot = -1;
+    private int swapPrevSlot = -1;
+    private long lastSlotSwitchMs;
+    private long lastSlotSwitchTick = -1L;
+    private int slotSwitchesThisTick;
+    private boolean actionSinceSlotSwitch;
+    private long useStartMs;
+    private long lastJumpTakeoffMs;
+    private long lastJumpTakeoffTick = -1L;
+    private long lastBlockPlaceMs;
+    private long lastProjectileMs;
+    private long lastPearlMs;
+    private long lastBowShootMs;
+
+    // FakeLag / Blink / Choke tracking
+    private long lastMovementMs;
+    private long lastStallGapMs;
+    private long stallBurstStartMs;
+    private int stallBurstCount;
+    private double stallBurstDist;
+    private int lagPulseCount;
+    private long lagPulseWindowStartMs;
+    private boolean swungSinceFlying;
+    private boolean attackedSinceFlying;
+    private int lastAttackTargetId = -1;
+    private long lastAttackTick = -1L;
+    private long lastFlyingTick = -1L;
+    private int flyingPacketsThisTick;
+    private long lastFlyingNanos;
+
+    private int teleportExemptTicks;
+    private int velocityExemptTicks;
+    private int joinExemptTicks = 60;
+    private int fireworkBoostTicks;
+    private int usingItemTicks;
+    private int recentUseItemTicks;
+    private double velocityHorizontal;
+    private double velocityVertical;
+
+    // Pending knockback verification for Anti-KB simulation
+    private int pendingKbTicks;
+    private double pendingKbVx;
+    private double pendingKbVy;
+    private double pendingKbVz;
+    private double bestKbVertRatio;
+    private double bestKbHorizRatio;
+    private int flowingWaterStillTicks;
+    private int jesusTicks;
+    private long lastInvClickMs;
+    private int lastInvClickSlot = -1;
+    private long lastTotemPopMs;
+
+    // Timer balance (token bucket: +50ms per movement packet, -elapsedMs real time)
+    private double timerBalanceMs;
+    private long lastTimerNanos;
+
+    // 0.5-second active setback lock state
+    private long setbackLockUntilMs;
+    private FlagContext.SetbackMode activeLockMode = FlagContext.SetbackMode.NONE;
+    private Location lockAnchor;
+    private double lockFallDy = -PhysicsConstants.GRAVITY;
+    private long lastSetbackTeleportMs;
+    private int pendingSetbackConfirms;
+    private int pendingSelfVelocities;
+
+    private volatile EnvironmentSnapshot environment = EnvironmentSnapshot.DEFAULT;
+    private int iceTicks;
+    private int liquidTicks;
+    private int climbTicks;
+    private int ceilingTicks;
+    private int stairsTicks;
+
+    private Location lastSafeLocation;
+    private Location lastValidLocation;
+
+    public synchronized void updateEnvironment(EnvironmentSnapshot snapshot) {
+        if (snapshot == null) {
+            return;
+        }
+        this.environment = snapshot;
+        if (snapshot.onIce()) {
+            iceTicks = 12;
+        } else if (iceTicks > 0) {
+            iceTicks--;
+        }
+        if (snapshot.inWater() || snapshot.inLava()) {
+            liquidTicks = 8;
+        } else if (liquidTicks > 0) {
+            liquidTicks--;
+        }
+        if (snapshot.onClimbable()) {
+            climbTicks = 6;
+        } else if (climbTicks > 0) {
+            climbTicks--;
+        }
+        if (snapshot.underCeiling()) {
+            ceilingTicks = 8;
+        } else if (ceilingTicks > 0) {
+            ceilingTicks--;
+        }
+        if (snapshot.nearStairsOrSlab()) {
+            stairsTicks = 6;
+        } else if (stairsTicks > 0) {
+            stairsTicks--;
+        }
+    }
+
+    public synchronized void updateMovement(PacketFrame frame, Location fallbackWorld) {
+        if (!initialized) {
+            this.x = frame.hasPosition() ? frame.x() : (fallbackWorld != null ? fallbackWorld.getX() : 0.0D);
+            this.y = frame.hasPosition() ? frame.y() : (fallbackWorld != null ? fallbackWorld.getY() : 0.0D);
+            this.z = frame.hasPosition() ? frame.z() : (fallbackWorld != null ? fallbackWorld.getZ() : 0.0D);
+            this.lastX = this.x;
+            this.lastY = this.y;
+            this.lastZ = this.z;
+            this.yaw = frame.hasRotation() ? frame.yaw() : (fallbackWorld != null ? fallbackWorld.getYaw() : 0.0F);
+            this.pitch = frame.hasRotation() ? frame.pitch() : (fallbackWorld != null ? fallbackWorld.getPitch() : 0.0F);
+            this.lastYaw = this.yaw;
+            this.lastPitch = this.pitch;
+            this.onGround = frame.onGround();
+            this.lastOnGround = frame.onGround();
+            this.initialized = true;
+            if (fallbackWorld != null && fallbackWorld.getWorld() != null) {
+                Location loc = new Location(fallbackWorld.getWorld(), this.x, this.y, this.z, this.yaw, this.pitch);
+                this.lastSafeLocation = loc;
+                this.lastValidLocation = loc;
+            }
+        } else {
+            this.lastX = this.x;
+            this.lastY = this.y;
+            this.lastZ = this.z;
+            this.lastDeltaX = this.deltaX;
+            this.lastDeltaY = this.deltaY;
+            this.lastDeltaZ = this.deltaZ;
+            this.lastYaw = this.yaw;
+            this.lastPitch = this.pitch;
+            this.lastOnGround = this.onGround;
+
+            if (frame.hasPosition()) {
+                this.x = frame.x();
+                this.y = frame.y();
+                this.z = frame.z();
+            }
+            if (frame.hasRotation()) {
+                this.yaw = frame.yaw();
+                this.pitch = frame.pitch();
+            }
+            this.onGround = frame.onGround();
+            this.deltaX = this.x - this.lastX;
+            this.deltaY = this.y - this.lastY;
+            this.deltaZ = this.z - this.lastZ;
+        }
+
+        if (this.onGround) {
+            this.groundTicks++;
+            this.airTicks = 0;
+            if (!isSetbackLocked(System.currentTimeMillis())
+                    && fallbackWorld != null && fallbackWorld.getWorld() != null) {
+                this.lastSafeLocation = new Location(fallbackWorld.getWorld(), this.x, this.y, this.z, this.yaw, this.pitch);
+            }
+        } else {
+            this.airTicks++;
+            this.groundTicks = 0;
+        }
+
+        if (frame.serverTick() == this.lastFlyingTick) {
+            this.flyingPacketsThisTick++;
+        } else {
+            this.lastFlyingTick = frame.serverTick();
+            this.flyingPacketsThisTick = 1;
+        }
+        this.lastFlyingNanos = frame.timestampNanos();
+        this.swungSinceFlying = false;
+        this.attackedSinceFlying = false;
+
+        if (teleportExemptTicks > 0) {
+            teleportExemptTicks--;
+        }
+        if (velocityExemptTicks > 0) {
+            velocityExemptTicks--;
+            if (velocityExemptTicks == 0) {
+                velocityHorizontal = 0.0D;
+                velocityVertical = 0.0D;
+            }
+        }
+        if (joinExemptTicks > 0) {
+            joinExemptTicks--;
+        }
+        if (fireworkBoostTicks > 0) {
+            fireworkBoostTicks--;
+        }
+    }
+
+    public synchronized double recordTimerPacket(long nowNanos) {
+        if (lastTimerNanos == 0L || isExemptMovement()) {
+            lastTimerNanos = nowNanos;
+            timerBalanceMs = Math.min(0.0D, timerBalanceMs);
+            return timerBalanceMs;
+        }
+        double elapsedMs = (nowNanos - lastTimerNanos) / 1_000_000.0D;
+        lastTimerNanos = nowNanos;
+        if (elapsedMs < 1.0D) {
+            return timerBalanceMs;
+        }
+        // Allow -1500ms floor so a single 1s lag-spike catch-up burst nets back to ~0ms instead of false flagging
+        timerBalanceMs = Math.max(-1500.0D, timerBalanceMs + 50.0D - elapsedMs);
+        return timerBalanceMs;
+    }
+
+    public synchronized void resetTimerBalance() {
+        timerBalanceMs = 0.0D;
+    }
+
+    public synchronized void tickUsingItem(boolean handRaised) {
+        if (handRaised) {
+            if (usingItemTicks == 0) {
+                useStartMs = System.currentTimeMillis();
+            }
+            usingItemTicks++;
+            recentUseItemTicks = 1; // 1-tick sticky window catches 1-tick release/repress without post-eat FP
+        } else {
+            if (recentUseItemTicks > 0) {
+                recentUseItemTicks--;
+            } else {
+                usingItemTicks = 0;
+                useStartMs = 0L;
+            }
+        }
+    }
+
+    public synchronized void markUseStart(long nowMs) {
+        if (useStartMs == 0L) {
+            useStartMs = nowMs;
+        }
+    }
+
+    public synchronized long useStartMs() { return useStartMs; }
+    public synchronized void resetUseStart() { this.useStartMs = 0L; }
+
+    public synchronized int recordSlotSwitch(int newSlot, long nowMs, long serverTick) {
+        if (serverTick == lastSlotSwitchTick) {
+            slotSwitchesThisTick++;
+        } else {
+            lastSlotSwitchTick = serverTick;
+            slotSwitchesThisTick = 1;
+        }
+        this.swapPrevSlot = this.swapCurrentSlot;
+        this.swapCurrentSlot = newSlot;
+        this.lastSlotSwitchMs = nowMs;
+        this.actionSinceSlotSwitch = false;
+        return slotSwitchesThisTick;
+    }
+
+    public synchronized int swapCurrentSlot() { return swapCurrentSlot; }
+    public synchronized int swapPrevSlot() { return swapPrevSlot; }
+    public synchronized long lastSlotSwitchMs() { return lastSlotSwitchMs; }
+    public synchronized int slotSwitchesThisTick() { return slotSwitchesThisTick; }
+    public synchronized boolean actionSinceSlotSwitch() { return actionSinceSlotSwitch; }
+    public synchronized void markActionSinceSlotSwitch() { this.actionSinceSlotSwitch = true; }
+
+    public synchronized long lastJumpTakeoffMs() { return lastJumpTakeoffMs; }
+    public synchronized long lastJumpTakeoffTick() { return lastJumpTakeoffTick; }
+    public synchronized void recordJumpTakeoff(long nowMs, long tick) {
+        this.lastJumpTakeoffMs = nowMs;
+        this.lastJumpTakeoffTick = tick;
+    }
+
+    public synchronized long lastBlockPlaceMs() { return lastBlockPlaceMs; }
+    public synchronized void recordBlockPlaceMs(long nowMs) { this.lastBlockPlaceMs = nowMs; }
+
+    public synchronized long lastProjectileMs() { return lastProjectileMs; }
+    public synchronized void recordProjectileMs(long nowMs) { this.lastProjectileMs = nowMs; }
+
+    public synchronized long lastPearlMs() { return lastPearlMs; }
+    public synchronized void recordPearlMs(long nowMs) { this.lastPearlMs = nowMs; }
+
+    public synchronized long lastBowShootMs() { return lastBowShootMs; }
+    public synchronized void recordBowShootMs(long nowMs) { this.lastBowShootMs = nowMs; }
+
+    public synchronized long lastMovementMs() { return lastMovementMs; }
+    public synchronized void recordMovementMs(long nowMs) { this.lastMovementMs = nowMs; }
+
+    public synchronized long lastStallGapMs() { return lastStallGapMs; }
+    public synchronized void beginStallBurst(long gapMs, long nowMs) {
+        this.lastStallGapMs = gapMs;
+        this.stallBurstStartMs = nowMs;
+        this.stallBurstCount = 1;
+        this.stallBurstDist = 0.0D;
+    }
+
+    public synchronized int appendStallBurst(double dist, long nowMs) {
+        if (stallBurstStartMs == 0L || (nowMs - stallBurstStartMs) > 120L) {
+            stallBurstStartMs = 0L;
+            stallBurstCount = 0;
+            stallBurstDist = 0.0D;
+            return 0;
+        }
+        stallBurstCount++;
+        stallBurstDist += dist;
+        return stallBurstCount;
+    }
+
+    public synchronized double stallBurstDist() { return stallBurstDist; }
+    public synchronized long stallBurstStartMs() { return stallBurstStartMs; }
+    public synchronized void resetStallBurst() {
+        this.stallBurstStartMs = 0L;
+        this.stallBurstCount = 0;
+        this.stallBurstDist = 0.0D;
+        this.lastStallGapMs = 0L;
+    }
+
+    public synchronized int recordLagPulse(long nowMs) {
+        if (lagPulseWindowStartMs == 0L || (nowMs - lagPulseWindowStartMs) > 10_000L) {
+            lagPulseWindowStartMs = nowMs;
+            lagPulseCount = 1;
+        } else {
+            lagPulseCount++;
+        }
+        return lagPulseCount;
+    }
+
+    public synchronized boolean isActivelyUsingItem() {
+        return usingItemTicks >= 5;
+    }
+
+    public synchronized void markFireworkBoost() {
+        fireworkBoostTicks = 45;
+    }
+
+    public synchronized boolean hasFireworkBoost() {
+        return fireworkBoostTicks > 0;
+    }
+
+    public synchronized void markSelfVelocity() {
+        pendingSelfVelocities = Math.min(8, pendingSelfVelocities + 1);
+    }
+
+    public synchronized boolean consumeSelfVelocity() {
+        if (pendingSelfVelocities > 0) {
+            pendingSelfVelocities--;
+            return true;
+        }
+        return false;
+    }
+
+    public synchronized void markValidLocation(Location worldRef) {
+        if (isSetbackLocked(System.currentTimeMillis())) {
+            return;
+        }
+        if (worldRef != null && worldRef.getWorld() != null) {
+            this.lastValidLocation = new Location(worldRef.getWorld(), this.x, this.y, this.z, this.yaw, this.pitch);
+        }
+    }
+
+    public synchronized void markTeleport(Location to) {
+        if (pendingSetbackConfirms > 0) {
+            pendingSetbackConfirms--;
+            return;
+        }
+        // Never let a server rubberband clear an active setback lock
+        if (isSetbackLocked(System.currentTimeMillis())) {
+            return;
+        }
+        this.teleportExemptTicks = 12;
+        this.timerBalanceMs = 0.0D;
+        this.deltaX = 0.0D;
+        this.deltaY = 0.0D;
+        this.deltaZ = 0.0D;
+        if (to != null) {
+            this.x = to.getX();
+            this.y = to.getY();
+            this.z = to.getZ();
+            this.lastX = this.x;
+            this.lastY = this.y;
+            this.lastZ = this.z;
+            this.lastSafeLocation = to.clone();
+            this.lastValidLocation = to.clone();
+        }
+    }
+
+    public synchronized boolean consumeTeleportConfirm() {
+        if (pendingSetbackConfirms > 0) {
+            pendingSetbackConfirms--;
+            return true;
+        }
+        return false;
+    }
+
+    public synchronized void beginOrExtendLock(FlagContext.SetbackMode mode, Location anchor, double predictedDy) {
+        long now = System.currentTimeMillis();
+        boolean alreadyLocked = now < this.setbackLockUntilMs && this.activeLockMode != FlagContext.SetbackMode.NONE;
+        this.setbackLockUntilMs = now + SETBACK_LOCK_MS;
+        this.activeLockMode = mode;
+
+        if (!alreadyLocked || this.lockAnchor == null) {
+            this.lockAnchor = anchor != null ? anchor.clone() : (lastValidLocation != null ? lastValidLocation.clone() : lastSafeLocation);
+            this.lockFallDy = Math.min(-PhysicsConstants.GRAVITY, predictedDy);
+            // Allow immediate first setback teleport
+            this.lastSetbackTeleportMs = 0L;
+        } else if (mode == FlagContext.SetbackMode.AIR_GRAVITY) {
+            this.lockFallDy = Math.max(-3.5D, (this.lockFallDy - PhysicsConstants.GRAVITY) * PhysicsConstants.VERTICAL_DRAG);
+        }
+    }
+
+    public synchronized boolean isSetbackLocked(long nowMs) {
+        if (nowMs < setbackLockUntilMs && activeLockMode != FlagContext.SetbackMode.NONE) {
+            return true;
+        }
+        if (activeLockMode != FlagContext.SetbackMode.NONE) {
+            activeLockMode = FlagContext.SetbackMode.NONE;
+            lockAnchor = null;
+        }
+        return false;
+    }
+
+    public synchronized boolean canSendSetbackTeleport(long nowMs) {
+        if (nowMs - lastSetbackTeleportMs < 45L) {
+            return false;
+        }
+        lastSetbackTeleportMs = nowMs;
+        pendingSetbackConfirms = Math.min(4, pendingSetbackConfirms + 1);
+        return true;
+    }
+
+    public synchronized void updateLockAnchor(Location loc, double nextFallDy) {
+        if (loc != null) {
+            this.lockAnchor = loc.clone();
+            this.x = loc.getX();
+            this.y = loc.getY();
+            this.z = loc.getZ();
+            this.lastX = this.x;
+            this.lastY = this.y;
+            this.lastZ = this.z;
+            this.deltaX = 0.0D;
+            this.deltaZ = 0.0D;
+            this.deltaY = nextFallDy;
+            this.lastDeltaY = nextFallDy;
+            this.lockFallDy = nextFallDy;
+        }
+    }
+
+    public synchronized void snapCoordinatesToAnchor() {
+        if (this.lockAnchor != null) {
+            this.x = this.lockAnchor.getX();
+            this.y = this.lockAnchor.getY();
+            this.z = this.lockAnchor.getZ();
+            this.lastX = this.x;
+            this.lastY = this.y;
+            this.lastZ = this.z;
+        }
+    }
+
+    public synchronized void clearLock() {
+        this.setbackLockUntilMs = 0L;
+        this.activeLockMode = FlagContext.SetbackMode.NONE;
+        this.lockAnchor = null;
+    }
+
+    public synchronized FlagContext.SetbackMode activeLockMode() {
+        return activeLockMode;
+    }
+
+    public synchronized Location lockAnchor() {
+        return lockAnchor == null ? null : lockAnchor.clone();
+    }
+
+    public synchronized double lockFallDy() {
+        return lockFallDy;
+    }
+
+    public synchronized void markExplosionKnockback() {
+        this.velocityExemptTicks = Math.max(this.velocityExemptTicks, 20);
+        this.timerBalanceMs = Math.min(0.0D, this.timerBalanceMs);
+        this.pendingKbTicks = 0;
+    }
+
+    public synchronized void markVelocity(double vx, double vy, double vz) {
+        this.velocityExemptTicks = 15;
+        this.velocityHorizontal = Math.hypot(vx, vz);
+        this.velocityVertical = vy;
+        if (this.velocityHorizontal >= 0.18D || vy >= 0.16D) {
+            this.pendingKbTicks = 8;
+            this.pendingKbVx = vx;
+            this.pendingKbVy = vy;
+            this.pendingKbVz = vz;
+            this.bestKbVertRatio = 0.0D;
+            this.bestKbHorizRatio = 0.0D;
+        }
+    }
+
+    /**
+     * Evaluates whether the player responded to pending server knockback.
+     * Returns > 0 (deficit magnitude) if the 8-tick window expired with virtually no KB response (Anti-KB).
+     */
+    public synchronized double tickKnockbackCheck(EnvironmentSnapshot env) {
+        if (pendingKbTicks <= 0) {
+            return 0.0D;
+        }
+        if (env.inWater() || env.inLava() || env.onClimbable() || env.inWebOrSlowBlock()
+                || env.underCeiling() || env.nearWall()) {
+            pendingKbTicks = 0;
+            return 0.0D;
+        }
+
+        double expectedH = Math.hypot(pendingKbVx, pendingKbVz);
+        if (expectedH >= 0.18D) {
+            // Project actual horizontal delta onto expected KB direction
+            double proj = (deltaX * pendingKbVx + deltaZ * pendingKbVz) / expectedH;
+            double hRatio = Math.max(0.0D, proj / expectedH);
+            if (hRatio > bestKbHorizRatio) {
+                bestKbHorizRatio = hRatio;
+            }
+        }
+        if (pendingKbVy >= 0.16D) {
+            double vRatio = Math.max(0.0D, deltaY / pendingKbVy);
+            if (vRatio > bestKbVertRatio) {
+                bestKbVertRatio = vRatio;
+            }
+        }
+
+        boolean horizOk = expectedH < 0.18D || bestKbHorizRatio >= 0.42D;
+        boolean vertOk = pendingKbVy < 0.16D || bestKbVertRatio >= 0.50D;
+        if (horizOk && vertOk) {
+            pendingKbTicks = 0;
+            return 0.0D;
+        }
+
+        pendingKbTicks--;
+        if (pendingKbTicks == 0) {
+            double deficit = 0.0D;
+            if (!vertOk) {
+                deficit = Math.max(deficit, (1.0D - bestKbVertRatio) * pendingKbVy);
+            }
+            if (!horizOk) {
+                deficit = Math.max(deficit, (1.0D - bestKbHorizRatio) * expectedH);
+            }
+            return deficit;
+        }
+        return 0.0D;
+    }
+
+    public synchronized int tickFlowingWaterStill(boolean stillInFlow) {
+        if (stillInFlow) {
+            flowingWaterStillTicks++;
+        } else {
+            flowingWaterStillTicks = 0;
+        }
+        return flowingWaterStillTicks;
+    }
+
+    public synchronized int tickJesus(boolean hoveringLiquid) {
+        if (hoveringLiquid) {
+            jesusTicks++;
+        } else {
+            jesusTicks = 0;
+        }
+        return jesusTicks;
+    }
+
+    public synchronized long lastInvClickMs() { return lastInvClickMs; }
+    public synchronized int lastInvClickSlot() { return lastInvClickSlot; }
+    public synchronized void recordInvClick(long nowMs, int slot) {
+        this.lastInvClickMs = nowMs;
+        this.lastInvClickSlot = slot;
+    }
+
+    public synchronized long lastTotemPopMs() { return lastTotemPopMs; }
+    public synchronized void markTotemPop(long nowMs) { this.lastTotemPopMs = nowMs; }
+
+    public synchronized int lastAttackTargetId() { return lastAttackTargetId; }
+    public synchronized long lastAttackTick() { return lastAttackTick; }
+    public synchronized void recordAttackTarget(int entityId, long tick) {
+        this.lastAttackTargetId = entityId;
+        this.lastAttackTick = tick;
+    }
+
+    public synchronized boolean isExemptMovement() {
+        return !initialized || teleportExemptTicks > 0 || velocityExemptTicks > 0 || joinExemptTicks > 0;
+    }
+
+    public synchronized double horizontalSpeed() { return Math.hypot(deltaX, deltaZ); }
+    public synchronized double lastHorizontalSpeed() { return Math.hypot(lastDeltaX, lastDeltaZ); }
+    public EnvironmentSnapshot environment() { return environment; }
+    public synchronized int iceTicks() { return iceTicks; }
+    public synchronized int liquidTicks() { return liquidTicks; }
+    public synchronized int climbTicks() { return climbTicks; }
+    public synchronized int ceilingTicks() { return ceilingTicks; }
+    public synchronized int stairsTicks() { return stairsTicks; }
+
+    public synchronized double x() { return x; }
+    public synchronized double y() { return y; }
+    public synchronized double z() { return z; }
+    public synchronized double lastX() { return lastX; }
+    public synchronized double lastY() { return lastY; }
+    public synchronized double lastZ() { return lastZ; }
+    public synchronized double deltaX() { return deltaX; }
+    public synchronized double deltaY() { return deltaY; }
+    public synchronized double deltaZ() { return deltaZ; }
+    public synchronized double lastDeltaX() { return lastDeltaX; }
+    public synchronized double lastDeltaY() { return lastDeltaY; }
+    public synchronized double lastDeltaZ() { return lastDeltaZ; }
+    public synchronized float yaw() { return yaw; }
+    public synchronized float pitch() { return pitch; }
+    public synchronized float lastYaw() { return lastYaw; }
+    public synchronized float lastPitch() { return lastPitch; }
+    public synchronized boolean onGround() { return onGround; }
+    public synchronized boolean lastOnGround() { return lastOnGround; }
+    public synchronized int groundTicks() { return groundTicks; }
+    public synchronized int airTicks() { return airTicks; }
+    public synchronized boolean sprinting() { return sprinting; }
+    public synchronized void sprinting(boolean value) { this.sprinting = value; }
+    public synchronized boolean sneaking() { return sneaking; }
+    public synchronized void sneaking(boolean value) { this.sneaking = value; }
+    public synchronized int lastHeldSlot() { return lastHeldSlot; }
+    public synchronized void lastHeldSlot(int slot) { this.lastHeldSlot = slot; }
+    public synchronized boolean swungSinceFlying() { return swungSinceFlying; }
+    public synchronized void swungSinceFlying(boolean value) { this.swungSinceFlying = value; }
+    public synchronized boolean attackedSinceFlying() { return attackedSinceFlying; }
+    public synchronized void attackedSinceFlying(boolean value) { this.attackedSinceFlying = value; }
+    public synchronized int flyingPacketsThisTick() { return flyingPacketsThisTick; }
+    public synchronized long lastFlyingNanos() { return lastFlyingNanos; }
+    public synchronized double velocityHorizontal() { return velocityHorizontal; }
+    public synchronized double velocityVertical() { return velocityVertical; }
+    public synchronized Location lastSafeLocation() { return lastSafeLocation == null ? null : lastSafeLocation.clone(); }
+    public synchronized Location lastValidLocation() { return lastValidLocation == null ? null : lastValidLocation.clone(); }
+}

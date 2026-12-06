@@ -1,4 +1,4 @@
-package me.everyone.oculusai.player;
+package me.everyone.oculusai.util.player;
 
 import java.lang.reflect.Proxy;
 import java.nio.charset.StandardCharsets;

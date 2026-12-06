@@ -2,9 +2,9 @@ package me.everyone.oculusai.detection;
 
 import java.util.UUID;
 import me.everyone.oculusai.OculusAI;
-import me.everyone.oculusai.config.Config;
-import me.everyone.oculusai.network.ApiClient;
-import me.everyone.oculusai.player.PlayerData;
+import me.everyone.oculusai.util.config.Config;
+import me.everyone.oculusai.util.network.ApiClient;
+import me.everyone.oculusai.util.player.PlayerData;
 
 final class AimVerdict {
 

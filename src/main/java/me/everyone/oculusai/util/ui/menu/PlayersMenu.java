@@ -1,0 +1,98 @@
+package me.everyone.oculusai.util.ui.menu;
+
+import me.everyone.oculusai.util.ui.gui.Menu;
+
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.List;
+import java.util.Map;
+import me.everyone.oculusai.OculusAI;
+import me.everyone.oculusai.util.player.PlayerData;
+import me.everyone.oculusai.util.core.Msg;
+import org.bukkit.Material;
+import org.bukkit.entity.Player;
+import org.bukkit.event.inventory.InventoryClickEvent;
+
+public final class PlayersMenu extends Menu {
+
+    private static final int SLOT_BACK = 49;
+
+    private final List<PlayerData> shown = new ArrayList<>();
+
+    public PlayersMenu(OculusAI plugin, Player viewer) {
+        super(plugin, viewer);
+    }
+
+    @Override
+    protected String title() {
+        return plugin.theme().title(plugin.lang().text("players.title"));
+    }
+
+    @Override
+    protected int size() {
+        return 54;
+    }
+
+    @Override
+    protected void build() {
+        shown.clear();
+        List<PlayerData> sorted = new ArrayList<>(plugin.data().all());
+        sorted.sort(Comparator.comparingDouble(PlayerData::buffer).reversed());
+
+        int[] grid = grid();
+        int slot = 0;
+        for (PlayerData data : sorted) {
+            if (slot >= grid.length) {
+                break;
+            }
+            shown.add(data);
+            set(grid[slot++], head(data.player(), name(data), lore(data)));
+        }
+
+        set(SLOT_BACK, item(Material.ARROW, plugin.lang().text("shared.back"), null));
+    }
+
+    private String name(PlayerData data) {
+        double fraction = data.buffer() / plugin.config().bufferMax();
+        return Msg.parse("<" + Msg.heatColour(fraction) + ">" + data.name());
+    }
+
+    private List<String> lore(PlayerData data) {
+        double fraction = data.buffer() / plugin.config().bufferMax();
+        List<String> lore = new ArrayList<>();
+        lore.add(plugin.lang().text("players.buffer", Map.of(
+                "value", Msg.round(data.buffer(), 1),
+                "max", Msg.round(plugin.config().bufferMax(), 0))));
+        lore.add(Msg.parse(Msg.bar(fraction, 12)));
+        lore.add(plugin.lang().text("players.last-reading", Map.of("value",
+                Msg.probability(data.displayProbability(!plugin.detection().mathEnabled())))));
+        lore.add(plugin.lang().text("players.windows", Map.of("value", Integer.toString(data.windowsAnalysed()))));
+        if (data.recording()) {
+            lore.add(plugin.lang().text("players.recording", Map.of("value", Integer.toString(data.recordedCount()))));
+        }
+        if (data.windowsAnalysed() == 0) {
+            lore.add("");
+            lore.add(plugin.lang().text("players.only-fighting"));
+        }
+        lore.add("");
+        lore.add(plugin.lang().text("players.click"));
+        return lore;
+    }
+
+    @Override
+    public void onClick(InventoryClickEvent event) {
+        int slot = event.getSlot();
+        if (slot == SLOT_BACK) {
+            new MonitoringMenu(plugin, viewer).open();
+            return;
+        }
+        int index = gridIndex(slot);
+        if (index >= 0 && index < shown.size()) {
+            PlayerData target = shown.get(index);
+            plugin.displays().watch(viewer, target);
+            viewer.closeInventory();
+            viewer.sendMessage(plugin.config().prefix()
+                    + plugin.lang().text("players.watching", Map.of("player", target.name())));
+        }
+    }
+}

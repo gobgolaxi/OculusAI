@@ -1,6 +1,6 @@
 package me.everyone.oculusai.packet;
 
-import me.everyone.oculusai.core.Service;
+import me.everyone.oculusai.util.core.Service;
 import com.comphenix.protocol.PacketType;
 import com.comphenix.protocol.ProtocolLibrary;
 import com.comphenix.protocol.ProtocolManager;
@@ -12,7 +12,7 @@ import com.comphenix.protocol.wrappers.EnumWrappers;
 import java.util.logging.Level;
 import me.everyone.oculusai.OculusAI;
 import me.everyone.oculusai.detection.AimGeometry;
-import me.everyone.oculusai.player.PlayerData;
+import me.everyone.oculusai.util.player.PlayerData;
 import org.bukkit.entity.Player;
 import org.bukkit.potion.PotionEffectType;
 

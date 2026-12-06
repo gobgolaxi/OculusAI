@@ -1,7 +1,7 @@
 package me.everyone.oculusai.npc;
 
-import me.everyone.oculusai.core.Service;
-import me.everyone.oculusai.core.TickLoop;
+import me.everyone.oculusai.util.core.Service;
+import me.everyone.oculusai.util.core.TickLoop;
 import com.comphenix.protocol.PacketType;
 import com.comphenix.protocol.ProtocolLibrary;
 import com.comphenix.protocol.ProtocolManager;
@@ -19,13 +19,13 @@ import java.util.concurrent.ThreadLocalRandom;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.logging.Level;
 import me.everyone.oculusai.OculusAI;
-import me.everyone.oculusai.ui.menu.DummyMenu;
+import me.everyone.oculusai.util.ui.menu.DummyMenu;
 import me.everyone.oculusai.npc.NpcOptions;
 import me.everyone.oculusai.npc.Npc;
 import me.everyone.oculusai.npc.NpcPackets;
 import me.everyone.oculusai.npc.NpcProtocol;
 import me.everyone.oculusai.packet.UseActions;
-import me.everyone.oculusai.player.EntityTracker;
+import me.everyone.oculusai.util.player.EntityTracker;
 import org.bukkit.Bukkit;
 import org.bukkit.GameMode;
 import org.bukkit.Location;
@@ -736,7 +736,7 @@ public final class Npcs implements Service, Listener {
     }
 
     private static Sound hitSound() {
-        return me.everyone.oculusai.core.Sounds.firstOf(
+        return me.everyone.oculusai.util.core.Sounds.firstOf(
                 Sound.ENTITY_PLAYER_ATTACK_STRONG,
                 "ENTITY_PLAYER_HURT", "ENTITY_PLAYER_ATTACK_STRONG");
     }

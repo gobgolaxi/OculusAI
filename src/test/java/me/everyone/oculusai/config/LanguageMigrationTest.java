@@ -1,4 +1,4 @@
-package me.everyone.oculusai.config;
+package me.everyone.oculusai.util.config;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 

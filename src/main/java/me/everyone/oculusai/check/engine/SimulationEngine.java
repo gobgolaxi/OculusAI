@@ -29,8 +29,9 @@ public final class SimulationEngine {
         if (mode == GameMode.CREATIVE || mode == GameMode.SPECTATOR) {
             return MovementPrediction.exemptPrediction();
         }
-        if (player.isFlying() || player.getAllowFlight()
-                || player.isInsideVehicle() || player.isRiptiding()) {
+        if (player.isFlying() || player.getAllowFlight() || !player.hasGravity()
+                || player.isInsideVehicle() || player.isRiptiding()
+                || state.isPluginMotionExempt()) {
             return MovementPrediction.exemptPrediction();
         }
 

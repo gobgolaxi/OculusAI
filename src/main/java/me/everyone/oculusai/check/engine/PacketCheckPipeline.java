@@ -138,6 +138,7 @@ public final class PacketCheckPipeline implements Service, Listener {
         addIfSupported(types, PacketType.Play.Client.USE_ITEM);
         addIfSupported(types, PacketType.Play.Client.BLOCK_PLACE);
         addIfSupported(types, PacketType.Play.Client.KEEP_ALIVE);
+        addIfSupported(types, PacketType.Play.Server.ENTITY_VELOCITY);
         for (PacketType useType : UseActions.types()) {
             addIfSupported(types, useType);
         }
@@ -150,6 +151,35 @@ public final class PacketCheckPipeline implements Service, Listener {
                 } catch (Throwable failure) {
                     plugin.getLogger().log(Level.WARNING,
                             "PacketCheckPipeline error on " + event.getPacketType(), failure);
+                }
+            }
+
+            @Override
+            public void onPacketSending(PacketEvent event) {
+                try {
+                    if (event.isCancelled() || event.getPacketType() != PacketType.Play.Server.ENTITY_VELOCITY) {
+                        return;
+                    }
+                    Player player = event.getPlayer();
+                    if (player == null) {
+                        return;
+                    }
+                    Integer entityId = event.getPacket().getIntegers().readSafely(0);
+                    if (entityId == null || entityId != player.getEntityId()) {
+                        return;
+                    }
+                    PlayerData data = PacketCheckPipeline.this.plugin.data().get(player);
+                    if (data == null) {
+                        return;
+                    }
+                    CheckState state = data.checkState();
+                    long now = System.currentTimeMillis();
+                    if (state.isSetbackLocked(now) || state.isSelfVelocityWindow(now)) {
+                        return;
+                    }
+                    // Any server/plugin outbound ENTITY_VELOCITY (dash, grapple, freeze, launchpad) exempts simulation
+                    state.markPluginMotion(18);
+                } catch (Throwable ignored) {
                 }
             }
         };
@@ -584,6 +614,7 @@ public final class PacketCheckPipeline implements Service, Listener {
 
         // Synchronous hard-stop for blatant Speed bursts (> 0.68 blocks/tick) before Paper can advance the player
         if (!state.isExemptMovement()
+                && player.hasGravity()
                 && player.getGameMode() != GameMode.CREATIVE
                 && player.getGameMode() != GameMode.SPECTATOR
                 && !player.isFlying() && !player.getAllowFlight()
@@ -599,6 +630,26 @@ public final class PacketCheckPipeline implements Service, Listener {
                 state.markSelfVelocity();
                 player.setVelocity(new Vector(0.0D, Math.min(player.getVelocity().getY(), 0.0D), 0.0D));
             }
+        }
+    }
+
+    @EventHandler(priority = EventPriority.MONITOR)
+    public void onPlayerMoveMonitor(PlayerMoveEvent event) {
+        if (!event.isCancelled()) {
+            return;
+        }
+        Player player = event.getPlayer();
+        if (player == null) {
+            return;
+        }
+        PlayerData data = plugin.data().get(player);
+        if (data == null) {
+            return;
+        }
+        CheckState state = data.checkState();
+        if (!state.isSetbackLocked(System.currentTimeMillis())) {
+            // Another plugin cancelled movement (e.g. freeze/auth/region plugin) -> exempt simulation
+            state.markPluginMotion(12);
         }
     }
 

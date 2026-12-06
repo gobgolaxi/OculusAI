@@ -66,6 +66,7 @@ public final class CheckState {
 
     private int teleportExemptTicks;
     private int velocityExemptTicks;
+    private int pluginMotionExemptTicks;
     private int joinExemptTicks = 60;
     private int fireworkBoostTicks;
     private int usingItemTicks;
@@ -98,6 +99,7 @@ public final class CheckState {
     private long lastSetbackTeleportMs;
     private int pendingSetbackConfirms;
     private int pendingSelfVelocities;
+    private long selfVelocityUntilMs;
 
     private volatile EnvironmentSnapshot environment = EnvironmentSnapshot.DEFAULT;
     private int iceTicks;
@@ -218,6 +220,9 @@ public final class CheckState {
                 velocityHorizontal = 0.0D;
                 velocityVertical = 0.0D;
             }
+        }
+        if (pluginMotionExemptTicks > 0) {
+            pluginMotionExemptTicks--;
         }
         if (joinExemptTicks > 0) {
             joinExemptTicks--;
@@ -369,6 +374,22 @@ public final class CheckState {
 
     public synchronized void markSelfVelocity() {
         pendingSelfVelocities = Math.min(8, pendingSelfVelocities + 1);
+        selfVelocityUntilMs = System.currentTimeMillis() + 100L;
+    }
+
+    public synchronized boolean isSelfVelocityWindow(long nowMs) {
+        return nowMs < selfVelocityUntilMs;
+    }
+
+    public synchronized void markPluginMotion(int ticks) {
+        this.pluginMotionExemptTicks = Math.max(this.pluginMotionExemptTicks, ticks);
+        this.velocityExemptTicks = Math.max(this.velocityExemptTicks, ticks);
+        this.pendingKbTicks = 0;
+        this.timerBalanceMs = Math.min(0.0D, this.timerBalanceMs);
+    }
+
+    public synchronized boolean isPluginMotionExempt() {
+        return pluginMotionExemptTicks > 0;
     }
 
     public synchronized boolean consumeSelfVelocity() {
@@ -511,9 +532,15 @@ public final class CheckState {
     }
 
     public synchronized void markVelocity(double vx, double vy, double vz) {
-        this.velocityExemptTicks = 15;
+        this.velocityExemptTicks = Math.max(this.velocityExemptTicks, 18);
         this.velocityHorizontal = Math.hypot(vx, vz);
         this.velocityVertical = vy;
+        // Zero/tiny velocity from freeze/stop plugins cancels pending KB instead of triggering Anti-KB
+        if (this.velocityHorizontal < 0.05D && Math.abs(vy) < 0.05D) {
+            this.pendingKbTicks = 0;
+            this.pluginMotionExemptTicks = Math.max(this.pluginMotionExemptTicks, 18);
+            return;
+        }
         if (this.velocityHorizontal >= 0.18D || vy >= 0.16D) {
             this.pendingKbTicks = 8;
             this.pendingKbVx = vx;
@@ -611,7 +638,8 @@ public final class CheckState {
     }
 
     public synchronized boolean isExemptMovement() {
-        return !initialized || teleportExemptTicks > 0 || velocityExemptTicks > 0 || joinExemptTicks > 0;
+        return !initialized || teleportExemptTicks > 0 || velocityExemptTicks > 0
+                || pluginMotionExemptTicks > 0 || joinExemptTicks > 0;
     }
 
     public synchronized double horizontalSpeed() { return Math.hypot(deltaX, deltaZ); }

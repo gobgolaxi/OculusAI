@@ -110,10 +110,14 @@ public final class Npc {
     }
 
     public boolean withinMeleeReach(Location eye) {
+        return MeleeReach.withinReach(eye, boundingBox());
+    }
+
+    public BoundingBox boundingBox() {
         double halfWidth = WIDTH * 0.5D;
-        return MeleeReach.withinReach(eye, new BoundingBox(
+        return new BoundingBox(
                 x - halfWidth, y, z - halfWidth,
-                x + halfWidth, y + HEIGHT, z + halfWidth));
+                x + halfWidth, y + HEIGHT, z + halfWidth);
     }
 
     public double y() {

@@ -6,6 +6,8 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import java.util.UUID;
 import org.bukkit.Location;
 import org.junit.jupiter.api.Test;
+import me.everyone.oculusai.util.player.MeleeHitbox;
+import org.bukkit.util.Vector;
 
 final class NpcReachTest {
     @Test
@@ -32,5 +34,16 @@ final class NpcReachTest {
     private static Npc dummyAt(double x, double y, double z) {
         return new Npc(1, UUID.randomUUID(), "Dummy", null, null,
                 new Location(null, x, y, z), NpcOptions.DEFAULT);
+    }
+
+    @Test
+    void dummyHitboxRejectsLookingBesideItOrAway() {
+        Npc npc = dummyAt(0, 0, 2.7D);
+        assertTrue(MeleeHitbox.intersects(new Location(null, 0, 1.62D, 0), npc.boundingBox(), 0.03D));
+        assertTrue(MeleeHitbox.intersects(new Location(null, 0.329D, 1.62D, 0), npc.boundingBox(), 0.03D));
+        assertFalse(MeleeHitbox.intersects(new Location(null, 0.331D, 1.62D, 0), npc.boundingBox(), 0.03D));
+        Location away = new Location(null, 0, 1.62D, 0);
+        away.setDirection(new Vector(0, 0, -1));
+        assertFalse(MeleeHitbox.intersects(away, npc.boundingBox(), 0.03D));
     }
 }

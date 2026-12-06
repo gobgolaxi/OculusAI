@@ -97,7 +97,7 @@ public final class Config implements Service {
     private boolean checkWallTestOnly = false;
     private boolean hitboxCheckEnabled = true;
     private double hitboxMaxDistance = 6.0D;
-    private double hitboxMargin = 0.1D;
+    private double hitboxMargin = 0.03D;
     private double hitboxMaxAngle = 25.0D;
     private boolean hitboxDebug = false;
     private long checkHitboxCooldownMs = 5000L;
@@ -234,8 +234,8 @@ public final class Config implements Service {
         hitboxCheckEnabled = config.getBoolean("checks.hitbox.enabled", true);
         hitboxMaxDistance = Math.max(0.5D,
                 config.getDouble("checks.hitbox.max-distance", 6.0D));
-        hitboxMargin = Math.max(0.0D, Math.min(0.5D,
-                config.getDouble("checks.hitbox.hitbox-margin", 0.1D)));
+        hitboxMargin = config.getDouble("checks.hitbox.hitbox-margin", 0.03D);
+        hitboxMargin = Double.isFinite(hitboxMargin) ? Math.max(0.0D, Math.min(0.03D, hitboxMargin)) : 0.03D;
         hitboxMaxAngle = Math.max(0.0D, Math.min(45.0D,
                 config.getDouble("checks.hitbox.max-angle", 25.0D)));
         hitboxDebug = config.getBoolean("checks.hitbox.debug", false);

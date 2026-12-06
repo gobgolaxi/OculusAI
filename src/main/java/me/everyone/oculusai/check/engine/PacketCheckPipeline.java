@@ -26,6 +26,7 @@ import me.everyone.oculusai.check.impl.badpackets.BadPacketsF;
 import me.everyone.oculusai.check.impl.combat.CombatAngleA;
 import me.everyone.oculusai.check.impl.combat.CombatCriticalsA;
 import me.everyone.oculusai.check.impl.combat.CombatReachA;
+import me.everyone.oculusai.check.impl.combat.CombatHitboxA;
 import me.everyone.oculusai.check.impl.combat.CombatWallA;
 import me.everyone.oculusai.check.impl.packetorder.PacketLagA;
 import me.everyone.oculusai.check.impl.packetorder.PacketOrderA;
@@ -71,6 +72,7 @@ import org.bukkit.event.player.PlayerVelocityEvent;
 import org.bukkit.event.vehicle.VehicleMoveEvent;
 import org.bukkit.inventory.ItemStack;
 import org.bukkit.util.Vector;
+import org.bukkit.util.BoundingBox;
 
 public final class PacketCheckPipeline implements Service, Listener {
 
@@ -91,6 +93,7 @@ public final class PacketCheckPipeline implements Service, Listener {
     private BadPacketsF badPacketsF;
     private CombatWallA combatWallA;
     private CombatReachA combatReachA;
+    private CombatHitboxA combatHitboxA;
     private InventoryMoveA inventoryMoveA;
     private InventorySwapA inventorySwapA;
     private ItemDelayA itemDelayA;
@@ -196,6 +199,8 @@ public final class PacketCheckPipeline implements Service, Listener {
         checks.add(new CombatCriticalsA(plugin));
         combatReachA = new CombatReachA(plugin);
         checks.add(combatReachA);
+        combatHitboxA = new CombatHitboxA(plugin);
+        checks.add(combatHitboxA);
         combatWallA = new CombatWallA(plugin);
         checks.add(combatWallA);
         // Player
@@ -281,6 +286,11 @@ public final class PacketCheckPipeline implements Service, Listener {
 
     public ViolationTracker violations() {
         return violations;
+    }
+
+    public boolean allowsHitbox(Location eye, BoundingBox target) {
+        return !plugin.config().analysisEnabled() || !plugin.config().checksEnabled()
+                || combatHitboxA == null || combatHitboxA.allows(eye, target);
     }
 
     public SimulationEngine simulation() {
@@ -797,6 +807,11 @@ public final class PacketCheckPipeline implements Service, Listener {
             if (event.isCancelled()) {
                 return;
             }
+        }
+        if (event.getCause() == EntityDamageEvent.DamageCause.ENTITY_ATTACK
+                && !allowsHitbox(attacker.getEyeLocation(), event.getEntity().getBoundingBox())) {
+            event.setCancelled(true);
+            return;
         }
         if (combatWallA == null || !combatWallA.enabled()) {
             return;

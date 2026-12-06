@@ -122,18 +122,12 @@ public final class CheckSettingsMenu extends Menu {
                             plugin.config().wallCheckMaxDistance(), 0.5D, 20.0D, 0.5D, false),
                     Option.millis("cooldown-ms", Material.CLOCK, "checks.wall.cooldown-ms",
                             plugin.config().checkWallCooldownMs(), 0.0D, 600_000.0D, 1_000.0D));
-            case "hitbox" -> List.of(
+            case "hitbox", "combathitbox_a" -> List.of(
                     Option.toggle("enabled", Material.LEVER, "checks.hitbox.enabled", true),
                     Option.toggle("test-only", Material.LEVER, "checks.hitbox.test-only", false),
-                    Option.number("max-distance", Material.ARMOR_STAND,
-                            "checks.hitbox.max-distance",
-                            plugin.config().hitboxMaxDistance(), 0.5D, 20.0D, 0.5D, false),
                     Option.number("hitbox-margin", Material.ARMOR_STAND,
                             "checks.hitbox.hitbox-margin",
-                            plugin.config().hitboxMargin(), 0.0D, 0.5D, 0.1D, false),
-                    Option.number("max-angle", Material.ARROW,
-                            "checks.hitbox.max-angle",
-                            plugin.config().hitboxMaxAngle(), 0.0D, 45.0D, 1.0D, false),
+                            plugin.config().hitboxMargin(), 0.0D, 0.03D, 0.01D, false),
                     Option.millis("cooldown-ms", Material.CLOCK, "checks.hitbox.cooldown-ms",
                             plugin.config().checkHitboxCooldownMs(), 0.0D, 600_000.0D, 1_000.0D));
             default -> List.of(

@@ -69,6 +69,10 @@ public final class CrystalTimeline {
     private double yaw;
     private double pitch;
 
+    public synchronized int currentTicks() {
+        return Math.min(CrystalSchema.WINDOW, frames.size());
+    }
+
     public synchronized void placed(double angleDegrees, double distanceBlocks) {
         placed = true;
         angle = angleDegrees;

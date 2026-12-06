@@ -41,7 +41,24 @@ final class HudFormat {
         return "<dark_gray>[<gradient:" + theme.primary() + ":" + theme.secondary() + ">Aim</gradient><dark_gray>] ";
     }
 
+    private static String collectingLine(OculusAI plugin, PlayerData target, boolean crystal) {
+        int have = crystal ? target.crystal().currentTicks() : target.windowSampleCount();
+        int need = crystal ? me.everyone.oculusai.detection.crystal.CrystalSchema.WINDOW : plugin.config().windowTicks();
+        have = Math.min(have, need);
+        String prefix = modePrefix(plugin, crystal);
+        return Msg.parse(prefix
+                + "<gray>@<gradient:#ffffff:#a1a1aa>" + target.name() + "</gradient> "
+                + "<dark_gray>[<white><bold>" + have + "</bold><dark_gray>/<gray>" + need
+                + " <yellow>collecting<dark_gray>]");
+    }
+
     static String actionBarForTarget(OculusAI plugin, PlayerData target) {
+        if (target.recording()) {
+            return collectingLine(plugin, target, false);
+        }
+        if (target.crystal().recording()) {
+            return collectingLine(plugin, target, true);
+        }
         long staleMs = plugin.hudConfig().staleMs();
         boolean crystal = showCrystal(target, staleMs);
         String prefix = modePrefix(plugin, crystal);
@@ -51,6 +68,11 @@ final class HudFormat {
         }
         double fraction = target.buffer() / plugin.config().bufferMax();
         if (!target.analysing(staleMs)) {
+            int have = target.windowSampleCount();
+            int need = plugin.config().windowTicks();
+            if (have > 0 && have < need) {
+                return collectingLine(plugin, target, false);
+            }
             return Msg.parse(prefix + STALE_BODY,
                     placeholders(plugin, target, fraction, 10, Map.of("trend", "-----")));
         }
@@ -59,6 +81,12 @@ final class HudFormat {
     }
 
     static String compactActionBarForTarget(OculusAI plugin, PlayerData target) {
+        if (target.recording()) {
+            return collectingLine(plugin, target, false);
+        }
+        if (target.crystal().recording()) {
+            return collectingLine(plugin, target, true);
+        }
         long staleMs = plugin.hudConfig().staleMs();
         boolean crystal = showCrystal(target, staleMs);
         String prefix = modePrefix(plugin, crystal);
@@ -68,6 +96,11 @@ final class HudFormat {
         }
         double fraction = target.buffer() / plugin.config().bufferMax();
         if (!target.analysing(staleMs)) {
+            int have = target.windowSampleCount();
+            int need = plugin.config().windowTicks();
+            if (have > 0 && have < need) {
+                return collectingLine(plugin, target, false);
+            }
             return Msg.parse(prefix + STALE_BODY,
                     placeholders(plugin, target, fraction, 10, Map.of("trend", "-----")));
         }
@@ -87,6 +120,20 @@ final class HudFormat {
             }
             if (!first) {
                 builder.append("  ");
+            }
+            if (target.recording() || target.crystal().recording()) {
+                boolean recCrystal = target.crystal().recording();
+                int have = Math.min(
+                        recCrystal ? target.crystal().currentTicks() : target.windowSampleCount(),
+                        recCrystal ? me.everyone.oculusai.detection.crystal.CrystalSchema.WINDOW : plugin.config().windowTicks());
+                int need = recCrystal ? me.everyone.oculusai.detection.crystal.CrystalSchema.WINDOW : plugin.config().windowTicks();
+                builder.append(modePrefix(plugin, recCrystal));
+                builder.append("<gray>@<gradient:#ffffff:#a1a1aa>").append(target.name()).append("</gradient> ");
+                builder.append("<dark_gray>[<white><bold>").append(have)
+                        .append("</bold><dark_gray>/<gray>").append(need)
+                        .append(" <yellow>collecting<dark_gray>]");
+                first = false;
+                continue;
             }
             boolean crystal = showCrystal(target, staleMs);
             builder.append(modePrefix(plugin, crystal));

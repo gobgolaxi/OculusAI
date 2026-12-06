@@ -144,6 +144,12 @@ public final class PlayerData {
         return true;
     }
 
+    public int windowSampleCount() {
+        synchronized (window) {
+            return window.size();
+        }
+    }
+
     public void addSample(float yaw, float pitch, int windowSize) {
         addSample(yaw, pitch, windowSize, AimGeometry.TickAim.NONE, true, false);
     }

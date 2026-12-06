@@ -295,6 +295,7 @@ public final class Updater implements Service {
                 return;
             }
             String prefix = target.getName().toLowerCase(Locale.ROOT) + ":";
+            java.util.Set<String> removedLabels = new java.util.HashSet<>();
             Iterator<Map.Entry<String, Command>> it = known.entrySet().iterator();
             while (it.hasNext()) {
                 Map.Entry<String, Command> entry = it.next();
@@ -302,8 +303,44 @@ public final class Updater implements Service {
                 boolean owned = (cmd instanceof PluginCommand pcmd && pcmd.getPlugin() == target)
                         || entry.getKey().toLowerCase(Locale.ROOT).startsWith(prefix);
                 if (owned) {
+                    removedLabels.add(entry.getKey().toLowerCase(Locale.ROOT));
                     cmd.unregister(simpleMap);
                     it.remove();
+                }
+            }
+            // Paper 1.21+: also purge cached Brigadier CommandNodes so syncCommands() binds the new PluginCommand
+            if (!removedLabels.isEmpty()) {
+                purgeBrigadierNodes(removedLabels);
+            }
+        } catch (Throwable ignored) {
+        }
+    }
+
+    private static void purgeBrigadierNodes(java.util.Set<String> labels) {
+        try {
+            Class<?> paperCmdsCls = Class.forName("io.papermc.paper.command.brigadier.PaperCommands");
+            Object instance = paperCmdsCls.getField("INSTANCE").get(null);
+            if (instance == null) {
+                return;
+            }
+            Object dispatcher = paperCmdsCls.getMethod("getDispatcherInternal").invoke(instance);
+            if (dispatcher == null) {
+                return;
+            }
+            Object root = dispatcher.getClass().getMethod("getRoot").invoke(dispatcher);
+            if (root == null) {
+                return;
+            }
+            for (String fieldName : new String[]{"children", "literals", "arguments"}) {
+                Field f = findField(root.getClass(), fieldName);
+                if (f != null) {
+                    f.setAccessible(true);
+                    Object mapObj = f.get(root);
+                    if (mapObj instanceof Map<?, ?> map) {
+                        for (String label : labels) {
+                            map.remove(label);
+                        }
+                    }
                 }
             }
         } catch (Throwable ignored) {

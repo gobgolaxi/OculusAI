@@ -12,7 +12,7 @@ import org.bukkit.Location;
 import org.bukkit.entity.Player;
 import org.bukkit.event.entity.EntityDamageByEntityEvent;
 import org.bukkit.event.entity.EntityDamageEvent.DamageCause;
-import org.bukkit.util.BoundingBox;
+import me.everyone.oculusai.util.player.MeleeReach;
 
 /**
  * Enforces a server-side three-block melee limit against the victim's actual hitbox.
@@ -20,8 +20,6 @@ import org.bukkit.util.BoundingBox;
  * distance alone: latency can put a legitimate client hit outside the server limit.
  */
 public final class CombatReachA extends PacketCheck {
-
-    private static final double MAX_REACH_SQUARED = 3.0D * 3.0D;
 
     public CombatReachA(OculusAI plugin) {
         super(plugin, CheckCategory.COMBAT, "CombatReach", "A");
@@ -49,17 +47,9 @@ public final class CombatReachA extends PacketCheck {
             return;
         }
         if (!attacker.getWorld().equals(event.getEntity().getWorld())
-                || !withinReach(attacker.getEyeLocation(), event.getEntity().getBoundingBox())) {
+                || !MeleeReach.withinReach(attacker.getEyeLocation(), event.getEntity().getBoundingBox())) {
             event.setCancelled(true);
         }
     }
 
-    static boolean withinReach(Location eye, BoundingBox box) {
-        // Distance to the closest point of the AABB, not its center or a sphere.
-        double dx = Math.max(box.getMinX() - eye.getX(), Math.max(0.0D, eye.getX() - box.getMaxX()));
-        double dy = Math.max(box.getMinY() - eye.getY(), Math.max(0.0D, eye.getY() - box.getMaxY()));
-        double dz = Math.max(box.getMinZ() - eye.getZ(), Math.max(0.0D, eye.getZ() - box.getMaxZ()));
-        double distanceSquared = dx * dx + dy * dy + dz * dz;
-        return Double.isFinite(distanceSquared) && distanceSquared <= MAX_REACH_SQUARED;
-    }
 }

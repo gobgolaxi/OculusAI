@@ -43,6 +43,9 @@ dependencies {
     testImplementation("org.junit.jupiter:junit-jupiter")
     testRuntimeOnly("org.junit.platform:junit-platform-launcher")
     testImplementation("com.google.code.gson:gson:2.10.1")
+    testImplementation("net.dmulloy2:ProtocolLib:5.4.0") {
+        isTransitive = false
+    }
 }
 
 val release = if (modern) 21 else 16
@@ -63,6 +66,12 @@ configurations.compileClasspath {
     }
 }
 configurations.testCompileClasspath {
+    attributes {
+        attribute(org.gradle.api.attributes.java.TargetJvmVersion.TARGET_JVM_VERSION_ATTRIBUTE, 21)
+    }
+}
+
+configurations.testRuntimeClasspath {
     attributes {
         attribute(org.gradle.api.attributes.java.TargetJvmVersion.TARGET_JVM_VERSION_ATTRIBUTE, 21)
     }

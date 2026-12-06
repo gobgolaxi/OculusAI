@@ -725,7 +725,8 @@ public final class Npcs implements Service, Listener {
                     return;
                 }
                 boolean critical = fallingAttack && !Tag.CLIMBABLE.isTagged(from.getBlock().getType());
-                plugin.platform().onGlobal(() -> hit(npc, player, from, charge, critical, sprinting));
+                Location eye = player.getEyeLocation();
+                plugin.platform().onGlobal(() -> hit(npc, player, from, eye, charge, critical, sprinting));
             });
             return;
         }
@@ -750,9 +751,9 @@ public final class Npcs implements Service, Listener {
         return null;
     }
 
-    private void hit(Npc npc, Player attacker, Location from, float charge, boolean critical, boolean sprinting) {
+    private void hit(Npc npc, Player attacker, Location from, Location eye, float charge, boolean critical, boolean sprinting) {
         if (npc.dying() || !npcs.containsKey(npc.uuid()) || !npc.world().equals(from.getWorld())
-                || npc.location().distanceSquared(from) > 16.0D) {
+                || !npc.world().equals(eye.getWorld()) || !npc.withinMeleeReach(eye)) {
             return;
         }
         if (!npc.canBeHurt(ticks, HURT_COOLDOWN_TICKS)) {

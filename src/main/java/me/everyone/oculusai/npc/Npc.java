@@ -7,6 +7,8 @@ import java.util.UUID;
 import java.util.concurrent.ThreadLocalRandom;
 import org.bukkit.Location;
 import org.bukkit.World;
+import org.bukkit.util.BoundingBox;
+import me.everyone.oculusai.util.player.MeleeReach;
 
 public final class Npc {
 
@@ -105,6 +107,13 @@ public final class Npc {
 
     public double x() {
         return x;
+    }
+
+    public boolean withinMeleeReach(Location eye) {
+        double halfWidth = WIDTH * 0.5D;
+        return MeleeReach.withinReach(eye, new BoundingBox(
+                x - halfWidth, y, z - halfWidth,
+                x + halfWidth, y + HEIGHT, z + halfWidth));
     }
 
     public double y() {

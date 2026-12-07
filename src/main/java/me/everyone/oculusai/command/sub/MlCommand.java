@@ -21,7 +21,7 @@ public final class MlCommand extends SubCommand {
 
     public MlCommand(OculusAI plugin) {
         super(plugin, "ml", List.of("dataset", "data"), null,
-                "/ai ml <data|aim|trigger|crystal|sentinel|datatype|change> ...", "Record training data or switch aim models.", false);
+                "/ai ml <data|datatype|change> ...", "Record training data or switch aim models.", false);
         aim = new DataCommand(plugin);
         trigger = new HitsDataCommand(plugin);
         crystal = new CrystalDataCommand(plugin);
@@ -36,7 +36,7 @@ public final class MlCommand extends SubCommand {
     public void execute(CommandSender sender, String[] args) {
         if (args.length == 0) {
             if (canUseDatasets(sender)) {
-                reply(sender, "<white>Usage: <accent>/ai ml data|aim|trigger|crystal|sentinel add|collect|stop|rem|list");
+                reply(sender, "<white>Usage: <accent>/ai ml data add|collect|stop|rem|list");
                 reply(sender, "<white>Dataset: <accent>/ai ml datatype all|aim|trigger|crystal|sentinel");
             }
             reply(sender, "<white>Model: <accent>/ai ml change [model]");
@@ -64,11 +64,10 @@ public final class MlCommand extends SubCommand {
             reply(sender, "<white>Dataset type: <accent>" + type);
             return;
         }
-        if (action.equals("data") || action.equals("aim")
-                || action.equals("trigger") || action.equals("crystal") || action.equals("sentinel")) {
-            String selected = action.equals("data") ? type : action;
+        if (action.equals("data")) {
+            String selected = type;
             if (rest.length == 0) {
-                reply(sender, "<white>Usage: <accent>/ai ml " + action + " add|collect|stop|rem|list");
+                reply(sender, "<white>Usage: <accent>/ai ml data add|collect|stop|rem|list");
                 return;
             }
             if ((selected.equals("crystal") || selected.equals("sentinel") || selected.equals("trigger"))
@@ -143,7 +142,7 @@ public final class MlCommand extends SubCommand {
     @Override
     public List<String> complete(CommandSender sender, String[] args) {
         if (args.length == 1) {
-            return filter(canUseDatasets(sender) ? List.of("data", "aim", "trigger", "crystal", "sentinel", "datatype", "change")
+            return filter(canUseDatasets(sender) ? List.of("data", "datatype", "change")
                     : List.of("change"), args[0]);
         }
         if (args.length < 2) {
@@ -162,10 +161,10 @@ public final class MlCommand extends SubCommand {
         if (action.equals("datatype")) {
             return args.length == 2 ? filter(TYPES, args[1]) : List.of();
         }
-        if (!List.of("data", "aim", "trigger", "crystal", "sentinel").contains(action)) {
+        if (!action.equals("data")) {
             return List.of();
         }
-        String mode = action.equals("data") ? type : action;
+        String mode = type;
         String[] rest = Arrays.copyOfRange(args, 1, args.length);
         Set<String> choices = new LinkedHashSet<>();
         if (mode.equals("aim") || mode.equals("all")) {

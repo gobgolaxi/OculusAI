@@ -1,6 +1,7 @@
 package me.everyone.oculusai.command.sub;
 
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.stream.Collectors;
 import me.everyone.oculusai.OculusAI;
@@ -10,6 +11,9 @@ import me.everyone.oculusai.util.player.PlayerData;
 import org.bukkit.command.CommandSender;
 
 public final class ProfileCommand extends SubCommand {
+
+    private static final String GRAY_GRAD = "<gradient:#d4d4d8:#71717a>";
+    private static final String NAME_GRAD = "<gradient:#ffffff:#a1a1aa>";
 
     public ProfileCommand(OculusAI plugin) {
         super(plugin, "profile", List.of("player", "prof", "info"), "oculusai.alerts",
@@ -34,46 +38,60 @@ public final class ProfileCommand extends SubCommand {
 
     private void show(CommandSender sender, PlayerData data) {
         var player = data.player();
+        var theme = plugin.theme().current();
+        String accentOpen = "<gradient:" + theme.primary() + ":" + theme.secondary() + ">";
+        boolean ru = "ru".equalsIgnoreCase(plugin.config().language());
+
         String brand = player.getClientBrandName();
         if (brand != null) {
             brand = brand.replaceAll("[^\\p{L}\\p{N}_.:/+ -]", "").strip();
             brand = brand.substring(0, Math.min(brand.length(), 32));
         }
+        String brandText = (brand == null || brand.isEmpty()) ? "—" : brand;
         int sensitivity = data.estimatedSensitivity();
+        String sensText = sensitivity < 0 ? "—" : "~" + sensitivity + "%";
         String top = data.topProbabilities().stream().map(Msg::probability)
                 .collect(Collectors.joining(" / "));
         long seconds = Math.max(0, System.currentTimeMillis() - data.sessionStartedAt()) / 1000;
         String duration = seconds >= 3600 ? "%dh %02dm".formatted(seconds / 3600, seconds / 60 % 60)
                 : "%dm %02ds".formatted(seconds / 60, seconds % 60);
+        int ping = 0;
+        try {
+            ping = player.getPing();
+        } catch (Throwable ignored) {
+        }
 
-        replyKey(sender, "player-cmd.header", Map.of("player", data.name()));
-        replyKey(sender, "player-cmd.line-online", Map.of("time", duration));
-        replyKey(sender, "player-cmd.line-client", Map.of("brand", brand == null || brand.isEmpty() ? "—" : brand));
-        replyKey(sender, "player-cmd.line-ping", Map.of("ping", Integer.toString(player.getPing())));
-        replyKey(sender, "player-cmd.line-sensitivity", Map.of("sensitivity", sensitivity < 0 ? "—" : "~" + sensitivity + "%"));
-        replyKey(sender, "player-cmd.line-buffer", Map.of(
-                "buffer", Msg.round(data.buffer(), 1),
-                "max", Msg.round(plugin.config().bufferMax(), 0)));
-        replyKey(sender, "player-cmd.line-score", Map.of(
-                "current", data.windowsAnalysed() == 0 ? "—" : Msg.probability(
-                        data.displayProbability(!plugin.detection().mathEnabled()))));
-        replyKey(sender, "player-cmd.line-windows", Map.of(
-                "windows", Integer.toString(data.windowsAnalysed())));
-        replyKey(sender, "player-cmd.top-summary", Map.of("top", top.isEmpty() ? "—" : top));
+        String scoreText = data.windowsAnalysed() == 0
+                ? "<white>—"
+                : accentOpen + Msg.probability(data.displayProbability(!plugin.detection().mathEnabled())) + "</gradient>";
+        String bufText = accentOpen + Msg.round(data.buffer(), 1) + "</gradient><white>/" + Msg.round(plugin.config().bufferMax(), 0);
+        String topText = top.isEmpty() ? "<white>—" : accentOpen + top + "</gradient>";
+
+        sendRaw(sender, "<gray>@" + NAME_GRAD + "<bold>" + data.name() + "</bold></gradient>");
+        sendRaw(sender, GRAY_GRAD + (ru ? "Онлайн:" : "Online:") + "</gradient> <white>" + duration
+                + " <dark_gray>| " + GRAY_GRAD + (ru ? "Пинг:" : "Ping:") + "</gradient> <white>" + ping + " ms");
+        sendRaw(sender, GRAY_GRAD + (ru ? "Клиент:" : "Client:") + "</gradient> <white>" + brandText
+                + " <dark_gray>| " + GRAY_GRAD + (ru ? "Сенса:" : "Sens:") + "</gradient> <white>" + sensText);
+        sendRaw(sender, GRAY_GRAD + (ru ? "Оценка:" : "Score:") + "</gradient> " + scoreText
+                + " <dark_gray>| " + GRAY_GRAD + (ru ? "Буфер:" : "Buffer:") + "</gradient> " + bufText
+                + " <dark_gray>| " + GRAY_GRAD + (ru ? "Окон:" : "Windows:") + "</gradient> <white>" + data.windowsAnalysed());
+        sendRaw(sender, GRAY_GRAD + (ru ? "Топ:" : "Top:") + "</gradient> " + topText);
+
         var sentinel = data.sentinelVerdict();
         if (sentinel != null) {
-            String color = switch (sentinel.label()) {
-                case "CHEAT" -> "<red>";
-                case "SUSPECT" -> "<gold>";
-                case "WATCH" -> "<yellow>";
-                default -> "<green>";
-            };
-            reply(sender, "<gray>Sentinel: " + color + sentinel.label()
-                    + " <white>(" + Msg.probability(sentinel.probability()) + ")"
-                    + (sentinel.topReasons().isEmpty() ? "" : " <dark_gray>[<gray>" + sentinel.reasonsSummary() + "<dark_gray>]"));
+            String reasons = sentinel.topReasons().isEmpty()
+                    ? ""
+                    : " <dark_gray>[<white>" + sentinel.reasonsSummary() + "<dark_gray>]";
+            sendRaw(sender, GRAY_GRAD + "Sentinel:</gradient> "
+                    + accentOpen + sentinel.label() + "</gradient>"
+                    + " <white>(" + Msg.probability(sentinel.probability()) + ")" + reasons);
         } else {
-            reply(sender, "<gray>Sentinel: <dark_gray>—");
+            sendRaw(sender, GRAY_GRAD + "Sentinel:</gradient> <white>—");
         }
+    }
+
+    private static void sendRaw(CommandSender sender, String line) {
+        sender.sendMessage(Msg.parse(line));
     }
 
     @Override

@@ -89,6 +89,9 @@ public final class PlayerListener implements Listener {
         if (plugin.sentinel() != null) {
             plugin.sentinel().forget(player.getUniqueId());
         }
+        if (plugin.hits() != null) {
+            plugin.hits().forget(player.getUniqueId());
+        }
         plugin.journal().forgetWatcher(player.getUniqueId());
         if (dropState) {
             if (leaving != null) {

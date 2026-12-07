@@ -69,6 +69,7 @@ public final class PlayerData {
     private final me.everyone.oculusai.check.engine.CheckState checkState =
             new me.everyone.oculusai.check.engine.CheckState();
     private volatile me.everyone.oculusai.detection.sentinel.SentinelVerdict sentinelVerdict;
+    private volatile double hitsProbability;
     private final List<String> recordedNames = new ArrayList<>();
 
     private volatile boolean attackedThisTick;
@@ -119,6 +120,14 @@ public final class PlayerData {
 
     public void sentinelVerdict(me.everyone.oculusai.detection.sentinel.SentinelVerdict verdict) {
         this.sentinelVerdict = verdict;
+    }
+
+    public double hitsProbability() {
+        return hitsProbability;
+    }
+
+    public void hitsProbability(double value) {
+        this.hitsProbability = value;
     }
 
     public void smoothWindows(int smoothWindows) {
@@ -191,6 +200,7 @@ public final class PlayerData {
         aimErrorThisTick = Double.NaN;
         momentThisTick = null;
         crystal.onTick(sample);
+        me.everyone.oculusai.detection.hits.HitsTracker.dispatchTick(uuid, aim);
 
         synchronized (window) {
             window.addLast(sample);
@@ -295,6 +305,7 @@ public final class PlayerData {
                 attackHistory.pollFirst();
             }
         }
+        me.everyone.oculusai.detection.hits.HitsTracker.dispatchAttack(this, aimError, fallDistance, onGround, sprinting);
     }
 
     public RunningStats running() {

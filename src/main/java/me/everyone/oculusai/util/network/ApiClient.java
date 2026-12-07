@@ -50,6 +50,7 @@ public final class ApiClient implements Service {
     private volatile Boolean predictWantsTicks;
     private volatile boolean crystalModel;
     private volatile boolean sentinelModel;
+    private volatile boolean hitsModel;
     private volatile String servicePlan = "";
     private volatile String serviceModel = "";
     private volatile List<ModelChoice> allowedModels = List.of(
@@ -151,6 +152,26 @@ public final class ApiClient implements Service {
 
     public boolean sentinelModel() {
         return sentinelModel;
+    }
+
+    public boolean hitsModel() {
+        return hitsModel;
+    }
+
+    public CompletableFuture<Double> predictHits(UUID player, Map<String, Double> features) {
+        JsonObject body = new JsonObject();
+        JsonObject values = new JsonObject();
+        features.forEach(values::addProperty);
+        body.add("features", values);
+        if (player != null) {
+            body.addProperty("uuid", player.toString());
+        }
+        return postVoting("/predict/hits", body).thenApply(response -> {
+            if (response == null || !response.has("probability")) {
+                return null;
+            }
+            return response.get("probability").getAsDouble();
+        });
     }
 
     public CompletableFuture<me.everyone.oculusai.detection.sentinel.SentinelVerdict> predictSentinel(
@@ -359,6 +380,8 @@ public final class ApiClient implements Service {
                     && response.get("crystal_model").getAsBoolean();
             sentinelModel = response.has("sentinel_model")
                     && response.get("sentinel_model").getAsBoolean();
+            hitsModel = response.has("hits_model")
+                    && response.get("hits_model").getAsBoolean();
             exclusions.update(response);
         });
     }

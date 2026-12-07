@@ -200,7 +200,7 @@ public final class PlayerData {
         aimErrorThisTick = Double.NaN;
         momentThisTick = null;
         crystal.onTick(sample);
-        me.everyone.oculusai.detection.hits.HitsTracker.dispatchTick(uuid, aim);
+        me.everyone.oculusai.detection.hits.HitsTracker.dispatchTick(uuid, aim, swung);
 
         synchronized (window) {
             window.addLast(sample);

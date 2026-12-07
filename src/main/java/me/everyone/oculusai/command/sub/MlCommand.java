@@ -12,23 +12,23 @@ import org.bukkit.command.CommandSender;
 import org.bukkit.command.ConsoleCommandSender;
 
 public final class MlCommand extends SubCommand {
-    private static final List<String> TYPES = List.of("default", "aim", "hits", "crystal", "sentinel", "both", "all");
+    private static final List<String> TYPES = List.of("all", "aim", "trigger", "crystal", "sentinel");
     private final DataCommand aim;
-    private final HitsDataCommand hits;
+    private final HitsDataCommand trigger;
     private final CrystalDataCommand crystal;
     private final SentinelDataCommand sentinel;
     private String type;
 
     public MlCommand(OculusAI plugin) {
         super(plugin, "ml", List.of("dataset", "data"), null,
-                "/ai ml <data|aim|hits|datatype|change> ...", "Record training data or switch aim models.", false);
+                "/ai ml <data|aim|trigger|crystal|sentinel|datatype|change> ...", "Record training data or switch aim models.", false);
         aim = new DataCommand(plugin);
-        hits = new HitsDataCommand(plugin);
+        trigger = new HitsDataCommand(plugin);
         crystal = new CrystalDataCommand(plugin);
         sentinel = new SentinelDataCommand(plugin);
-        type = plugin.getConfig().getString("ml.datatype", "default");
+        type = plugin.getConfig().getString("ml.datatype", "all");
         if (!TYPES.contains(type)) {
-            type = "default";
+            type = "all";
         }
     }
 
@@ -36,8 +36,8 @@ public final class MlCommand extends SubCommand {
     public void execute(CommandSender sender, String[] args) {
         if (args.length == 0) {
             if (canUseDatasets(sender)) {
-                reply(sender, "<white>Usage: <accent>/ai ml data|aim|hits add|collect|stop|rem|list");
-                reply(sender, "<white>Dataset: <accent>/ai ml datatype default|aim|hits|crystal|sentinel|both|all");
+                reply(sender, "<white>Usage: <accent>/ai ml data|aim|trigger|crystal|sentinel add|collect|stop|rem|list");
+                reply(sender, "<white>Dataset: <accent>/ai ml datatype all|aim|trigger|crystal|sentinel");
             }
             reply(sender, "<white>Model: <accent>/ai ml change [model]");
             return;
@@ -58,34 +58,33 @@ public final class MlCommand extends SubCommand {
                 plugin.getConfig().set("ml.datatype", type);
                 plugin.saveConfig();
             } else if (rest.length != 0) {
-                reply(sender, "<white>Usage: <accent>/ai ml datatype default|aim|hits|crystal|sentinel|both|all");
+                reply(sender, "<white>Usage: <accent>/ai ml datatype all|aim|trigger|crystal|sentinel");
                 return;
             }
             reply(sender, "<white>Dataset type: <accent>" + type);
             return;
         }
-        if (action.equals("data") || action.equals("default") || action.equals("aim")
-                || action.equals("hits") || action.equals("crystal") || action.equals("sentinel")) {
+        if (action.equals("data") || action.equals("aim")
+                || action.equals("trigger") || action.equals("crystal") || action.equals("sentinel")) {
             String selected = action.equals("data") ? type : action;
             if (rest.length == 0) {
                 reply(sender, "<white>Usage: <accent>/ai ml " + action + " add|collect|stop|rem|list");
                 return;
             }
-            if ((selected.equals("crystal") || selected.equals("sentinel") || selected.equals("hits"))
+            if ((selected.equals("crystal") || selected.equals("sentinel") || selected.equals("trigger"))
                     && rest[0].equalsIgnoreCase("delete")) {
                 reply(sender, "<white>Deleting stored sessions is available in the dashboard.");
                 return;
             }
-            boolean runAim = selected.equals("default") || selected.equals("aim")
-                    || selected.equals("both") || selected.equals("all");
-            boolean runHits = selected.equals("hits") || selected.equals("all");
-            boolean runCrystal = selected.equals("crystal") || selected.equals("both") || selected.equals("all");
+            boolean runAim = selected.equals("aim") || selected.equals("all");
+            boolean runTrigger = selected.equals("trigger") || selected.equals("all");
+            boolean runCrystal = selected.equals("crystal") || selected.equals("all");
             boolean runSentinel = selected.equals("sentinel") || selected.equals("all");
             if (runAim) {
                 aim.execute(sender, rest);
             }
-            if (runHits && !rest[0].equalsIgnoreCase("delete")) {
-                hits.execute(sender, rest);
+            if (runTrigger && !rest[0].equalsIgnoreCase("delete")) {
+                trigger.execute(sender, rest);
             }
             if (runCrystal && !rest[0].equalsIgnoreCase("delete")) {
                 crystal.execute(sender, rest);
@@ -144,7 +143,7 @@ public final class MlCommand extends SubCommand {
     @Override
     public List<String> complete(CommandSender sender, String[] args) {
         if (args.length == 1) {
-            return filter(canUseDatasets(sender) ? List.of("data", "aim", "hits", "datatype", "change")
+            return filter(canUseDatasets(sender) ? List.of("data", "aim", "trigger", "crystal", "sentinel", "datatype", "change")
                     : List.of("change"), args[0]);
         }
         if (args.length < 2) {
@@ -163,19 +162,19 @@ public final class MlCommand extends SubCommand {
         if (action.equals("datatype")) {
             return args.length == 2 ? filter(TYPES, args[1]) : List.of();
         }
-        if (!List.of("data", "default", "aim", "hits", "crystal", "sentinel").contains(action)) {
+        if (!List.of("data", "aim", "trigger", "crystal", "sentinel").contains(action)) {
             return List.of();
         }
         String mode = action.equals("data") ? type : action;
         String[] rest = Arrays.copyOfRange(args, 1, args.length);
         Set<String> choices = new LinkedHashSet<>();
-        if (mode.equals("default") || mode.equals("aim") || mode.equals("both") || mode.equals("all")) {
+        if (mode.equals("aim") || mode.equals("all")) {
             choices.addAll(aim.complete(sender, rest));
         }
-        if (mode.equals("hits") || mode.equals("all")) {
-            choices.addAll(hits.complete(sender, rest));
+        if (mode.equals("trigger") || mode.equals("all")) {
+            choices.addAll(trigger.complete(sender, rest));
         }
-        if (mode.equals("crystal") || mode.equals("both") || mode.equals("all")) {
+        if (mode.equals("crystal") || mode.equals("all")) {
             choices.addAll(crystal.complete(sender, rest));
         }
         if (mode.equals("sentinel") || mode.equals("all")) {

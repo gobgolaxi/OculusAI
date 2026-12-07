@@ -28,7 +28,11 @@ public final class HitsSchema {
             "crit_fall_std",
             "target_speed_mean",
             "moving_target_share",
-            "hit_count"
+            "hit_count",
+            "miss_swing_ratio",
+            "entry_click_iqr_ms",
+            "sprint_reset_share",
+            "sprint_reset_std_ticks"
     );
 
     public static final int WIDTH = FEATURES.size();

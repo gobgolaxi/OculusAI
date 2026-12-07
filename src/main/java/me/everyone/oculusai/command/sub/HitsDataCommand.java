@@ -16,9 +16,9 @@ public final class HitsDataCommand extends SubCommand {
     private static final List<String> ACTIONS = List.of("add", "rem", "collect", "stop", "list");
 
     public HitsDataCommand(OculusAI plugin) {
-        super(plugin, "datahits", List.of("hitsdata"), "oculusai.data",
-                "/ai ml hits add|rem|collect|stop|list",
-                "Record the Oculus Hits (v10) TriggerBot / attack-timing dataset.", false);
+        super(plugin, "datatrigger", List.of("triggerdata", "datahits"), "oculusai.data",
+                "/ai ml trigger add|rem|collect|stop|list",
+                "Record the Oculus Trigger (v10) TriggerBot / sprint-reset dataset.", false);
     }
 
     private HitsDataset dataset() {
@@ -34,7 +34,7 @@ public final class HitsDataCommand extends SubCommand {
             case "collect", "start" -> start(sender);
             case "stop" -> stop(sender);
             case "list" -> list(sender);
-            default -> reply(sender, "<white>Hits usage: <accent>/ai ml hits add cheater|legit <player> | rem <player> | collect | stop | list");
+            default -> reply(sender, "<white>Trigger usage: <accent>/ai ml trigger add cheater|legit <player> | rem <player> | collect | stop | list");
         }
     }
 
@@ -59,10 +59,10 @@ public final class HitsDataCommand extends SubCommand {
             return;
         }
         dataset().enrol(data, label);
-        reply(sender, "<white>[Hits] Signed up <accent>" + data.name() + "<white> as <accent>" + label
+        reply(sender, "<white>[Trigger] Signed up <accent>" + data.name() + "<white> as <accent>" + label
                 + "<white>." + (dataset().collecting()
                 ? " <white>Recording already running."
-                : " <white>Start with <accent>/ai ml hits collect<white>."));
+                : " <white>Start with <accent>/ai ml trigger collect<white>."));
     }
 
     private void remove(CommandSender sender, String[] args) {
@@ -81,8 +81,8 @@ public final class HitsDataCommand extends SubCommand {
             return;
         }
         int started = dataset().start();
-        reply(sender, "<white>[Hits] Recording <accent>" + started
-                + "<white> player(s) (schema v10, attack timing & hitbox entry). <accent>/ai ml hits stop<white> saves everything.");
+        reply(sender, "<white>[Trigger] Recording <accent>" + started
+                + "<white> player(s) (schema v10, hits + sprint-reset + miss-swings). <accent>/ai ml trigger stop<white> saves everything.");
     }
 
     private void stop(CommandSender sender) {

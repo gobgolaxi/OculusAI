@@ -15,10 +15,10 @@ import org.bukkit.entity.Player;
 
 public final class HitsTracker implements Service {
 
-    private static final int MIN_HITS = 6;
-    private static final int WINDOW_HITS = 8;
-    private static final int STRIDE_HITS = 3;
-    private static final long HIT_EXPIRE_MS = 15_000L;
+    private static final int MIN_HITS = 8;
+    private static final int WINDOW_HITS = 16;
+    private static final int STRIDE_HITS = 4;
+    private static final long HIT_EXPIRE_MS = 25_000L;
     private static final double ALERT_THRESHOLD = 0.85D;
     private static final long ALERT_COOLDOWN_MS = 8_000L;
 
@@ -31,7 +31,9 @@ public final class HitsTracker implements Service {
             double cooldown,
             boolean crit,
             double fallDistance,
-            double targetSpeed
+            double targetSpeed,
+            int emptySwingsSincePrev,
+            int sprintDropTicks
     ) {
     }
 
@@ -44,6 +46,7 @@ public final class HitsTracker implements Service {
         double errPrev2 = Double.NaN;
         double lastTargetSpeed;
         long lastHitMs;
+        int emptySwingsPending;
         int hitsSinceEmit;
         long lastAlertMs;
     }
@@ -70,10 +73,10 @@ public final class HitsTracker implements Service {
         states.clear();
     }
 
-    public static void dispatchTick(UUID uuid, AimGeometry.TickAim aim) {
+    public static void dispatchTick(UUID uuid, AimGeometry.TickAim aim, boolean swungEmpty) {
         HitsTracker tracker = active;
         if (tracker != null) {
-            tracker.onTick(uuid, aim);
+            tracker.onTick(uuid, aim, swungEmpty);
         }
     }
 
@@ -91,13 +94,16 @@ public final class HitsTracker implements Service {
         }
     }
 
-    public void onTick(UUID uuid, AimGeometry.TickAim aim) {
+    public void onTick(UUID uuid, AimGeometry.TickAim aim, boolean swungEmpty) {
         if (uuid == null || aim == null) {
             return;
         }
         State s = states.computeIfAbsent(uuid, ignored -> new State());
         synchronized (s) {
             long now = System.currentTimeMillis();
+            if (swungEmpty) {
+                s.emptySwingsPending = Math.min(20, s.emptySwingsPending + 1);
+            }
             if (aim.targetId() != s.lastTargetId) {
                 s.lastTargetId = aim.targetId();
                 s.inHitbox = false;
@@ -138,6 +144,7 @@ public final class HitsTracker implements Service {
             cooldown = player.getAttackCooldown();
         } catch (Throwable ignored) {
         }
+        int sprintDrop = data.sprintDroppedTicks();
         long now = System.currentTimeMillis();
         State s = states.computeIfAbsent(data.uuid(), ignored -> new State());
         double[] featureRow = null;
@@ -157,6 +164,8 @@ public final class HitsTracker implements Service {
                     ? Math.max(20.0D, Math.min(2000.0D, (double) (now - s.lastHitMs)))
                     : 500.0D;
             s.lastHitMs = now;
+            int misses = s.emptySwingsPending;
+            s.emptySwingsPending = 0;
             boolean crit = !onGround && fallDistance > 0.0F;
             s.hits.addLast(new HitEvent(
                     now,
@@ -167,7 +176,9 @@ public final class HitsTracker implements Service {
                     Math.max(0.0D, Math.min(1.0D, cooldown)),
                     crit,
                     Math.max(0.0D, fallDistance),
-                    Math.max(0.0D, s.lastTargetSpeed)
+                    Math.max(0.0D, s.lastTargetSpeed),
+                    misses,
+                    sprintDrop
             ));
             while (s.hits.size() > WINDOW_HITS) {
                 s.hits.pollFirst();
@@ -214,8 +225,8 @@ public final class HitsTracker implements Service {
                             plugin.sentinel().recordFlag(data.uuid(), "hits", "combat", 1, prob * 10.0D);
                         }
                         String detail = String.format(Locale.ROOT,
-                                "<accent>%s <gray>flagged <white>Hits <dark_gray>(<accent>%.0f%%<dark_gray>, <gray>entry=%.0fms int=%.0fms<dark_gray>)",
-                                data.name(), prob * 100.0D, row[0], row[9]);
+                                "<accent>%s <gray>flagged <white>Trigger <dark_gray>(<accent>%.0f%%<dark_gray>, <gray>entry=%.0fms miss=%.0f%%<dark_gray>)",
+                                data.name(), prob * 100.0D, row[0], row[20] * 100.0D);
                         plugin.alerts().announce(detail);
                     });
                 }
@@ -232,12 +243,15 @@ public final class HitsTracker implements Service {
         double[] cd = new double[n];
         double[] critFalls = new double[n];
         double[] speed = new double[n];
+        double[] sprintDrops = new double[n];
 
         int fastEntry = 0;
         int zeroTickEntry = 0;
         int fullCharge = 0;
         int crits = 0;
         int moving = 0;
+        int totalMisses = 0;
+        int sprintResets = 0;
 
         int i = 0;
         for (HitEvent e : window) {
@@ -254,6 +268,10 @@ public final class HitsTracker implements Service {
             }
             speed[i] = e.targetSpeed();
             if (e.targetSpeed() > 0.08D) moving++;
+            totalMisses += e.emptySwingsSincePrev();
+            if (e.sprintDropTicks() >= 0 && e.sprintDropTicks() <= 4) {
+                sprintDrops[sprintResets++] = e.sprintDropTicks();
+            }
             i++;
         }
 
@@ -261,6 +279,8 @@ public final class HitsTracker implements Service {
         Arrays.sort(sortedEntry);
         double entryMin = sortedEntry[0];
         double entryP25 = sortedEntry[Math.max(0, (n - 1) / 4)];
+        double entryP75 = sortedEntry[Math.min(n - 1, (3 * (n - 1)) / 4)];
+        double entryIqr = Math.max(0.0D, entryP75 - entryP25);
 
         double intMean = mean(interval, n);
         double intStd = std(interval, n, intMean);
@@ -269,6 +289,10 @@ public final class HitsTracker implements Service {
         double cdMean = mean(cd, n);
         double cdStd = std(cd, n, cdMean);
         double critFallStd = crits >= 2 ? std(critFalls, crits, mean(critFalls, crits)) : 0.0D;
+        double sprintResetStd = sprintResets >= 2
+                ? std(sprintDrops, sprintResets, mean(sprintDrops, sprintResets))
+                : 0.0D;
+        double missRatio = (double) totalMisses / Math.max(1, n + totalMisses);
 
         double entryMean = mean(entry, n);
         double errMean = mean(err, n);
@@ -293,7 +317,11 @@ public final class HitsTracker implements Service {
                 critFallStd,
                 mean(speed, n),
                 (double) moving / n,
-                (double) n
+                (double) n,
+                missRatio,
+                entryIqr,
+                (double) sprintResets / n,
+                sprintResetStd
         };
     }
 

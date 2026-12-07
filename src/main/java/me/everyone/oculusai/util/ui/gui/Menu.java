@@ -231,7 +231,18 @@ public abstract class Menu implements InventoryHolder {
         });
     }
 
+    protected boolean requiresInteractPermission() {
+        return true;
+    }
+
     public final void handleClick(InventoryClickEvent event) {
+        if (requiresInteractPermission()
+                && !viewer.hasPermission("oculusai.menu.interact")
+                && !viewer.hasPermission("oculusai.admin")) {
+            viewer.playSound(viewer.getLocation(), Sound.BLOCK_NOTE_BLOCK_BASS, 0.5F, 0.7F);
+            viewer.sendMessage(Msg.parse(plugin.config().prefix() + "<red>У вас нет права <white>oculusai.menu.interact <red>для взаимодействия с меню."));
+            return;
+        }
         Button button = buttons.get(event.getSlot());
         if (button != null) {
             viewer.playSound(viewer.getLocation(), Sound.UI_BUTTON_CLICK, 0.4F, 1.6F);

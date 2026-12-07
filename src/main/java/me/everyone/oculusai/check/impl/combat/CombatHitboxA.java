@@ -23,8 +23,8 @@ import org.bukkit.util.BoundingBox;
  */
 public final class CombatHitboxA extends PacketCheck {
 
-    private static final double MIN_SPRINT_SAFE_MARGIN = 0.26D;
-    private static final double SPRINT_EXTRA_MARGIN = 0.08D;
+    private static final double MIN_SPRINT_SAFE_MARGIN = 0.34D;
+    private static final double SPRINT_EXTRA_MARGIN = 0.14D;
 
     public CombatHitboxA(OculusAI plugin) {
         super(plugin, CheckCategory.COMBAT, "CombatHitbox", "A");
@@ -42,12 +42,12 @@ public final class CombatHitboxA extends PacketCheck {
 
     @Override
     public double defaultBufferThreshold() {
-        return 2.0D;
+        return 3.0D;
     }
 
     @Override
     public double defaultBufferDecay() {
-        return 0.5D;
+        return 0.65D;
     }
 
     @Override
@@ -75,9 +75,16 @@ public final class CombatHitboxA extends PacketCheck {
         }
 
         double margin = Math.max(MIN_SPRINT_SAFE_MARGIN, plugin.config().hitboxMargin());
-        if (attacker.isSprinting() || victim.getVelocity().lengthSquared() > 0.01D) {
-            margin = Math.min(MeleeHitbox.MAX_MARGIN, margin + SPRINT_EXTRA_MARGIN);
+        if (attacker.isSprinting() || victim.getVelocity().lengthSquared() > 0.008D) {
+            margin += SPRINT_EXTRA_MARGIN;
         }
+        int pingMs = 0;
+        try {
+            pingMs = Math.max(0, Math.min(350, attacker.getPing()));
+        } catch (Throwable ignored) {
+        }
+        margin += Math.min(0.28D, pingMs * 0.0016D);
+        margin = Math.min(MeleeHitbox.MAX_MARGIN, margin);
 
         if (!MeleeHitbox.intersects(attacker.getEyeLocation(), victim.getBoundingBox(), margin, MeleeHitbox.MAX_RAY_LENGTH)) {
             return flag(

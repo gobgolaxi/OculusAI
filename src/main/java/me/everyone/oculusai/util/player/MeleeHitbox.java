@@ -6,9 +6,9 @@ import org.bukkit.util.Vector;
 
 /** Shared look-ray validation for server entities and packet-only dummies. */
 public final class MeleeHitbox {
-    public static final double DEFAULT_MARGIN = 0.28D;
-    public static final double MAX_MARGIN = 0.45D;
-    public static final double MAX_RAY_LENGTH = 3.65D;
+    public static final double DEFAULT_MARGIN = 0.34D;
+    public static final double MAX_MARGIN = 0.75D;
+    public static final double MAX_RAY_LENGTH = 3.75D;
 
     private MeleeHitbox() {
     }

@@ -386,7 +386,7 @@ public final class TestServer implements Service, Listener {
 
     private void applyEternalRegen(Player player) {
         player.addPotionEffect(new PotionEffect(PotionEffectType.REGENERATION,
-                Integer.MAX_VALUE, REGEN_AMPLIFIER, true, false, false));
+                1_000_000, REGEN_AMPLIFIER, true, false, true), true);
     }
 
     private Location spawnLocation() {
@@ -536,7 +536,10 @@ public final class TestServer implements Service, Listener {
                 }
                 refill(player.getInventory(), Material.OBSIDIAN);
                 refill(player.getInventory(), Material.END_CRYSTAL);
-                if (!player.hasPotionEffect(PotionEffectType.REGENERATION)) {
+                PotionEffect existingRegen = player.getPotionEffect(PotionEffectType.REGENERATION);
+                if (existingRegen == null
+                        || existingRegen.getAmplifier() < REGEN_AMPLIFIER
+                        || (existingRegen.getDuration() >= 0 && existingRegen.getDuration() < 12000)) {
                     applyEternalRegen(player);
                 }
                 applyScoreboard(player);

@@ -87,6 +87,11 @@ public final class DummyMenu extends Menu {
     }
 
     @Override
+    protected boolean requiresInteractPermission() {
+        return false;
+    }
+
+    @Override
     public void onClick(InventoryClickEvent event) {
         NpcOptions options = plugin.testServer().optionsOf(dummyId);
         if (options == null) {

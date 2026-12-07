@@ -9,7 +9,7 @@ import org.bukkit.entity.Player;
 
 public final class MenuCommand extends SubCommand {
     public MenuCommand(OculusAI plugin) {
-        super(plugin, "menu", List.of(), "oculusai.command",
+        super(plugin, "menu", List.of(), "oculusai.menu",
                 "/oai menu [dashboard|journal|checks|settings|sessions]",
                 "Open a menu.", true);
     }

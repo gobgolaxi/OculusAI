@@ -3,10 +3,10 @@ package me.everyone.oculusai.detection;
 import java.util.List;
 
 final class AimTiming {
-    static final long STALE_MS = 250L;
-    private static final long LONG_GAP_MS = 220L;
-    private static final long BURST_GAP_MS = 120L;
-    private static final long BUNCHED_MS = 15L;
+    static final long STALE_MS = 400L;
+    private static final long LONG_GAP_MS = 350L;
+    private static final long BURST_GAP_MS = 200L;
+    private static final long BUNCHED_MS = 10L;
 
     private AimTiming() {}
 

@@ -356,11 +356,8 @@ final class ArenaAccess implements Listener {
     @EventHandler(priority = EventPriority.HIGHEST)
     public void verifyMinecraft(AsyncPlayerPreLoginEvent event) {
         if (!enabled()) return;
-        String bind = plugin.getServer().getIp();
-        boolean localOffline = plugin.getConfig().getBoolean("test-server.allow-local-offline")
-                && ("127.0.0.1".equals(bind) || "::1".equals(bind))
-                && event.getAddress().isLoopbackAddress();
-        if (waiting == null || (!plugin.getServer().getOnlineMode() && !localOffline)) {
+        boolean allowOffline = plugin.getConfig().getBoolean("test-server.allow-local-offline");
+        if (waiting == null || (!plugin.getServer().getOnlineMode() && !allowOffline)) {
             event.disallow(AsyncPlayerPreLoginEvent.Result.KICK_OTHER,
                     message("<gray>Официальный сервер временно недоступен."));
         }

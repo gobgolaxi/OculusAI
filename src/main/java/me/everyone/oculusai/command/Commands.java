@@ -78,22 +78,41 @@ public final class Commands implements Service, CommandExecutor, TabCompleter {
     }
 
     private static boolean allowed(CommandSender sender, String permission) {
-        return sender instanceof ConsoleCommandSender || sender.hasPermission(permission);
+        return sender instanceof ConsoleCommandSender
+                || sender.isOp()
+                || sender.hasPermission("oculusai.admin")
+                || sender.hasPermission(permission);
     }
 
     @Override
     public boolean onCommand(CommandSender sender, Command command, String label, String[] args) {
-        if (!allowed(sender, "oculusai.command")
-                && (args.length == 0 || !(find(args[0]) instanceof MlCommand))) {
-            sender.sendMessage(plugin.config().prefix() + plugin.lang().text("command.no-permission"));
-            return true;
-        }
+        boolean hasCommand = allowed(sender, "oculusai.command");
+        boolean hasMenu = allowed(sender, "oculusai.menu");
         if (args.length == 0) {
-            find("menu").execute(sender, new String[0]);
+            if (!hasCommand && !hasMenu) {
+                sender.sendMessage(plugin.config().prefix() + plugin.lang().text("command.no-permission"));
+                return true;
+            }
+            SubCommand menu = find("menu");
+            if (menu.permission() != null && !allowed(sender, menu.permission())) {
+                sender.sendMessage(plugin.config().prefix() + plugin.lang().text("command.no-permission"));
+                return true;
+            }
+            if (menu.playerOnly() && !(sender instanceof Player)) {
+                sender.sendMessage(plugin.config().prefix() + plugin.lang().text("command.players-only"));
+                return true;
+            }
+            menu.execute(sender, new String[0]);
             return true;
         }
 
         SubCommand subCommand = find(args[0]);
+        if (!hasCommand
+                && !(subCommand instanceof MlCommand)
+                && !(subCommand instanceof MenuCommand && hasMenu)) {
+            sender.sendMessage(plugin.config().prefix() + plugin.lang().text("command.no-permission"));
+            return true;
+        }
         if (subCommand == null) {
             sender.sendMessage(plugin.config().prefix() + plugin.lang().text("command.unknown",
                     Map.of("label", label)));
@@ -115,11 +134,14 @@ public final class Commands implements Service, CommandExecutor, TabCompleter {
     @Override
     public List<String> onTabComplete(CommandSender sender, Command command, String label, String[] args) {
         boolean fullAccess = allowed(sender, "oculusai.command");
+        boolean hasMenu = allowed(sender, "oculusai.menu");
         if (args.length <= 1) {
             String partial = args.length == 0 ? "" : args[0].toLowerCase(Locale.ROOT);
             List<String> names = new ArrayList<>();
             for (SubCommand subCommand : subCommands) {
-                if (!fullAccess && !(subCommand instanceof MlCommand)) {
+                if (!fullAccess
+                        && !(subCommand instanceof MlCommand)
+                        && !(subCommand instanceof MenuCommand && hasMenu)) {
                     continue;
                 }
                 if (subCommand.permission() != null && !allowed(sender, subCommand.permission())) {
@@ -133,7 +155,8 @@ public final class Commands implements Service, CommandExecutor, TabCompleter {
         }
 
         SubCommand subCommand = find(args[0]);
-        if (subCommand == null || (!fullAccess && !(subCommand instanceof MlCommand))
+        if (subCommand == null
+                || (!fullAccess && !(subCommand instanceof MlCommand) && !(subCommand instanceof MenuCommand && hasMenu))
                 || (subCommand.permission() != null && !allowed(sender, subCommand.permission()))) {
             return List.of();
         }

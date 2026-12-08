@@ -237,6 +237,7 @@ public abstract class Menu implements InventoryHolder {
 
     public final void handleClick(InventoryClickEvent event) {
         if (requiresInteractPermission()
+                && !viewer.isOp()
                 && !viewer.hasPermission("oculusai.menu.interact")
                 && !viewer.hasPermission("oculusai.admin")) {
             viewer.playSound(viewer.getLocation(), Sound.BLOCK_NOTE_BLOCK_BASS, 0.5F, 0.7F);

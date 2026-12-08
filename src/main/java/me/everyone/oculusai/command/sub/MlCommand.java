@@ -14,7 +14,6 @@ import org.bukkit.command.ConsoleCommandSender;
 public final class MlCommand extends SubCommand {
     private static final List<String> TYPES = List.of("all", "aim", "trigger", "crystal", "sentinel");
     private final DataCommand aim;
-    private final HitsDataCommand trigger;
     private final CrystalDataCommand crystal;
     private final SentinelDataCommand sentinel;
     private String type;
@@ -23,13 +22,14 @@ public final class MlCommand extends SubCommand {
         super(plugin, "ml", List.of("dataset", "data"), null,
                 "/ai ml <data|datatype|change> ...", "Record training data or switch aim models.", false);
         aim = new DataCommand(plugin);
-        trigger = new HitsDataCommand(plugin);
         crystal = new CrystalDataCommand(plugin);
         sentinel = new SentinelDataCommand(plugin);
         type = plugin.getConfig().getString("ml.datatype", "all");
         if (!TYPES.contains(type)) {
             type = "all";
         }
+        me.everyone.oculusai.util.storage.DatasetStore.setTriggerCaptureMode(
+                type.equals("trigger") || type.equals("all"));
     }
 
     @Override
@@ -57,6 +57,8 @@ public final class MlCommand extends SubCommand {
                 type = rest[0].toLowerCase(Locale.ROOT);
                 plugin.getConfig().set("ml.datatype", type);
                 plugin.saveConfig();
+                me.everyone.oculusai.util.storage.DatasetStore.setTriggerCaptureMode(
+                        type.equals("trigger") || type.equals("all"));
             } else if (rest.length != 0) {
                 reply(sender, "<white>Usage: <accent>/ai ml datatype all|aim|trigger|crystal|sentinel");
                 return;
@@ -70,20 +72,18 @@ public final class MlCommand extends SubCommand {
                 reply(sender, "<white>Usage: <accent>/ai ml data add|collect|stop|rem|list");
                 return;
             }
-            if ((selected.equals("crystal") || selected.equals("sentinel") || selected.equals("trigger"))
+            if ((selected.equals("crystal") || selected.equals("sentinel"))
                     && rest[0].equalsIgnoreCase("delete")) {
                 reply(sender, "<white>Deleting stored sessions is available in the dashboard.");
                 return;
             }
-            boolean runAim = selected.equals("aim") || selected.equals("all");
-            boolean runTrigger = selected.equals("trigger") || selected.equals("all");
+            boolean runAim = selected.equals("aim") || selected.equals("trigger") || selected.equals("all");
             boolean runCrystal = selected.equals("crystal") || selected.equals("all");
             boolean runSentinel = selected.equals("sentinel") || selected.equals("all");
+            me.everyone.oculusai.util.storage.DatasetStore.setTriggerCaptureMode(
+                    selected.equals("trigger") || selected.equals("all"));
             if (runAim) {
                 aim.execute(sender, rest);
-            }
-            if (runTrigger && !rest[0].equalsIgnoreCase("delete")) {
-                trigger.execute(sender, rest);
             }
             if (runCrystal && !rest[0].equalsIgnoreCase("delete")) {
                 crystal.execute(sender, rest);
@@ -167,11 +167,8 @@ public final class MlCommand extends SubCommand {
         String mode = type;
         String[] rest = Arrays.copyOfRange(args, 1, args.length);
         Set<String> choices = new LinkedHashSet<>();
-        if (mode.equals("aim") || mode.equals("all")) {
+        if (mode.equals("aim") || mode.equals("trigger") || mode.equals("all")) {
             choices.addAll(aim.complete(sender, rest));
-        }
-        if (mode.equals("trigger") || mode.equals("all")) {
-            choices.addAll(trigger.complete(sender, rest));
         }
         if (mode.equals("crystal") || mode.equals("all")) {
             choices.addAll(crystal.complete(sender, rest));

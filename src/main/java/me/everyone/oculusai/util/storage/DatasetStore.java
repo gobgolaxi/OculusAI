@@ -34,6 +34,15 @@ public final class DatasetStore implements Service {
 
     public static final int FEATURE_VERSION = SCHEMA_OLD;
     private static final int[] PREFERRED = {SCHEMA_NEW, SCHEMA_OLD};
+    private static volatile boolean triggerCaptureMode;
+
+    public static boolean isTriggerCaptureMode() {
+        return triggerCaptureMode;
+    }
+
+    public static void setTriggerCaptureMode(boolean enabled) {
+        triggerCaptureMode = enabled;
+    }
 
     private static final int[] BOTH_SCHEMAS = {SCHEMA_OLD, SCHEMA_NEW};
 

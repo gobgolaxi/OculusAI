@@ -200,7 +200,6 @@ public final class PlayerData {
         aimErrorThisTick = Double.NaN;
         momentThisTick = null;
         crystal.onTick(sample);
-        me.everyone.oculusai.detection.hits.HitsTracker.dispatchTick(uuid, aim, swung);
 
         synchronized (window) {
             window.addLast(sample);
@@ -305,7 +304,6 @@ public final class PlayerData {
                 attackHistory.pollFirst();
             }
         }
-        me.everyone.oculusai.detection.hits.HitsTracker.dispatchAttack(this, aimError, fallDistance, onGround, sprinting);
     }
 
     public RunningStats running() {

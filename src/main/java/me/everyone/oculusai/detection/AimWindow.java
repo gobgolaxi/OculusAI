@@ -37,7 +37,9 @@ record AimWindow(Map<String, Double> features, double[] ticks, double scale) {
         features.putAll(CritTiming.of(data.attackHistory()).toMap(FeatureExtractor.critRate(window)));
         features.putAll(data.running().toMap());
 
-        if (rotation < config.minRotation() || attackLinkedRotation(window) < config.minAttackRotation()) {
+        boolean lowRotationOk = data.recording()
+                && me.everyone.oculusai.util.storage.DatasetStore.isTriggerCaptureMode();
+        if (!lowRotationOk && (rotation < config.minRotation() || attackLinkedRotation(window) < config.minAttackRotation())) {
             return null;
         }
         if (!unstable && vector.quantaPerTick() > 0) {

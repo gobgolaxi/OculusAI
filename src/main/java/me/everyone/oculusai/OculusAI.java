@@ -68,8 +68,6 @@ public final class OculusAI extends JavaPlugin {
     private me.everyone.oculusai.util.storage.CrystalDataset crystalData;
     private me.everyone.oculusai.detection.sentinel.SentinelTracker sentinel;
     private me.everyone.oculusai.util.storage.SentinelDataset sentinelData;
-    private me.everyone.oculusai.detection.hits.HitsTracker hits;
-    private me.everyone.oculusai.util.storage.HitsDataset hitsData;
     private PacketBridge packets;
     private Commands commands;
     private Npcs npcs;
@@ -141,8 +139,6 @@ public final class OculusAI extends JavaPlugin {
         register(new me.everyone.oculusai.detection.crystal.CrystalDetection(this));
         sentinel = register(new me.everyone.oculusai.detection.sentinel.SentinelTracker(this));
         sentinelData = register(new me.everyone.oculusai.util.storage.SentinelDataset(this));
-        hits = register(new me.everyone.oculusai.detection.hits.HitsTracker(this));
-        hitsData = register(new me.everyone.oculusai.util.storage.HitsDataset(this));
         ui = register(new Ui(this));
         resourcePack = register(new me.everyone.oculusai.util.ui.ResourcePack(this));
         packets = register(new PacketBridge(this));
@@ -372,14 +368,6 @@ public final class OculusAI extends JavaPlugin {
 
     public me.everyone.oculusai.util.storage.SentinelDataset sentinelData() {
         return sentinelData;
-    }
-
-    public me.everyone.oculusai.detection.hits.HitsTracker hits() {
-        return hits;
-    }
-
-    public me.everyone.oculusai.util.storage.HitsDataset hitsData() {
-        return hitsData;
     }
 
     public PacketBridge packets() {

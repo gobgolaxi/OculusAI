@@ -128,4 +128,32 @@ public final class PlayerListener implements Listener {
         plugin.displays().forget(data.uuid());
         plugin.punishments().forget(data.uuid());
     }
+
+    @EventHandler(priority = EventPriority.HIGH, ignoreCancelled = true)
+    public void onNeuroDamage(org.bukkit.event.entity.EntityDamageByEntityEvent event) {
+        if (!(event.getDamager() instanceof Player attacker)) {
+            return;
+        }
+        if (!plugin.config().checkAimEnabled()
+                || plugin.config().checkAimTestOnly()
+                || !plugin.getConfig().getBoolean("checks.aim.cancel-damage", false)) {
+            return;
+        }
+        if (plugin.bypass().isBypassed(attacker) || plugin.api().excluded(attacker)) {
+            return;
+        }
+        PlayerData data = plugin.data().get(attacker);
+        if (data == null || data.windowsAnalysed() < 4 || data.warmingAim()) {
+            return;
+        }
+        long ageMs = System.currentTimeMillis() - data.lastProbabilityMs();
+        if (data.lastProbabilityMs() == 0L || ageMs > 8_000L) {
+            return;
+        }
+        double threshold = plugin.getConfig().getDouble("checks.aim.cancel-damage-at", 0.75D);
+        double prob = data.displayProbability(!plugin.detection().mathEnabled());
+        if (prob >= threshold) {
+            event.setCancelled(true);
+        }
+    }
 }

@@ -52,7 +52,7 @@ public final class PlayerData {
     private volatile double rawProbability;
     private volatile long lastProbabilityMs;
     private volatile long lastAttackMs;
-    private static final int AIM_WARMUP_WINDOWS = 2;
+    private static final int AIM_WARMUP_WINDOWS = 4;
     private int aimWarmupRemaining = AIM_WARMUP_WINDOWS;
     private volatile UUID aimCombatId;
     private volatile UUID aimDiagnosticId;

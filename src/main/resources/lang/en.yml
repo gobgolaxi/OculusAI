@@ -488,6 +488,12 @@ check-settings:
     reset-after-combat:
       name: "<white>Reset out of combat"
       hint: "<white>Clear the buffer when no new readings arrive for longer than the combat window."
+    cancel-damage:
+      name: "<white>Cancel damage"
+      hint: "<white>Cancel outgoing melee damage when Neuro probability exceeds the threshold."
+    cancel-damage-at:
+      name: "<white>Damage cancel threshold"
+      hint: "<white>Minimum Neuro probability (0.50-0.99) at which outgoing player damage is cancelled."
   wall:
     max-distance:
       name: "<white>Distance"

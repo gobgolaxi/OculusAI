@@ -494,6 +494,13 @@ public final class SentinelTracker implements Service {
             return;
         }
         Map<String, Double> features = snapshotMap(uuid);
+        if (!fromFlag
+                && data.windowsAnalysed() < 10
+                && features.getOrDefault("flags_60s", 0.0D) < 1.0D
+                && features.getOrDefault("aim_peak", 0.0D) < 0.78D) {
+            inFlight.remove(uuid);
+            return;
+        }
         plugin.api().predictSentinel(uuid, features)
                 .orTimeout(Math.max(3000L, plugin.config().apiTimeoutMs() + 1000L), TimeUnit.MILLISECONDS)
                 .thenAccept(verdict -> {

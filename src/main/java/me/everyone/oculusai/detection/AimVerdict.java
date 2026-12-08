@@ -22,9 +22,6 @@ final class AimVerdict {
             return;
         }
         double probability = prediction.probability();
-        if (plugin.sentinel() != null) {
-            plugin.sentinel().recordAimProb(data.uuid(), probability);
-        }
         if (unstable) {
             data.rawProbability(probability);
             data.observeAimProbability(probability);
@@ -40,9 +37,13 @@ final class AimVerdict {
 
         data.rawProbability(probability);
         double smoothed = data.smooth(probability);
-        if (data.warmingAim()) {
+        boolean warming = data.warmingAim();
+        if (warming && probability < 0.82D) {
             data.observeAimProbability(smoothed);
         } else {
+            if (plugin.sentinel() != null) {
+                plugin.sentinel().recordAimProb(data.uuid(), probability);
+            }
             if (probability < plugin.config().suspicion()) {
                 data.recordScale(scale);
             }

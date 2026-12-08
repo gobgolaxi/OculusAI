@@ -112,6 +112,8 @@ checks:
     reset-after-ms: 8000
     confirmations: 1
     cooldown-ms: 2000
+    cancel-damage: false
+    cancel-damage-at: 0.75
     test-only: false
   sentinel:
     enabled: true

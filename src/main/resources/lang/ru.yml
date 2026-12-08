@@ -486,6 +486,12 @@ check-settings:
     reset-after-combat:
       name: "<white>Сброс вне боя"
       hint: "<white>Обнулять буфер, когда новые показания не приходят дольше времени боя."
+    cancel-damage:
+      name: "<white>Отключение урона"
+      hint: "<white>Отменять урон игрока при росте вероятности Neuro выше порога."
+    cancel-damage-at:
+      name: "<white>Порог отключения урона"
+      hint: "<white>Минимальная вероятность Neuro (0.50-0.99), при которой урон игрока отключается."
   wall:
     max-distance:
       name: "<white>Дистанция"

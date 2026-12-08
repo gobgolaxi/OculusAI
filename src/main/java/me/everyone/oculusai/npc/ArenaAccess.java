@@ -84,6 +84,7 @@ final class ArenaAccess implements Listener {
 
     void prepare() {
         if (!enabled()) return;
+        loadRememberedSessions();
         if (localLogin()) {
             if (plugin.getServer().spigot().getSpigotConfig().getBoolean("commands.log", true)) {
                 plugin.getLogger().severe("Disable commands.log in spigot.yml before enabling arena password login.");
@@ -143,9 +144,11 @@ final class ArenaAccess implements Listener {
 
     void join(Player player) {
         UUID id = player.getUniqueId();
-        long now = System.nanoTime();
-        remembered.values().removeIf(login -> login.until() <= now);
-        Remembered login = remembered.remove(id);
+        long now = System.currentTimeMillis();
+        if (remembered.values().removeIf(login -> login.until() <= now)) {
+            saveRememberedSessions();
+        }
+        Remembered login = remembered.get(id);
         Connection connection = new Connection();
         if (!localLogin() && login != null && login.address().equals(address(player))) {
             connection.session = login.session();
@@ -225,12 +228,27 @@ final class ArenaAccess implements Listener {
             InetAddress address = address(player);
             if (!localLogin() && connection.profile != null && address != null) {
                 remembered.put(id, new Remembered(address, connection.session,
-                        System.nanoTime() + TimeUnit.HOURS.toNanos(12)));
+                        System.currentTimeMillis() + TimeUnit.HOURS.toMillis(12)));
+                saveRememberedSessions();
             }
         }
     }
 
     void clear() {
+        if (!localLogin()) {
+            long until = System.currentTimeMillis() + TimeUnit.HOURS.toMillis(12);
+            for (var entry : connections.entrySet()) {
+                Connection c = entry.getValue();
+                if (c.profile != null && c.session != null && !c.session.isEmpty()) {
+                    Player p = Bukkit.getPlayer(entry.getKey());
+                    InetAddress addr = p != null ? address(p) : null;
+                    if (addr != null) {
+                        remembered.put(entry.getKey(), new Remembered(addr, c.session, until));
+                    }
+                }
+            }
+            saveRememberedSessions();
+        }
         if (!passwordCommands.isEmpty()) {
             var commands = plugin.getServer().getCommandMap();
             commands.getKnownCommands().values().removeIf(passwordCommands::contains);
@@ -241,6 +259,53 @@ final class ArenaAccess implements Listener {
         remembered.clear();
         waiting = null;
         passwords = null;
+    }
+
+    private java.nio.file.Path sessionsFile() {
+        return plugin.getDataFolder().toPath().resolve("arena-sessions.properties");
+    }
+
+    private void loadRememberedSessions() {
+        java.nio.file.Path path = sessionsFile();
+        if (!java.nio.file.Files.isRegularFile(path)) return;
+        java.util.Properties props = new java.util.Properties();
+        try (var in = java.nio.file.Files.newInputStream(path)) {
+            props.load(in);
+        } catch (IOException ignored) {
+            return;
+        }
+        long now = System.currentTimeMillis();
+        for (String key : props.stringPropertyNames()) {
+            try {
+                UUID id = UUID.fromString(key);
+                String[] parts = props.getProperty(key, "").split("\\|", 3);
+                if (parts.length != 3) continue;
+                long until = Long.parseLong(parts[2]);
+                if (until <= now || parts[1].isEmpty()) continue;
+                InetAddress addr = InetAddress.getByName(parts[0]);
+                remembered.put(id, new Remembered(addr, parts[1], until));
+            } catch (Exception ignored) {
+            }
+        }
+    }
+
+    private void saveRememberedSessions() {
+        long now = System.currentTimeMillis();
+        java.util.Properties props = new java.util.Properties();
+        for (var entry : remembered.entrySet()) {
+            Remembered r = entry.getValue();
+            if (r.until() <= now || r.session() == null || r.session().isEmpty() || r.address() == null) continue;
+            props.setProperty(entry.getKey().toString(),
+                    r.address().getHostAddress() + "|" + r.session() + "|" + r.until());
+        }
+        try {
+            java.nio.file.Path path = sessionsFile();
+            java.nio.file.Files.createDirectories(path.getParent());
+            try (var out = java.nio.file.Files.newOutputStream(path)) {
+                props.store(out, "OculusAI persisted arena sessions");
+            }
+        } catch (IOException ignored) {
+        }
     }
 
     private void registerPasswordCommand(String name, String alias, boolean register) {
@@ -331,6 +396,12 @@ final class ArenaAccess implements Listener {
                             response.has("dev_wants_ticks") && response.get("dev_wants_ticks").getAsBoolean());
                     if (first) {
                         connection.resuming = false;
+                        InetAddress addr = address(player);
+                        if (addr != null && connection.session != null && !connection.session.isEmpty()) {
+                            remembered.put(id, new Remembered(addr, connection.session,
+                                    System.currentTimeMillis() + TimeUnit.HOURS.toMillis(12)));
+                            saveRememberedSessions();
+                        }
                         plugin.testServer().enterArena(player);
                     }
                 }

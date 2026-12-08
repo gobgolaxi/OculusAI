@@ -11,9 +11,10 @@ import org.bukkit.inventory.ItemStack;
 
 public final class SettingsMenu extends Menu {
 
-    private static final int SLOT_ALERT_SOUND = 11;
-    private static final int SLOT_THEME = 13;
-    private static final int SLOT_ANALYSIS = 15;
+    private static final int SLOT_ALERT_SOUND = 10;
+    private static final int SLOT_THEME = 12;
+    private static final int SLOT_PROB_FORMAT = 14;
+    private static final int SLOT_ANALYSIS = 16;
     private static final int SLOT_BACK = 22;
 
     private static final String[] ALERT_SOUNDS = {
@@ -63,6 +64,17 @@ public final class SettingsMenu extends Menu {
                     Map.of("value", plugin.lang().text("theme." + next.id()))));
             refresh();
         });
+
+        boolean percent = plugin.config().probabilityPercent();
+        ItemStack probFormatIcon = item(Material.NAME_TAG,
+                heading(ChatColor.stripColor(plugin.lang().textOr("settings.prob-format.name", "Формат вероятности"))),
+                List.of(plugin.lang().textOr(percent
+                        ? "settings.prob-format.percent" : "settings.prob-format.float",
+                        percent ? "<gray>Текущий: <white>100.0%" : "<gray>Текущий: <white>1.000")));
+        if (percent) {
+            glow(probFormatIcon);
+        }
+        toggleButton(SLOT_PROB_FORMAT, probFormatIcon, "display.probability-percent", false);
 
         boolean analysis = plugin.config().analysisEnabled();
         ItemStack analysisIcon = item(analysis ? Material.COMPARATOR : Material.GRAY_DYE,

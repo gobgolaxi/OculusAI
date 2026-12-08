@@ -185,6 +185,10 @@ settings:
     name: "<white>Analysis"
     enabled: "<white>State: <accent>on"
     disabled: "<white>State: <accent>off"
+  prob-format:
+    name: "<white>Probability format"
+    percent: "<white>Current: <accent>100.0%"
+    float: "<white>Current: <accent>1.000"
     hint: "<white>Master switch for the model and checks."
   checks:
     name: "<white>Hits"

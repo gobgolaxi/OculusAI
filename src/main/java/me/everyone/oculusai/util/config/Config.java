@@ -87,6 +87,7 @@ public final class Config implements Service {
     private int testServerModelRefreshSeconds = 30;
 
     private boolean analysisEnabled = true;
+    private boolean probabilityPercent = false;
     private boolean checksEnabled = true;
     private boolean checkTestMode = true;
     private long checkAlertCooldownMs = 5000L;
@@ -162,6 +163,8 @@ public final class Config implements Service {
         datasetKey = config.getString("api.dataset-key", "");
 
         analysisEnabled = config.getBoolean("analysis.enabled", true);
+        probabilityPercent = config.getBoolean("display.probability-percent", false);
+        me.everyone.oculusai.util.core.Msg.probabilityPercent(probabilityPercent);
         windowTicks = Math.max(3, config.getInt("analysis.window-ticks", 20));
         minAttacks = config.getInt("analysis.min-attacks", 1);
         combatTicks = config.getInt("analysis.combat-ticks", 40);
@@ -546,6 +549,10 @@ public final class Config implements Service {
 
     public boolean analysisEnabled() {
         return analysisEnabled;
+    }
+
+    public boolean probabilityPercent() {
+        return probabilityPercent;
     }
 
     public boolean checksEnabled() {

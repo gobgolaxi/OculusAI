@@ -4,6 +4,9 @@ language: "ru"
 theme:
   name: "aurora"
 
+display:
+  probability-percent: false
+
 api:
   arena-url: ""
   url: "https://oculusai.space"

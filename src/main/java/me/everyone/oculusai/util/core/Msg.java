@@ -222,9 +222,22 @@ public final class Msg {
         return String.format(Locale.ROOT, "%." + decimals + "f", value);
     }
 
+    private static volatile boolean probabilityPercent;
+
+    public static void probabilityPercent(boolean percent) {
+        probabilityPercent = percent;
+    }
+
+    public static boolean probabilityPercent() {
+        return probabilityPercent;
+    }
+
     public static String probability(double fraction) {
         if (Double.isNaN(fraction)) {
             return "-";
+        }
+        if (probabilityPercent) {
+            return String.format(Locale.ROOT, "%.1f%%", fraction * 100.0D);
         }
         return String.format(Locale.ROOT, "%.3f", fraction);
     }

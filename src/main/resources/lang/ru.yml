@@ -183,6 +183,10 @@ settings:
     name: "<white>Анализ"
     enabled: "<white>Состояние: <accent>включён"
     disabled: "<white>Состояние: <accent>выключен"
+  prob-format:
+    name: "<white>Формат вероятности"
+    percent: "<white>Текущий: <accent>100.0%"
+    float: "<white>Текущий: <accent>1.000"
     hint: "<white>Главный выключатель модели и проверок."
   checks:
     name: "<white>Удары"

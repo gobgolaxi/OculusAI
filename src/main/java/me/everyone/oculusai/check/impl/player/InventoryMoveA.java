@@ -14,8 +14,7 @@ import org.bukkit.entity.Player;
 
 /**
  * InventoryMove (A) — Detects taking/clicking items in inventory while movement does not stop
- * (active sprinting, non-decelerating walking, jumping, or rotating camera in GUI),
- * plus inhuman sub-20ms multi-slot click bursts.
+ * (active sprinting, non-decelerating walking, jumping, or rotating camera in GUI).
  */
 public final class InventoryMoveA extends PacketCheck {
 
@@ -53,14 +52,8 @@ public final class InventoryMoveA extends PacketCheck {
             Player player,
             PlayerData data,
             CheckState state,
-            int rawSlot,
             ViolationTracker tracker
     ) {
-        long now = System.currentTimeMillis();
-        long prevMs = state.lastInvClickMs();
-        int prevSlot = state.lastInvClickSlot();
-        state.recordInvClick(now, rawSlot);
-
         EnvironmentSnapshot env = state.environment();
         if (!state.isExemptMovement() && !env.onIce() && state.iceTicks() == 0
                 && !env.inWater() && !env.inLava() && !player.isInsideVehicle()) {
@@ -108,17 +101,6 @@ public final class InventoryMoveA extends PacketCheck {
                         false
                 );
             }
-        }
-
-        if (prevMs > 0L && prevSlot != rawSlot && (now - prevMs) < 20L) {
-            return flag(
-                    data,
-                    tracker,
-                    0.85D,
-                    "fast_click=" + (now - prevMs) + "ms",
-                    true,
-                    false
-            );
         }
 
         reward(data, tracker);

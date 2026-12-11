@@ -86,7 +86,12 @@ public final class CombatHitboxA extends PacketCheck {
         margin += Math.min(0.28D, pingMs * 0.0016D);
         margin = Math.min(MeleeHitbox.MAX_MARGIN, margin);
 
-        if (!MeleeHitbox.intersects(attacker.getEyeLocation(), victim.getBoundingBox(), margin, MeleeHitbox.MAX_RAY_LENGTH)) {
+        Location eye = attacker.getEyeLocation();
+        if (data.checkState().isMovementRecovering()) {
+            return null;
+        }
+        if (!MeleeHitbox.intersects(eye, victim.getBoundingBox(), margin)
+                && !intersectsRecentPlayerPosition(eye, victim, pingMs, margin)) {
             return flag(
                     data,
                     tracker,
@@ -99,6 +104,25 @@ public final class CombatHitboxA extends PacketCheck {
 
         reward(data, tracker);
         return null;
+    }
+
+    private boolean intersectsRecentPlayerPosition(Location eye, Entity victim, int pingMs, double margin) {
+        if (!(victim instanceof Player)) {
+            return false;
+        }
+        long oldest = System.currentTimeMillis() - Math.min(250L, pingMs + 50L);
+        for (var sample : plugin.tracker().recent(victim.getEntityId())) {
+            if (sample.at() < oldest || !sample.worldId().equals(victim.getWorld().getUID())) {
+                continue;
+            }
+            double halfWidth = sample.width() / 2.0D;
+            BoundingBox box = new BoundingBox(sample.x() - halfWidth, sample.y(), sample.z() - halfWidth,
+                    sample.x() + halfWidth, sample.y() + sample.height(), sample.z() + halfWidth);
+            if (MeleeHitbox.intersects(eye, box, margin)) {
+                return true;
+            }
+        }
+        return false;
     }
 
     @Override

@@ -17,6 +17,23 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 @DisplayName("recorded windows carry the model's answer")
 class RecordedScoresTest {
 
+    @Test
+    void highConfidenceWarmupRemainsDiagnosticAndResetsBetweenCombats() {
+        PlayerData data = player();
+        for (int combat = 0; combat < 2; combat++) {
+            data.beginAimCombat();
+            for (int window = 0; window < 4; window++) {
+                assertTrue(data.observeAimWarmup(0.99D));
+                assertEquals(0.99D, data.probability(), 1.0E-9D);
+                assertEquals(0.0D, data.buffer(), 1.0E-9D);
+            }
+            assertFalse(data.observeAimWarmup(0.99D));
+            data.applyProbability(0.99D, 0.5D, 8.0D, 1.5D, 0.4D, 20.0D, 0.0D);
+            assertTrue(data.buffer() > 0.0D);
+            data.resetAimBuffer();
+        }
+    }
+
     private static final List<String> NAMES = List.of("a", "b");
 
     private static PlayerData player() {

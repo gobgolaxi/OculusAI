@@ -37,8 +37,6 @@ public final class CheckState {
     private int swapCurrentSlot = -1;
     private int swapPrevSlot = -1;
     private long lastSlotSwitchMs;
-    private long lastSlotSwitchTick = -1L;
-    private int slotSwitchesThisTick;
     private boolean actionSinceSlotSwitch;
     private long useStartMs;
     private long lastJumpTakeoffMs;
@@ -66,6 +64,7 @@ public final class CheckState {
     private long movementRecoveryUntilNanos;
     private boolean previousMovementHadPosition;
     private boolean consecutivePositions;
+    private int simulationDeviation;
 
     private int teleportExemptTicks;
     private int velocityExemptTicks;
@@ -88,8 +87,6 @@ public final class CheckState {
     private double bestKbHorizRatio;
     private int flowingWaterStillTicks;
     private int jesusTicks;
-    private long lastInvClickMs;
-    private int lastInvClickSlot = -1;
     private long lastTotemPopMs;
 
     // Timer balance (token bucket: +50ms per movement packet, -elapsedMs real time)
@@ -215,7 +212,7 @@ public final class CheckState {
             this.flyingPacketsThisTick = 1;
         }
         long gapNanos = frame.timestampNanos() - this.lastFlyingNanos;
-        if ((this.lastFlyingNanos > 0L && gapNanos > 150_000_000L)
+        if ((this.lastFlyingNanos > 0L && (gapNanos > 150_000_000L || (gapNanos < 10_000_000L && this.flyingPacketsThisTick > 1)))
                 || this.flyingPacketsThisTick > 3) {
             movementRecoveryUntilNanos = frame.timestampNanos() + 500_000_000L;
         }
@@ -258,6 +255,12 @@ public final class CheckState {
         return timerBalanceMs;
     }
 
+    public synchronized int confirmSimulationDeviation(int deviation) {
+        int confirmed = simulationDeviation & deviation;
+        simulationDeviation = deviation;
+        return confirmed;
+    }
+
     public synchronized boolean hasConsecutivePositions() { return consecutivePositions; }
 
     public synchronized boolean isMovementRecovering() {
@@ -296,24 +299,16 @@ public final class CheckState {
     public synchronized long useStartMs() { return useStartMs; }
     public synchronized void resetUseStart() { this.useStartMs = 0L; }
 
-    public synchronized int recordSlotSwitch(int newSlot, long nowMs, long serverTick) {
-        if (serverTick == lastSlotSwitchTick) {
-            slotSwitchesThisTick++;
-        } else {
-            lastSlotSwitchTick = serverTick;
-            slotSwitchesThisTick = 1;
-        }
+    public synchronized void recordSlotSwitch(int newSlot, long nowMs) {
         this.swapPrevSlot = this.swapCurrentSlot;
         this.swapCurrentSlot = newSlot;
         this.lastSlotSwitchMs = nowMs;
         this.actionSinceSlotSwitch = false;
-        return slotSwitchesThisTick;
     }
 
     public synchronized int swapCurrentSlot() { return swapCurrentSlot; }
     public synchronized int swapPrevSlot() { return swapPrevSlot; }
     public synchronized long lastSlotSwitchMs() { return lastSlotSwitchMs; }
-    public synchronized int slotSwitchesThisTick() { return slotSwitchesThisTick; }
     public synchronized boolean actionSinceSlotSwitch() { return actionSinceSlotSwitch; }
     public synchronized void markActionSinceSlotSwitch() { this.actionSinceSlotSwitch = true; }
 
@@ -455,6 +450,7 @@ public final class CheckState {
         this.glideExitSamples = 0;
         this.previousMovementHadPosition = false;
         this.consecutivePositions = false;
+        this.simulationDeviation = 0;
         this.teleportExemptTicks = 12;
         this.timerBalanceMs = -1000.0D;
         this.deltaX = 0.0D;
@@ -657,12 +653,6 @@ public final class CheckState {
         return jesusTicks;
     }
 
-    public synchronized long lastInvClickMs() { return lastInvClickMs; }
-    public synchronized int lastInvClickSlot() { return lastInvClickSlot; }
-    public synchronized void recordInvClick(long nowMs, int slot) {
-        this.lastInvClickMs = nowMs;
-        this.lastInvClickSlot = slot;
-    }
 
     public synchronized long lastTotemPopMs() { return lastTotemPopMs; }
     public synchronized void markTotemPop(long nowMs) { this.lastTotemPopMs = nowMs; }

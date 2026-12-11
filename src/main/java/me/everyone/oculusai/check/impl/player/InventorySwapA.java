@@ -16,7 +16,7 @@ import org.bukkit.inventory.ItemStack;
 
 /**
  * InventorySwap (A) — Detects silent slot swaps (A->B->action->A within 1 tick / <35ms),
- * sub-tick multi-slot spam, slot switching while actively using an item, and using items without matching held slot.
+ * and using items without matching the held slot.
  */
 public final class InventorySwapA extends PacketCheck {
 
@@ -70,9 +70,9 @@ public final class InventorySwapA extends PacketCheck {
         boolean hadAction = state.actionSinceSlotSwitch();
         long elapsed = now - state.lastSlotSwitchMs();
 
-        int switchesThisTick = state.recordSlotSwitch(newSlot, now, frame.serverTick());
+        state.recordSlotSwitch(newSlot, now);
 
-        if (state.isExemptMovement()) {
+        if (state.isExemptMovement() || state.isMovementRecovering()) {
             return null;
         }
 
@@ -85,18 +85,6 @@ public final class InventorySwapA extends PacketCheck {
                     String.format(Locale.US, "silent_swap %d->%d->%d dt=%dms",
                             prevPrevSlot, currentBefore, newSlot, elapsed),
                     true,
-                    false
-            );
-        }
-
-        // 2. Rapid sub-tick multi-slot spam (>= 3 HELD_ITEM_SLOT packets in one server tick)
-        if (switchesThisTick >= 3) {
-            return flag(
-                    data,
-                    tracker,
-                    1.0D,
-                    "rapid_swap count=" + switchesThisTick + "/tick",
-                    false,
                     false
             );
         }

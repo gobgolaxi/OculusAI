@@ -37,10 +37,8 @@ final class AimVerdict {
 
         data.rawProbability(probability);
         double smoothed = data.smooth(probability);
-        boolean warming = data.warmingAim();
-        if (warming && probability < 0.82D) {
-            data.observeAimProbability(smoothed);
-        } else {
+        // Cold-start confidence is not evidence until the warmup has completed.
+        if (!data.observeAimWarmup(smoothed)) {
             if (plugin.sentinel() != null) {
                 plugin.sentinel().recordAimProb(data.uuid(), probability);
             }

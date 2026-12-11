@@ -48,6 +48,23 @@ final class CheckStateTimingTest {
         assertTrue(state.hasConsecutivePositions());
     }
 
+    @Test void twoBunchedMovementPacketsStartRecovery() {
+        CheckState state = ready();
+        state.updateMovement(move(4_050_000_000L, 61), null);
+        assertFalse(state.isMovementRecovering());
+        state.updateMovement(move(4_055_000_000L, 61), null);
+        assertTrue(state.isMovementRecovering());
+    }
+
+    @Test void simulationNeedsConsecutiveEvidenceOnTheSameAxis() {
+        CheckState state = ready();
+        assertEquals(0, state.confirmSimulationDeviation(1));
+        assertEquals(0, state.confirmSimulationDeviation(2));
+        assertEquals(2, state.confirmSimulationDeviation(2));
+        state.markTeleport(null);
+        assertEquals(0, state.confirmSimulationDeviation(2));
+    }
+
     @Test void teleportDiscardsPositionHistoryAndRewarmsTimer() {
         CheckState state = ready();
         state.markTeleport(null);

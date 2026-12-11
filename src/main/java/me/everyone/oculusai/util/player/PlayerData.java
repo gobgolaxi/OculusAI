@@ -626,6 +626,14 @@ public final class PlayerData {
         return true;
     }
 
+    public boolean observeAimWarmup(double value) {
+        if (!warmingAim()) {
+            return false;
+        }
+        observeAimProbability(value);
+        return true;
+    }
+
     public long lastProbabilityMs() {
         return lastProbabilityMs;
     }

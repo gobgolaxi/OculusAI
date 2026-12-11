@@ -20,6 +20,8 @@ import org.bukkit.entity.Player;
  */
 public final class SimulationA extends PacketCheck {
 
+    private static final int VERTICAL = 1;
+    private static final int HORIZONTAL = 2;
     private static final double HORIZONTAL_TOLERANCE = 0.028D;
     private static final double VERTICAL_TOLERANCE = 0.022D;
     private static final double TIMER_BALANCE_LIMIT_MS = 450.0D;
@@ -62,6 +64,7 @@ public final class SimulationA extends PacketCheck {
         double timerBal = state.recordTimerPacket(frame.timestampNanos());
         if (timerBal > TIMER_BALANCE_LIMIT_MS && !state.isExemptMovement()) {
             state.resetTimerBalance();
+            state.confirmSimulationDeviation(0);
             return flagWithSetback(
                     data,
                     tracker,
@@ -74,17 +77,21 @@ public final class SimulationA extends PacketCheck {
         }
 
         if (!frame.hasPosition() || !state.hasConsecutivePositions() || state.isMovementRecovering()) {
+            state.confirmSimulationDeviation(0);
             return null;
         }
         MovementPrediction pred = engine.predict(player, state);
         if (pred.exempt()) {
+            state.confirmSimulationDeviation(0);
             return null;
         }
 
         boolean badVert = pred.exceededVertical(VERTICAL_TOLERANCE);
         boolean badHoriz = pred.exceededHorizontal(HORIZONTAL_TOLERANCE);
 
-        if (badVert) {
+        int confirmed = state.confirmSimulationDeviation((badVert ? VERTICAL : 0) | (badHoriz ? HORIZONTAL : 0));
+
+        if ((confirmed & VERTICAL) != 0) {
             double excess = pred.verticalExcess();
             double gain = excess < 0.12D
                     ? 0.80D
@@ -107,7 +114,7 @@ public final class SimulationA extends PacketCheck {
             );
         }
 
-        if (badHoriz) {
+        if ((confirmed & HORIZONTAL) != 0) {
             double offset = pred.horizontalOffset();
             double gain = offset < 0.14D
                     ? 0.75D

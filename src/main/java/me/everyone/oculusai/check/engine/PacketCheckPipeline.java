@@ -770,7 +770,7 @@ public final class PacketCheckPipeline implements Service, Listener {
         }
         CheckState state = data.checkState();
         if (inventoryMoveA != null && inventoryMoveA.enabled()) {
-            FlagContext flag = inventoryMoveA.checkInventoryClick(player, data, state, event.getRawSlot(), violations);
+            FlagContext flag = inventoryMoveA.checkInventoryClick(player, data, state, violations);
             if (dispatchEventFlag(data, inventoryMoveA, flag)) {
                 event.setCancelled(true);
             }

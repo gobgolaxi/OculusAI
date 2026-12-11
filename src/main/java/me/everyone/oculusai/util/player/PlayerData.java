@@ -24,7 +24,10 @@ public final class PlayerData {
     private static final int MAX_SCALE_HISTORY = 300;
     private static final int MIN_SCALE_HISTORY = 20;
 
-    public record Reading(long capturedAt, double probability, double buffer) {
+    public record Reading(long capturedAt, double probability, double buffer, String modelId) {
+        public Reading(long capturedAt, double probability, double buffer) {
+            this(capturedAt, probability, buffer, "");
+        }
     }
 
     private final UUID uuid;
@@ -371,12 +374,16 @@ public final class PlayerData {
     }
 
     public void observeAimProbability(double value) {
+        observeAimProbability(value, aimModelId);
+    }
+
+    public void observeAimProbability(double value, String modelId) {
         long now = System.currentTimeMillis();
         probability = value;
         lastProbabilityMs = now;
         windowsAnalysed++;
         synchronized (readings) {
-            readings.addLast(new Reading(now, value, buffer));
+            readings.addLast(new Reading(now, value, buffer, modelId));
             while (readings.size() > MAX_READINGS) {
                 readings.pollFirst();
             }

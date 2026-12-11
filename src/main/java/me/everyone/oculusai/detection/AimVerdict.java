@@ -24,7 +24,7 @@ final class AimVerdict {
         double probability = prediction.probability();
         if (unstable) {
             data.rawProbability(probability);
-            data.observeAimProbability(probability);
+            data.observeAimProbability(probability, prediction.modelId());
             data.scoreRecorded(epoch, row, probability, data.buffer());
             return;
         }

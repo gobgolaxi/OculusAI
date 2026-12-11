@@ -2,14 +2,14 @@ actionbar: "<gray>@<gradient:#ffffff:#a1a1aa>%player%</gradient> <dark_gray>[<wh
 
 hologram:
   compact: true
-  compact-format: "<dark_gray>[<white><bold>%probability%</bold><dark_gray>, <%accent%>%buffer%<dark_gray>]"
+  compact-format: "<white><bold>AVG:</bold> %avg% <dark_gray>| %recent%"
 
   stale-seconds: 3
   stale-format: "<dark_gray>[<gray>--<dark_gray>]"
 
   format:
     - "<dark_gray>[<white><bold>%probability%</bold><dark_gray>, <%accent%>%buffer%<dark_gray>]"
-    - "<gray>avg <white>%avg% <dark_gray>[%recent%<dark_gray>]"
+    - "<white><bold>AVG:</bold> %avg% <dark_gray>| %recent%"
   lines: 2
   seconds: 300
   offset: 1.1

@@ -16,9 +16,12 @@ public final class HudConfig implements Service {
     private static final double MIN_HOLOGRAM_HEIGHT = 2.25D;
     private static final double MAX_HOLOGRAM_HEIGHT = 5.15D;
 
-    static final String COMPACT_FORMAT = "<white>AVG %avg% <dark_gray>| %recent%";
+    static final String COMPACT_FORMAT = "<white><bold>AVG:</bold> %avg% <dark_gray>| %recent%";
+    static final String SCORE_BUFFER_FORMAT =
+            "<dark_gray>[<white><bold>%probability%</bold><dark_gray>, <%accent%>%buffer%<dark_gray>]";
     static final java.util.List<String> LEGACY_COMPACT_FORMATS = java.util.List.of(
-            "<white>%probability% %bar%", "<white>AVG: %avg% <dark_gray>| %recent%");
+            "<white>%probability% %bar%", "<white>AVG: %avg% <dark_gray>| %recent%",
+            "<white>AVG %avg% <dark_gray>| %recent%", SCORE_BUFFER_FORMAT);
     static final String ACTION_BAR_FORMAT = "%arrow% <white>%player% <dark_gray>| <white>%probability% "
             + "<dark_gray>| <white>%buffer%<dark_gray>/<white>%max_buffer%";
     static final String LEGACY_ACTION_BAR_FORMAT = "%arrow% <white>%player% <dark_gray>| <gray>%probability% "
@@ -38,6 +41,10 @@ public final class HudConfig implements Service {
 
     public HudConfig(OculusAI plugin) {
         this.plugin = plugin;
+    }
+
+    public String crystalCompactFormat() {
+        return COMPACT_FORMAT.equals(hologramCompactFormat) ? SCORE_BUFFER_FORMAT : hologramCompactFormat;
     }
 
     @Override

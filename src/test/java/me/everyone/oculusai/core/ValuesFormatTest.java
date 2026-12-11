@@ -25,4 +25,18 @@ class ValuesFormatTest {
         assertEquals("0.40", plain(Values.average(readings)));
         assertTrue(plain(Values.recent(List.of())).equals("-"));
     }
+
+    @Test
+    void hologramLabelsEachDisplayedResultWithItsOwnModel() {
+        List<PlayerData.Reading> readings = List.of(
+                new PlayerData.Reading(1, .95, 0, "old-fusion"),
+                new PlayerData.Reading(2, .05, 0, "new-fusion"),
+                new PlayerData.Reading(3, .10, 0, "new-fast"),
+                new PlayerData.Reading(4, .15, 0, "new-fusion"),
+                new PlayerData.Reading(5, .20, 0, "new-fast"),
+                new PlayerData.Reading(6, .25, 0));
+        assertEquals("15%", plain(Values.hologramAverage(readings)));
+        assertEquals("Fu5% F10% Fu15% F20% Aim25%", plain(Values.hologramRecent(readings)));
+        assertEquals("--", plain(Values.hologramAverage(List.of())));
+    }
 }

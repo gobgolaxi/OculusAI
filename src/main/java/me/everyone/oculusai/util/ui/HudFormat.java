@@ -199,7 +199,7 @@ final class HudFormat {
             if (lines.size() >= max) {
                 break;
             }
-            lines.add(Msg.parse(format, placeholders(plugin, target, fraction, 12, Map.of(
+            lines.add(Msg.parse(format, aimHologramPlaceholders(plugin, target, fraction, 12, Map.of(
                     "trend", trend,
                     "windows", Integer.toString(target.windowsAnalysed()),
                     "state", state))));
@@ -213,7 +213,7 @@ final class HudFormat {
     static String compactLine(OculusAI plugin, PlayerData target) {
         long staleMs = plugin.hudConfig().staleMs();
         if (showCrystal(target, staleMs)) {
-            return Msg.parse(modePrefix(plugin, true) + plugin.hudConfig().hologramCompactFormat(),
+            return Msg.parse(modePrefix(plugin, true) + plugin.hudConfig().crystalCompactFormat(),
                     crystalPlaceholders(plugin, target));
         }
         double fraction = target.buffer() / plugin.config().bufferMax();
@@ -222,8 +222,17 @@ final class HudFormat {
                     placeholders(plugin, target, fraction, 10, Map.of("trend", "-----")));
         }
         return Msg.parse(plugin.hudConfig().hologramCompactFormat(),
-                placeholders(plugin, target, fraction, 10,
+                aimHologramPlaceholders(plugin, target, fraction, 10,
                         Map.of("trend", compactHistory(target.bufferHistory()))));
+    }
+
+    private static Map<String, String> aimHologramPlaceholders(OculusAI plugin, PlayerData target,
+                                                               double fraction, int width, Map<String, String> extra) {
+        var readings = target.readings();
+        var values = placeholders(plugin, target, fraction, width, extra);
+        values.put("avg", Values.hologramAverage(readings));
+        values.put("recent", Values.hologramRecent(readings));
+        return values;
     }
 
     static String arrow(PlayerData target) {

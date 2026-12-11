@@ -62,6 +62,9 @@ import org.bukkit.event.entity.EntityResurrectEvent;
 import org.bukkit.event.entity.EntityShootBowEvent;
 import org.bukkit.event.entity.ProjectileLaunchEvent;
 import org.bukkit.event.inventory.InventoryClickEvent;
+import org.bukkit.event.inventory.InventoryCloseEvent;
+import org.bukkit.event.inventory.InventoryOpenEvent;
+import org.bukkit.event.inventory.InventoryType;
 import org.bukkit.event.player.PlayerInteractEvent;
 import org.bukkit.event.player.PlayerItemConsumeEvent;
 import org.bukkit.event.player.PlayerMoveEvent;
@@ -755,6 +758,26 @@ public final class PacketCheckPipeline implements Service, Listener {
         }
     }
 
+    @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
+    public void onInventoryOpen(InventoryOpenEvent event) {
+        if (event.getPlayer() instanceof Player player) {
+            PlayerData data = plugin.data().get(player);
+            if (data != null) {
+                InventoryType type = event.getInventory().getType();
+                data.checkState().inventoryOpened(type == InventoryType.CRAFTING || type == InventoryType.CREATIVE
+                        || type == InventoryType.PLAYER ? 0L : System.nanoTime());
+            }
+        }
+    }
+
+    @EventHandler(priority = EventPriority.MONITOR)
+    public void onInventoryClose(InventoryCloseEvent event) {
+        if (event.getPlayer() instanceof Player player) {
+            PlayerData data = plugin.data().get(player);
+            if (data != null) data.checkState().inventoryOpened(0L);
+        }
+    }
+
     @EventHandler(priority = EventPriority.HIGH, ignoreCancelled = true)
     public void onInventoryClick(InventoryClickEvent event) {
         if (!(event.getWhoClicked() instanceof Player player)) {
@@ -960,12 +983,7 @@ public final class PacketCheckPipeline implements Service, Listener {
                 event.setCancelled(true);
             }
         }
-        if (itemDelayA != null && itemDelayA.enabled()) {
-            FlagContext flag = itemDelayA.checkBlockPlaceDelay(player, data, state, violations);
-            if (dispatchEventFlag(data, itemDelayA, flag)) {
-                event.setCancelled(true);
-            }
-        }
+
         for (PacketCheck check : badPacketChecksArr) {
             if (!check.enabled()) {
                 continue;

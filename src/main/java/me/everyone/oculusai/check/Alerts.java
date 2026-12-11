@@ -10,7 +10,6 @@ import me.everyone.oculusai.OculusAI;
 import me.everyone.oculusai.util.core.Service;
 import me.everyone.oculusai.util.player.PlayerData;
 import me.everyone.oculusai.util.core.Msg;
-import me.everyone.oculusai.util.core.Values;
 import org.bukkit.entity.Player;
 
 public final class Alerts implements Service {
@@ -74,11 +73,9 @@ public final class Alerts implements Service {
         Player suspect = data.player();
         int ping = suspect != null && suspect.isOnline() ? safePing(suspect) : -1;
         String pingTag = ping >= 0 ? (" <dark_gray>| <gray>" + ping + "ms") : "";
-        String line = plugin.config().prefix()
-                + Msg.parse("<dark_gray>[<white>Verbose<dark_gray>] <white>" + data.name()
-                        + " <dark_gray>» <gray>" + check.id()
-                        + " <dark_gray>| <white>" + Msg.strip(detail)
-                        + pingTag);
+        String line = alertPrefix() + Msg.parse("<white>@" + data.name()
+                + " <dark_gray>[Verbose] <gray>" + check.id()
+                + " <dark_gray>| <white>" + Msg.strip(detail) + pingTag);
         for (UUID viewerId : verboseUsers) {
             Player viewer = plugin.getServer().getPlayer(viewerId);
             if (viewer == null || !viewer.isOnline() || !viewer.hasPermission(PERMISSION)) {
@@ -148,82 +145,26 @@ public final class Alerts implements Service {
         if (flag != null) {
             checkName += " (" + plugin.lang().textOr("check.flag." + flag, flag) + ")";
         }
-        String symbol = plugin.config().alertSymbol();
-        boolean metrics = check.showsMetrics();
-        String primary = plugin.theme().current().primary();
-        String secondary = plugin.theme().current().secondary();
-        String modelShort = alertModelShort(check);
-        String prefix = modelShort.isEmpty()
-                ? plugin.config().prefix()
-                : Msg.parse("<gradient:" + primary + ":" + secondary + "><bold>"
-                        + modelShort + "</bold></gradient> <dark_gray>» <white>");
-        String message = prefix + plugin.lang().text(
-                test ? "check.test-line" : "check.alert-line",
-                Map.ofEntries(
-                        Map.entry("player", data.name()),
-                        Map.entry("check", checkName),
-                        Map.entry("model", modelShort),
-                        Map.entry("model_tag", ""),
-                        Map.entry("detail", detail),
-                        Map.entry("accent", plugin.theme().current().accent()),
-                        Map.entry("primary", primary),
-                        Map.entry("secondary", secondary),
-                        Map.entry("symbol", symbol == null ? "" : symbol),
-                        Map.entry("probability", metrics
-                                ? Values.probability(plugin.config(), data.probability()) : ""),
-                        Map.entry("buffer", metrics
-                                ? Values.buffer(plugin.config(), data.buffer()) : ""),
-                        Map.entry("max", metrics ? Msg.round(plugin.config().bufferMax(), 1) : ""),
-                        Map.entry("metrics", metrics
-                                ? Msg.parse("<dark_gray>[<white>"
-                                        + Msg.probability(data.probability())
-                                        + "<dark_gray>, <" + plugin.theme().current().accent() + ">"
-                                        + Msg.round(data.buffer(), 1)
-                                        + "<dark_gray>]")
-                                : "")));
-        message = message.replaceAll("%[A-Za-z0-9_-]+%", "");
-        if (!metrics) {
-            message = withoutTrailingSeparator(message);
-        }
+        String accent = plugin.theme().current().accent();
+        String message = alertPrefix() + Msg.parse("<white>@" + data.name()
+                + (test ? " <dark_gray>[TEST]" : "") + " <" + accent + ">" + checkName
+                + (detail.isBlank() ? "" : " <dark_gray>| <gray>" + detail)
+                + (check.showsMetrics() ? " <dark_gray>[<white>" + Msg.probability(data.probability())
+                        + "<dark_gray>, <" + accent + ">" + Msg.round(data.buffer(), 1) + "<dark_gray>]" : ""));
 
         send(message, true);
         String noted = flag == null ? detail : "[" + flag + "] " + detail;
         plugin.history().note(data.uuid(), data.name(), "check-" + check.id(), noted);
         plugin.getLogger().warning((test ? "Test check " : "Check ") + check.id()
                 + " failed for " + data.name() + ": " + noted);
-        if (check.reportsToService()) {
-            plugin.api().reportAlert(data.name(), data.uuid().toString(),
-                    data.probability(), data.buffer());
-        }
+        String eventDetail = (test ? "[TEST] " : "") + Msg.strip(checkName)
+                + (detail.isBlank() ? "" : " | " + detail);
+        plugin.api().reportAlert(data.name(), data.uuid().toString(), data.probability(),
+                data.buffer(), eventDetail, check.reportsToService());
     }
 
-    private String alertModelShort(Check check) {
-        String id = check.id();
-        if ("crystal".equals(id)) {
-            return "Crystal";
-        }
-        if ("aim".equals(id)) {
-            String name = plugin.api().activeModelName();
-            if (name != null && !name.isBlank()) {
-                return name.startsWith("Oculus ") ? name.substring("Oculus ".length()).trim() : name;
-            }
-            String choice = plugin.api().activeModelChoice();
-            if (choice == null || choice.isBlank()) {
-                choice = plugin.api().serviceModel();
-            }
-            if (choice != null && !choice.isBlank()) {
-                return Character.toUpperCase(choice.charAt(0)) + choice.substring(1);
-            }
-            return "Pro";
-        }
-        return "";
-    }
-
-    private String withoutTrailingSeparator(String message) {
-        String trimmed = message.replaceAll("\\s+$", "");
-        trimmed = trimmed.replaceAll("(?s)§[0-9a-fk-or]\\s*[·|]\\s*$", "");
-        trimmed = trimmed.replaceAll("(?s)\\s*[·|]\\s*$", "");
-        return trimmed.replaceAll("\\s+$", "");
+    private String alertPrefix() {
+        return Msg.parse("<" + plugin.theme().current().accent() + ">OculusAI <dark_gray>> ");
     }
 
     private void send(String message, boolean sound) {

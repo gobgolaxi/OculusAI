@@ -469,12 +469,15 @@ public final class ApiClient implements Service {
     }
 
     public CompletableFuture<JsonObject> reportAlert(String player, String uuid,
-                                                     double probability, double buffer) {
+                                                     double probability, double buffer, String detail,
+                                                     boolean notifyWebhook) {
         JsonObject body = new JsonObject();
         body.addProperty("player", player);
         body.addProperty("uuid", uuid);
         body.addProperty("probability", probability);
         body.addProperty("buffer", buffer);
+        body.addProperty("detail", detail);
+        body.addProperty("notify_webhook", notifyWebhook);
         return post("/events/alert", body);
     }
 

@@ -41,10 +41,7 @@ public final class CheckState {
     private long useStartMs;
     private long lastJumpTakeoffMs;
     private long lastJumpTakeoffTick = -1L;
-    private long lastBlockPlaceMs;
-    private long lastProjectileMs;
     private long lastPearlMs;
-    private long lastBowShootMs;
 
     // FakeLag / Blink / Choke tracking
     private long lastMovementMs;
@@ -61,6 +58,8 @@ public final class CheckState {
     private long lastFlyingTick = -1L;
     private int flyingPacketsThisTick;
     private long lastFlyingNanos;
+    private long previousFlyingNanos;
+    private long inventoryOpenedNanos;
     private long movementRecoveryUntilNanos;
     private boolean previousMovementHadPosition;
     private boolean consecutivePositions;
@@ -218,6 +217,7 @@ public final class CheckState {
                 || this.flyingPacketsThisTick > 3) {
             movementRecoveryUntilNanos = frame.timestampNanos() + 500_000_000L;
         }
+        this.previousFlyingNanos = this.lastFlyingNanos;
         this.lastFlyingNanos = frame.timestampNanos();
         this.swungSinceFlying = false;
         this.attackedSinceFlying = false;
@@ -261,6 +261,16 @@ public final class CheckState {
         int confirmed = simulationDeviation & deviation;
         simulationDeviation = deviation;
         return confirmed;
+    }
+
+    public synchronized void inventoryOpened(long nanos) {
+        inventoryOpenedNanos = nanos;
+    }
+
+    public synchronized boolean hasFreshContainerMovement(long nanos) {
+        return inventoryOpenedNanos != 0L && previousFlyingNanos - inventoryOpenedNanos >= 500_000_000L
+                && nanos - lastFlyingNanos >= 0L && nanos - lastFlyingNanos <= 150_000_000L
+                && consecutivePositions && !isMovementRecovering();
     }
 
     public synchronized boolean hasConsecutivePositions() { return consecutivePositions; }
@@ -321,17 +331,8 @@ public final class CheckState {
         this.lastJumpTakeoffTick = tick;
     }
 
-    public synchronized long lastBlockPlaceMs() { return lastBlockPlaceMs; }
-    public synchronized void recordBlockPlaceMs(long nowMs) { this.lastBlockPlaceMs = nowMs; }
-
-    public synchronized long lastProjectileMs() { return lastProjectileMs; }
-    public synchronized void recordProjectileMs(long nowMs) { this.lastProjectileMs = nowMs; }
-
     public synchronized long lastPearlMs() { return lastPearlMs; }
     public synchronized void recordPearlMs(long nowMs) { this.lastPearlMs = nowMs; }
-
-    public synchronized long lastBowShootMs() { return lastBowShootMs; }
-    public synchronized void recordBowShootMs(long nowMs) { this.lastBowShootMs = nowMs; }
 
     public synchronized long lastMovementMs() { return lastMovementMs; }
     public synchronized void recordMovementMs(long nowMs) { this.lastMovementMs = nowMs; }
@@ -667,7 +668,6 @@ public final class CheckState {
         }
         return jesusTicks;
     }
-
 
     public synchronized long lastTotemPopMs() { return lastTotemPopMs; }
     public synchronized void markTotemPop(long nowMs) { this.lastTotemPopMs = nowMs; }

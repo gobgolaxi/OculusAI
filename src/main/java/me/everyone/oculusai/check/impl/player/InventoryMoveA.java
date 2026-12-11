@@ -12,10 +12,7 @@ import me.everyone.oculusai.check.engine.ViolationTracker;
 import me.everyone.oculusai.util.player.PlayerData;
 import org.bukkit.entity.Player;
 
-/**
- * InventoryMove (A) — Detects taking/clicking items in inventory while movement does not stop
- * (active sprinting, non-decelerating walking, jumping, or rotating camera in GUI).
- */
+/** Detects sustained walking after a server-observed container has opened. */
 public final class InventoryMoveA extends PacketCheck {
 
     public InventoryMoveA(OculusAI plugin) {
@@ -55,54 +52,18 @@ public final class InventoryMoveA extends PacketCheck {
             ViolationTracker tracker
     ) {
         EnvironmentSnapshot env = state.environment();
-        if (!state.isExemptMovement() && !env.onIce() && state.iceTicks() == 0
-                && !env.inWater() && !env.inLava() && !player.isInsideVehicle()) {
-            double horiz = state.horizontalSpeed();
-            double prevHoriz = state.lastHorizontalSpeed();
-            boolean notDecelerating = horiz >= prevHoriz - 0.012D;
-
-            // 1. Sprinting or walking without decelerating while taking/clicking items in inventory
-            if (horiz > 0.125D && (state.sprinting() || notDecelerating)) {
-                return flag(
-                        data,
-                        tracker,
-                        1.0D,
-                        String.format(Locale.US, "invmove speed=%.3f prev=%.3f sprint=%s",
-                                horiz, prevHoriz, state.sprinting()),
-                        true,
-                        false
-                );
-            }
-
-            // 2. Jumping while clicking inventory
-            if (state.deltaY() > 0.35D && !state.onGround()) {
-                return flagImmediate(
-                        data,
-                        tracker,
-                        String.format(Locale.US, "invmove_jump dy=%.3f", state.deltaY()),
-                        true,
-                        false
-                );
-            }
-
-            // 3. Rotating camera while clicking inventory (impossible in vanilla GUI)
-            float dyaw = Math.abs(state.yaw() - state.lastYaw());
-            if (dyaw > 180.0F) {
-                dyaw = 360.0F - dyaw;
-            }
-            float dpitch = Math.abs(state.pitch() - state.lastPitch());
-            if (dyaw > 2.5F || dpitch > 2.5F) {
-                return flag(
-                        data,
-                        tracker,
-                        1.0D,
-                        String.format(Locale.US, "invmove_look dyaw=%.1f dpitch=%.1f", dyaw, dpitch),
-                        true,
-                        false
-                );
+        if (state.hasFreshContainerMovement(System.nanoTime()) && !state.isExemptMovement()
+                && state.onGround() && state.lastOnGround() && state.groundTicks() >= 4
+                && !env.onIce() && state.iceTicks() == 0 && !env.inWater() && !env.inLava()
+                && !env.nearStairsOrSlab() && !env.onSlime() && !player.isInsideVehicle()) {
+            double speed = state.horizontalSpeed();
+            double previous = state.lastHorizontalSpeed();
+            if (speed > 0.125D && previous > 0.125D && speed >= previous - 0.012D) {
+                return flag(data, tracker, 1.0D,
+                        String.format(Locale.US, "invmove speed=%.3f prev=%.3f", speed, previous),
+                        true, false);
             }
         }
-
         reward(data, tracker);
         return null;
     }

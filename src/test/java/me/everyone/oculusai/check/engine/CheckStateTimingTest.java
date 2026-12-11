@@ -75,6 +75,19 @@ final class CheckStateTimingTest {
         assertFalse(state.updateElytraEquipment(false));
     }
 
+    @Test void containerIgnoresMovementFromBeforeOpeningAndAfterClosing() {
+        CheckState state = ready();
+        state.inventoryOpened(4_000_000_000L);
+        assertFalse(state.hasFreshContainerMovement(4_001_000_000L));
+        for (int i = 1; i <= 11; i++) {
+            state.updateMovement(move(4_000_000_000L + i * 50_000_000L, 60 + i), null);
+        }
+        assertTrue(state.hasFreshContainerMovement(4_560_000_000L));
+        assertFalse(state.hasFreshContainerMovement(4_800_000_000L));
+        state.inventoryOpened(0L);
+        assertFalse(state.hasFreshContainerMovement(4_560_000_000L));
+    }
+
     @Test void teleportDiscardsPositionHistoryAndRewarmsTimer() {
         CheckState state = ready();
         state.markTeleport(null);

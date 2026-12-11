@@ -8,6 +8,7 @@ display:
   probability-percent: false
 
 api:
+  dashboard-commands: true
   arena-url: ""
   url: "https://oculusai.space"
   timeout-ms: 1500

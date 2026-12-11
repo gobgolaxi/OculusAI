@@ -73,9 +73,10 @@ public final class Alerts implements Service {
         Player suspect = data.player();
         int ping = suspect != null && suspect.isOnline() ? safePing(suspect) : -1;
         String pingTag = ping >= 0 ? (" <dark_gray>| <gray>" + ping + "ms") : "";
-        String line = alertPrefix() + Msg.parse("<white>@" + data.name()
-                + " <dark_gray>[Verbose] <gray>" + check.id()
-                + " <dark_gray>| <white>" + Msg.strip(detail) + pingTag);
+        String visibleDetail = visibleDetail(check, Msg.strip(detail));
+        String line = alertPrefix() + Msg.parse(alertPlayer(data.name())
+                + " <dark_gray>Verbose " + themeGradient(check.id())
+                + (visibleDetail.isBlank() ? "" : " <dark_gray>| <white>" + visibleDetail) + pingTag);
         for (UUID viewerId : verboseUsers) {
             Player viewer = plugin.getServer().getPlayer(viewerId);
             if (viewer == null || !viewer.isOnline() || !viewer.hasPermission(PERMISSION)) {
@@ -143,14 +144,15 @@ public final class Alerts implements Service {
         String checkName = plugin.lang().textOr("check.name." + check.id(), check.id());
         String flag = check.flag(data);
         if (flag != null) {
-            checkName += " (" + plugin.lang().textOr("check.flag." + flag, flag) + ")";
+            checkName += " " + plugin.lang().textOr("check.flag." + flag, flag);
         }
         String accent = plugin.theme().current().accent();
-        String message = alertPrefix() + Msg.parse("<white>@" + data.name()
-                + (test ? " <dark_gray>[TEST]" : "") + " <" + accent + ">" + checkName
-                + (detail.isBlank() ? "" : " <dark_gray>| <gray>" + detail)
-                + (check.showsMetrics() ? " <dark_gray>[<white>" + Msg.probability(data.probability())
-                        + "<dark_gray>, <" + accent + ">" + Msg.round(data.buffer(), 1) + "<dark_gray>]" : ""));
+        String visibleDetail = visibleDetail(check, detail);
+        String message = alertPrefix() + Msg.parse(alertPlayer(data.name())
+                + (test ? " <dark_gray>TEST" : "") + " " + themeGradient(Msg.strip(checkName))
+                + (visibleDetail.isBlank() ? "" : " <dark_gray>| <gray>" + visibleDetail)
+                + (check.showsMetrics() ? " <dark_gray>| <white>" + Msg.probability(data.probability())
+                        + " <dark_gray>| <" + accent + ">" + Msg.round(data.buffer(), 1) : ""));
 
         send(message, true);
         String noted = flag == null ? detail : "[" + flag + "] " + detail;
@@ -158,13 +160,26 @@ public final class Alerts implements Service {
         plugin.getLogger().warning((test ? "Test check " : "Check ") + check.id()
                 + " failed for " + data.name() + ": " + noted);
         String eventDetail = (test ? "[TEST] " : "") + Msg.strip(checkName)
-                + (detail.isBlank() ? "" : " | " + detail);
+                + (visibleDetail.isBlank() ? "" : " | " + visibleDetail);
         plugin.api().reportAlert(data.name(), data.uuid().toString(), data.probability(),
                 data.buffer(), eventDetail, check.reportsToService());
     }
 
     private String alertPrefix() {
-        return Msg.parse("<" + plugin.theme().current().accent() + ">OculusAI <dark_gray>> ");
+        return Msg.parse(themeGradient("OculusAI") + " <dark_gray>> ");
+    }
+
+    private String themeGradient(String text) {
+        var theme = plugin.theme().current();
+        return "<gradient:" + theme.primary() + ":" + theme.secondary() + ">" + text + "</gradient>";
+    }
+
+    private static String alertPlayer(String name) {
+        return "<gray>@<gradient:#ffffff:#a1a1aa>" + name + "</gradient>";
+    }
+
+    private static String visibleDetail(Check check, String detail) {
+        return "aim".equals(check.id()) ? "" : detail;
     }
 
     private void send(String message, boolean sound) {

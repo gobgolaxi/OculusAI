@@ -64,6 +64,7 @@ public final class ApiClient implements Service {
     private volatile int onlinePlayers;
     private volatile int analysedPlayers;
     private TickLoop.Handle presenceTask;
+    private final AtomicBoolean commandInFlight = new AtomicBoolean();
 
     public ApiClient(OculusAI plugin) {
         this.plugin = plugin;
@@ -258,6 +259,50 @@ public final class ApiClient implements Service {
             }
         }
         analysedPlayers = analysing;
+        pollDashboardCommand();
+    }
+
+    private void pollDashboardCommand() {
+        if (!plugin.getConfig().getBoolean("api.dashboard-commands", true)
+                || plugin.config().apiKey().isBlank() || !commandInFlight.compareAndSet(false, true)) {
+            return;
+        }
+        String key = plugin.config().apiKey();
+        post("/plugin/commands/claim", new JsonObject()).whenComplete((job, failure) -> {
+            if (failure != null || job == null || !job.has("id") || !job.has("action")) {
+                commandInFlight.set(false);
+                return;
+            }
+            plugin.platform().onGlobal(() -> {
+                JsonObject result = new JsonObject();
+                result.addProperty("command_id", job.get("id").getAsString());
+                try {
+                    if (!plugin.isEnabled() || !key.equals(plugin.config().apiKey())
+                            || !plugin.getConfig().getBoolean("api.dashboard-commands", true)) {
+                        throw new IllegalStateException("Dashboard commands are disabled or the key changed");
+                    }
+                    String output = switch (job.get("action").getAsString()) {
+                        case "about" -> "OculusAI " + plugin.buildVersion() + " | "
+                                + plugin.buildFlavour() + " | Model: " + activeModelName;
+                        case "reload" -> {
+                            plugin.reloadEverything();
+                            yield "OculusAI configuration reloaded";
+                        }
+                        default -> throw new IllegalArgumentException("Unsupported dashboard command");
+                    };
+                    result.addProperty("ok", true);
+                    result.addProperty("output", output);
+                } catch (RuntimeException error) {
+                    result.addProperty("ok", false);
+                    result.addProperty("output", "Command rejected or failed; check the server log.");
+                    plugin.getLogger().log(java.util.logging.Level.WARNING, "Dashboard command failed", error);
+                }
+                HttpRequest ack = builder("/plugin/commands/finish", key)
+                        .header("Content-Type", "application/json")
+                        .POST(HttpRequest.BodyPublishers.ofString(result.toString())).build();
+                send(ack, false).whenComplete((ignored, error) -> commandInFlight.set(false));
+            });
+        });
     }
 
     private String presenceQuery() {

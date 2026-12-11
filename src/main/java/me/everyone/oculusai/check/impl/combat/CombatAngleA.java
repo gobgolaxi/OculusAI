@@ -47,7 +47,7 @@ public final class CombatAngleA extends PacketCheck {
             PacketFrame frame,
             ViolationTracker tracker
     ) {
-        if (frame.kind() != PacketFrame.Kind.ATTACK || state.isExemptMovement()) {
+        if (frame.kind() != PacketFrame.Kind.ATTACK || state.isExemptMovement() || state.isMovementRecovering()) {
             return null;
         }
         EntityTracker.Tracked target = plugin.tracker().get(frame.intValue());
@@ -74,7 +74,12 @@ public final class CombatAngleA extends PacketCheck {
         dot = Math.max(-1.0D, Math.min(1.0D, dot));
         double angleDeg = Math.toDegrees(Math.acos(dot));
 
-        if (angleDeg > MAX_ANGLE_DEG) {
+        // The player can aim at the edge of the hitbox, rather than its centre.
+        // Allow target travel during the client interpolation/ping window as well.
+        double radius = Math.hypot(target.width() / 2.0D, target.height() / 2.0D);
+        double travelSlack = Math.min(1.0D, Math.max(0, player.getPing()) * 0.005D + 0.3D);
+        double hitboxAngle = Math.toDegrees(Math.asin(Math.min(1.0D, (radius + travelSlack) / dist)));
+        if (angleDeg > MAX_ANGLE_DEG + hitboxAngle) {
             return flag(
                     data,
                     tracker,

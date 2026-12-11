@@ -73,7 +73,7 @@ public final class SimulationA extends PacketCheck {
             );
         }
 
-        if (!frame.hasPosition()) {
+        if (!frame.hasPosition() || !state.hasConsecutivePositions() || state.isMovementRecovering()) {
             return null;
         }
         MovementPrediction pred = engine.predict(player, state);

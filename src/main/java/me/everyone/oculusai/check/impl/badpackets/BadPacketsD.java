@@ -1,6 +1,5 @@
 package me.everyone.oculusai.check.impl.badpackets;
 
-import java.util.Locale;
 import me.everyone.oculusai.OculusAI;
 import me.everyone.oculusai.check.engine.CheckCategory;
 import me.everyone.oculusai.check.engine.CheckState;
@@ -12,12 +11,9 @@ import me.everyone.oculusai.util.player.PlayerData;
 import org.bukkit.entity.Player;
 
 /**
- * BadPackets (D) — Placing a block without looking toward the placed block (Scaffold / Illegal placement angle).
+ * BadPackets (D) â€” Placement-angle heuristic suspended until clicked face/hit vector is available.
  */
 public final class BadPacketsD extends PacketCheck {
-
-    private static final double MIN_DISTANCE = 1.25D;
-    private static final double MAX_PLACE_ANGLE_DEG = 85.0D;
 
     public BadPacketsD(OculusAI plugin) {
         super(plugin, CheckCategory.BAD_PACKETS, "BadPackets", "D");
@@ -46,39 +42,9 @@ public final class BadPacketsD extends PacketCheck {
             PacketFrame frame,
             ViolationTracker tracker
     ) {
-        if (frame.kind() != PacketFrame.Kind.BLOCK_PLACE || !frame.hasPosition() || state.isExemptMovement()) {
-            return null;
-        }
-        double eyeY = state.y() + (state.sneaking() ? 1.27D : 1.62D);
-        double dx = frame.x() - state.x();
-        double dy = frame.y() - eyeY;
-        double dz = frame.z() - state.z();
-        double dist = Math.sqrt(dx * dx + dy * dy + dz * dz);
-        if (dist < MIN_DISTANCE) {
-            return null;
-        }
-
-        double yawRad = Math.toRadians(state.yaw());
-        double pitchRad = Math.toRadians(state.pitch());
-        double lookX = -Math.cos(pitchRad) * Math.sin(yawRad);
-        double lookY = -Math.sin(pitchRad);
-        double lookZ = Math.cos(pitchRad) * Math.cos(yawRad);
-
-        double dot = (dx * lookX + dy * lookY + dz * lookZ) / dist;
-        dot = Math.max(-1.0D, Math.min(1.0D, dot));
-        double angleDeg = Math.toDegrees(Math.acos(dot));
-
-        if (angleDeg > MAX_PLACE_ANGLE_DEG) {
-            return flag(
-                    data,
-                    tracker,
-                    1.0D,
-                    String.format(Locale.US, "place_angle=%.1fdeg dist=%.2f", angleDeg, dist),
-                    true,
-                    false
-            );
-        }
-        reward(data, tracker);
+        // The placed-block center is not the point the player clicked. A legal
+        // edge placement can be far from that direction; this frame has no clicked
+        // face/hit vector, so it cannot establish a scaffold violation.
         return null;
     }
 }

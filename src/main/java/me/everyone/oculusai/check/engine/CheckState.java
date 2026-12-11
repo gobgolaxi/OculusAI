@@ -63,12 +63,17 @@ public final class CheckState {
     private long lastFlyingTick = -1L;
     private int flyingPacketsThisTick;
     private long lastFlyingNanos;
+    private long movementRecoveryUntilNanos;
+    private boolean previousMovementHadPosition;
+    private boolean consecutivePositions;
 
     private int teleportExemptTicks;
     private int velocityExemptTicks;
     private int pluginMotionExemptTicks;
     private int joinExemptTicks = 60;
     private int fireworkBoostTicks;
+    private int glidingSamples;
+    private int glideExitSamples;
     private int usingItemTicks;
     private int recentUseItemTicks;
     private double velocityHorizontal;
@@ -88,7 +93,7 @@ public final class CheckState {
     private long lastTotemPopMs;
 
     // Timer balance (token bucket: +50ms per movement packet, -elapsedMs real time)
-    private double timerBalanceMs;
+    private double timerBalanceMs = -1000.0D;
     private long lastTimerNanos;
 
     // 0.5-second active setback lock state
@@ -144,6 +149,8 @@ public final class CheckState {
     }
 
     public synchronized void updateMovement(PacketFrame frame, Location fallbackWorld) {
+        consecutivePositions = previousMovementHadPosition && frame.hasPosition();
+        previousMovementHadPosition = frame.hasPosition();
         if (!initialized) {
             this.x = frame.hasPosition() ? frame.x() : (fallbackWorld != null ? fallbackWorld.getX() : 0.0D);
             this.y = frame.hasPosition() ? frame.y() : (fallbackWorld != null ? fallbackWorld.getY() : 0.0D);
@@ -207,6 +214,11 @@ public final class CheckState {
             this.lastFlyingTick = frame.serverTick();
             this.flyingPacketsThisTick = 1;
         }
+        long gapNanos = frame.timestampNanos() - this.lastFlyingNanos;
+        if ((this.lastFlyingNanos > 0L && gapNanos > 150_000_000L)
+                || this.flyingPacketsThisTick > 3) {
+            movementRecoveryUntilNanos = frame.timestampNanos() + 500_000_000L;
+        }
         this.lastFlyingNanos = frame.timestampNanos();
         this.swungSinceFlying = false;
         this.attackedSinceFlying = false;
@@ -235,21 +247,27 @@ public final class CheckState {
     public synchronized double recordTimerPacket(long nowNanos) {
         if (lastTimerNanos == 0L || isExemptMovement()) {
             lastTimerNanos = nowNanos;
-            timerBalanceMs = Math.min(0.0D, timerBalanceMs);
+            timerBalanceMs = -1000.0D;
             return timerBalanceMs;
         }
         double elapsedMs = (nowNanos - lastTimerNanos) / 1_000_000.0D;
         lastTimerNanos = nowNanos;
-        if (elapsedMs < 1.0D) {
-            return timerBalanceMs;
-        }
-        // Allow -1500ms floor so a single 1s lag-spike catch-up burst nets back to ~0ms instead of false flagging
-        timerBalanceMs = Math.max(-1500.0D, timerBalanceMs + 50.0D - elapsedMs);
+        // Preserve the credit from a stall for its catch-up packets, including packets
+        // delivered in the same millisecond. Arrival batching must not create time.
+        timerBalanceMs = Math.max(-10_000.0D, timerBalanceMs + 50.0D - Math.max(0.0D, elapsedMs));
         return timerBalanceMs;
     }
 
+    public synchronized boolean hasConsecutivePositions() { return consecutivePositions; }
+
+    public synchronized boolean isMovementRecovering() {
+        return lastFlyingNanos < movementRecoveryUntilNanos;
+    }
+
+    public synchronized double timerBalanceMs() { return timerBalanceMs; }
+
     public synchronized void resetTimerBalance() {
-        timerBalanceMs = 0.0D;
+        timerBalanceMs = -1000.0D;
     }
 
     public synchronized void tickUsingItem(boolean handRaised) {
@@ -365,7 +383,22 @@ public final class CheckState {
     }
 
     public synchronized void markFireworkBoost() {
-        fireworkBoostTicks = 45;
+        fireworkBoostTicks = 60;
+    }
+
+    /** Warm up glide entry and preserve momentum during the exit transition. */
+    public synchronized boolean updateGliding(boolean gliding) {
+        if (gliding) {
+            glidingSamples++;
+            glideExitSamples = 8;
+            return glidingSamples <= 4;
+        }
+        glidingSamples = 0;
+        if (glideExitSamples > 0) {
+            glideExitSamples--;
+            return true;
+        }
+        return false;
     }
 
     public synchronized boolean hasFireworkBoost() {
@@ -418,8 +451,12 @@ public final class CheckState {
         if (isSetbackLocked(System.currentTimeMillis())) {
             return;
         }
+        this.glidingSamples = 0;
+        this.glideExitSamples = 0;
+        this.previousMovementHadPosition = false;
+        this.consecutivePositions = false;
         this.teleportExemptTicks = 12;
-        this.timerBalanceMs = 0.0D;
+        this.timerBalanceMs = -1000.0D;
         this.deltaX = 0.0D;
         this.deltaY = 0.0D;
         this.deltaZ = 0.0D;
@@ -681,6 +718,7 @@ public final class CheckState {
     public synchronized void swungSinceFlying(boolean value) { this.swungSinceFlying = value; }
     public synchronized boolean attackedSinceFlying() { return attackedSinceFlying; }
     public synchronized void attackedSinceFlying(boolean value) { this.attackedSinceFlying = value; }
+    public synchronized long lastFlyingTick() { return lastFlyingTick; }
     public synchronized int flyingPacketsThisTick() { return flyingPacketsThisTick; }
     public synchronized long lastFlyingNanos() { return lastFlyingNanos; }
     public synchronized double velocityHorizontal() { return velocityHorizontal; }

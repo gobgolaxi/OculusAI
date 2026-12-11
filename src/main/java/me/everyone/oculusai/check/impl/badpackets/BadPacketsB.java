@@ -11,7 +11,7 @@ import me.everyone.oculusai.util.player.PlayerData;
 import org.bukkit.entity.Player;
 
 /**
- * BadPackets (B) — Duplicate HeldItemSlot packet (same slot sent twice in a row).
+ * BadPackets (B) â€” HeldItemSlot index outside the protocol range.
  */
 public final class BadPacketsB extends PacketCheck {
 
@@ -41,15 +41,12 @@ public final class BadPacketsB extends PacketCheck {
             return null;
         }
         int slot = frame.intValue();
-        int previous = state.lastHeldSlot();
         state.lastHeldSlot(slot);
 
         if (slot < 0 || slot > 8) {
             return flagImmediate(data, tracker, "slot=" + slot + " (out of range)", true, false);
         }
-        if (previous == slot && !state.isExemptMovement()) {
-            return flag(data, tracker, 1.0D, "duplicate slot=" + slot, false, false);
-        }
+        // Inventory corrections and protocol translators may repeat a valid slot.
         reward(data, tracker);
         return null;
     }

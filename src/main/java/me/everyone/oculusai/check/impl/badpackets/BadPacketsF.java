@@ -1,6 +1,5 @@
 package me.everyone.oculusai.check.impl.badpackets;
 
-import java.util.Locale;
 import me.everyone.oculusai.OculusAI;
 import me.everyone.oculusai.check.engine.CheckCategory;
 import me.everyone.oculusai.check.engine.CheckState;
@@ -9,12 +8,11 @@ import me.everyone.oculusai.check.engine.PacketCheck;
 import me.everyone.oculusai.check.engine.PacketFrame;
 import me.everyone.oculusai.check.engine.ViolationTracker;
 import me.everyone.oculusai.util.player.PlayerData;
-import org.bukkit.Material;
 import org.bukkit.block.Block;
 import org.bukkit.entity.Player;
 
 /**
- * BadPackets (F) — AirPlace & LiquidInteract (placing blocks against air or water/lava).
+ * BadPackets (F) â€” Support-state heuristic suspended until pre-placement state is available.
  */
 public final class BadPacketsF extends PacketCheck {
 
@@ -47,34 +45,10 @@ public final class BadPacketsF extends PacketCheck {
         if (placed == null || against == null) {
             return null;
         }
-        Material placedMat = placed.getType();
-        Material againstMat = against.getType();
-        String placedName = placedMat.name();
-        String againstName = againstMat.name();
-
-        // Lily pads, frogspawn, and boats can legitimately be placed on water
-        if (placedName.contains("LILY_PAD") || placedName.equals("FROGSPAWN") || placedName.contains("BOAT")) {
-            return null;
-        }
-
-        if (againstMat == Material.AIR || againstName.endsWith("_AIR")) {
-            return flagImmediate(
-                    data,
-                    tracker,
-                    "air_place=" + placedName.toLowerCase(Locale.ROOT),
-                    true,
-                    false
-            );
-        }
-        if (againstMat == Material.WATER || againstMat == Material.LAVA) {
-            return flagImmediate(
-                    data,
-                    tracker,
-                    "liquid_interact=" + againstName.toLowerCase(Locale.ROOT),
-                    true,
-                    false
-            );
-        }
+        // Bukkit exposes the world after placement. The support may already be
+        // replaced (waterlogging, multi-block placement or another plugin). Without
+        // the original use-on packet and pre-placement block state this is not proof
+        // of AirPlace; do not cancel a legal placement based on the resulting block.
         return null;
     }
 }

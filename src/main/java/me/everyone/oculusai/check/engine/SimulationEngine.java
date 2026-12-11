@@ -1,6 +1,7 @@
 package me.everyone.oculusai.check.engine;
 
 import org.bukkit.GameMode;
+import org.bukkit.attribute.Attribute;
 import org.bukkit.entity.Player;
 import org.bukkit.potion.PotionEffect;
 import org.bukkit.potion.PotionEffectType;
@@ -12,6 +13,7 @@ import org.bukkit.potion.PotionEffectType;
  */
 public final class SimulationEngine {
 
+    private static final Attribute GRAVITY_ATTRIBUTE = gravityAttribute();
     private static final PotionEffectType SPEED_TYPE = PotionEffectType.getByName("SPEED");
     private static final PotionEffectType SLOW_TYPE = PotionEffectType.getByName("SLOW");
     private static final PotionEffectType SLOWNESS_TYPE = PotionEffectType.getByName("SLOWNESS");
@@ -37,6 +39,9 @@ public final class SimulationEngine {
 
         EnvironmentSnapshot env = state.environment();
 
+        boolean gliding = player.isGliding();
+        boolean glideTransition = state.updateGliding(gliding);
+
         // Anti-Knockback check runs even during velocityExemptTicks (which is when KB is expected!)
         double kbDeficit = state.tickKnockbackCheck(env);
         if (kbDeficit > 0.14D) {
@@ -55,21 +60,35 @@ public final class SimulationEngine {
         double lastDy = state.lastDeltaY();
         double walkScale = Math.max(1.0D, player.getWalkSpeed() / 0.2D);
 
-        // 0. Elytra simulation (gliding speed & upward/hover flight without firework boost)
-        if (player.isGliding()) {
-            boolean boosted = state.hasFireworkBoost();
-            double maxElytraH = boosted ? 2.45D : 2.05D;
-            double offsetH = Math.max(0.0D, actualH - maxElytraH);
-            // Without fireworks, sustained upward climb without prior dive momentum is impossible
-            double vertExcess = 0.0D;
-            if (!boosted && actualDy > 0.38D && lastDy > -0.25D) {
-                vertExcess = actualDy - 0.38D;
+        if (glideTransition) return MovementPrediction.exemptPrediction();
+        if (gliding) {
+            // No acknowledged rocket entity lifecycle yet: do not guess a boost envelope.
+            if (state.hasFireworkBoost() || env.nearWall() || env.nearGround()
+                    || env.underCeiling() || env.inWater() || env.inLava()
+                    || env.inWebOrSlowBlock() || env.onClimbable()
+                    || effectAmplifier(player, LEVITATION_TYPE) >= 0) {
+                return MovementPrediction.exemptPrediction();
             }
-            return new MovementPrediction(
-                    false, "elytra",
-                    maxElytraH, actualH, offsetH,
-                    Math.min(actualDy, boosted ? 1.8D : 0.35D), actualDy, vertExcess
-            );
+            boolean slow = effectAmplifier(player, SLOW_FALLING_TYPE) >= 0;
+            double gravity = PhysicsConstants.GRAVITY;
+            if (GRAVITY_ATTRIBUTE != null && player.getAttribute(GRAVITY_ATTRIBUTE) != null) {
+                gravity = player.getAttribute(GRAVITY_ATTRIBUTE).getValue();
+            }
+            MovementPhysics.Velocity best = null;
+            double error = Double.POSITIVE_INFINITY;
+            // Position/look ordering can expose either rotation at the movement boundary.
+            for (float[] look : new float[][] {{state.yaw(), state.pitch()}, {state.lastYaw(), state.lastPitch()}}) {
+                MovementPhysics.Velocity candidate = MovementPhysics.glide(
+                        state.lastDeltaX(), lastDy, state.lastDeltaZ(), look[0], look[1],
+                        gravity, slow);
+                double distance = Math.hypot(state.deltaX() - candidate.x(), state.deltaZ() - candidate.z())
+                        + Math.abs(actualDy - candidate.y());
+                if (distance < error) { error = distance; best = candidate; }
+            }
+            double horizontalError = Math.hypot(state.deltaX() - best.x(), state.deltaZ() - best.z());
+            return new MovementPrediction(false, "elytra", Math.hypot(best.x(), best.z()), actualH,
+                    Math.max(0.0D, horizontalError - 0.035D), best.y(), actualDy,
+                    Math.max(0.0D, Math.abs(actualDy - best.y()) - 0.035D));
         }
 
         // NEVER trust unbounded cheated lastH: clamp inertia carry-over to max plausible vanilla velocity
@@ -236,7 +255,11 @@ public final class SimulationEngine {
             double fwdX = -Math.sin(yawRad);
             double fwdZ = Math.cos(yawRad);
             double forwardDot = (state.deltaX() * fwdX + state.deltaZ() * fwdZ) / actualH;
-            if (forwardDot < 0.20D) {
+            // Turning the camera does not immediately rotate existing momentum.
+            // Only judge acceleration from a non-sprinting speed with stable yaw.
+            double yawChange = Math.abs(Math.IEEEremainder(state.yaw() - state.lastYaw(), 360.0D));
+            if (forwardDot < 0.20D && yawChange < 5.0D
+                    && lastH <= 0.232D * walkScale * speedMult) {
                 double maxNonForward = 0.232D * walkScale * speedMult;
                 return new MovementPrediction(
                         false, "omnisprint",
@@ -292,12 +315,27 @@ public final class SimulationEngine {
         double maxH = Math.max(baseH, inertiaH) + PhysicsConstants.HORIZONTAL_EPSILON;
         double offsetH = Math.max(0.0D, actualH - maxH);
 
+        // A speed ceiling alone cannot detect an impossible sideways turn at unchanged speed.
+        // Bound the acceleration residual; existing momentum is not camera-relative input.
+        boolean stableSurface = !env.nearWall() && !env.underCeiling() && !env.nearStairsOrSlab()
+                && !env.onIce() && !env.onSlime() && !env.onSoulBlock() && !env.inWebOrSlowBlock()
+                && state.iceTicks() == 0 && state.stairsTicks() == 0 && state.ceilingTicks() == 0
+                && !jumpedThisTick && !justLanded
+                && ((state.onGround() && state.lastOnGround() && state.groundTicks() > 5)
+                    || (!state.onGround() && !state.lastOnGround() && state.airTicks() > 5));
+        double strafeOffset = stableSurface ? MovementPhysics.horizontalResidual(
+                state.deltaX(), state.deltaZ(), state.lastDeltaX(), state.lastDeltaZ(),
+                friction, accel + 0.012D) : 0.0D;
+        offsetH = Math.max(offsetH, strafeOffset);
+
         // Vertical prediction (Exact Jump Impulse + Two-Sided Airborne Gravity/Fall Speed)
         double expectedJumpDy = PhysicsConstants.JUMP_IMPULSE
                 + (jumpAmp >= 0 ? PhysicsConstants.JUMP_BOOST_STEP * (jumpAmp + 1) : 0.0D);
         double predictedDy = actualDy;
         double verticalExcess = 0.0D;
         String ctx = state.onGround() ? (env.onIce() ? "ice" : "ground") : "air";
+
+        if (strafeOffset > 0.028D) ctx = "strafe";
 
         if (!levitating && !env.onSlime() && !env.inWebOrSlowBlock()) {
             if (state.onGround() || state.lastOnGround() || env.nearGround() || env.nearStairsOrSlab()) {
@@ -340,6 +378,15 @@ public final class SimulationEngine {
                 actualDy,
                 verticalExcess
         );
+    }
+
+    private static Attribute gravityAttribute() {
+        // Attribute names differ across the supported Bukkit versions.
+        for (String name : new String[] {"GRAVITY", "GENERIC_GRAVITY"}) {
+            try { return (Attribute) Attribute.class.getField(name).get(null); }
+            catch (ReflectiveOperationException ignored) { }
+        }
+        return null;
     }
 
     private static int effectAmplifier(Player player, PotionEffectType type) {

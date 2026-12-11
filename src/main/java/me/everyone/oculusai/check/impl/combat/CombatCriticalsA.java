@@ -44,7 +44,7 @@ public final class CombatCriticalsA extends PacketCheck {
             PacketFrame frame,
             ViolationTracker tracker
     ) {
-        if (frame.kind() != PacketFrame.Kind.ATTACK || state.isExemptMovement()) {
+        if (frame.kind() != PacketFrame.Kind.ATTACK || state.isExemptMovement() || state.isMovementRecovering()) {
             return null;
         }
         EnvironmentSnapshot env = state.environment();
@@ -52,13 +52,14 @@ public final class CombatCriticalsA extends PacketCheck {
             return null;
         }
 
-        // Classic packet criticals: client sends onGround=false with tiny dy (0.001..0.11 or 0.0) while resting on flat ground
+        // Require a positive micro-hop from ground; zero dy also occurs at edges/landing.
         double dy = state.deltaY();
         double modY = state.y() - Math.floor(state.y());
         boolean tinyFakeAir = !state.onGround()
                 && env.nearGround()
                 && state.airTicks() <= 2
-                && ((dy > 0.0001D && dy < 0.115D) || (Math.abs(dy) < 0.0001D && modY < 0.08D));
+                && state.lastOnGround()
+                && dy > 0.0001D && dy < 0.115D;
 
         if (tinyFakeAir) {
             return flag(

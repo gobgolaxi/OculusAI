@@ -52,8 +52,10 @@ public final class PacketOrderB extends PacketCheck {
         if (!frame.isMovement() || state.isExemptMovement()) {
             return null;
         }
-        int count = state.flyingPacketsThisTick();
-        if (count > MAX_FLYING_PER_TICK) {
+        // This check runs before updateMovement; count only the current server tick.
+        int count = state.lastFlyingTick() == frame.serverTick()
+                ? state.flyingPacketsThisTick() + 1 : 1;
+        if (count > MAX_FLYING_PER_TICK && state.timerBalanceMs() > 450.0D) {
             return flag(
                     data,
                     tracker,

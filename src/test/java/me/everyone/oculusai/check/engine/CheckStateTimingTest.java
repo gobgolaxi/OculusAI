@@ -1,0 +1,59 @@
+package me.everyone.oculusai.check.engine;
+
+import org.junit.jupiter.api.Test;
+import static org.junit.jupiter.api.Assertions.*;
+
+final class CheckStateTimingTest {
+    private static PacketFrame move(long nanos, long tick) {
+        return new PacketFrame(PacketFrame.Kind.POSITION, 0, 64, 0, 0, 0,
+                true, true, false, 0, nanos, tick);
+    }
+
+    private static CheckState ready() {
+        CheckState state = new CheckState();
+        for (int i = 0; i < 61; i++) state.updateMovement(move(1_000_000_000L + i * 50_000_000L, i), null);
+        state.recordTimerPacket(4_000_000_000L);
+        return state;
+    }
+
+    @Test void delayedPacketsRetainCreditForTheEntireFlush() {
+        CheckState state = ready();
+        state.recordTimerPacket(8_000_000_000L);
+        for (int i = 0; i < 79; i++) state.recordTimerPacket(8_000_000_000L);
+        assertEquals(-1000.0D, state.timerBalanceMs(), 0.001D);
+    }
+
+    @Test void sustainedAcceleratedClockStillExceedsLimit() {
+        CheckState state = ready();
+        for (int i = 1; i <= 160; i++) state.recordTimerPacket(4_000_000_000L + i * 40_000_000L);
+        assertTrue(state.timerBalanceMs() > 450.0D);
+    }
+
+    @Test void recoveryEndsAfterRegularMovementResumes() {
+        CheckState state = ready();
+        state.updateMovement(move(4_500_000_000L, 90), null);
+        assertTrue(state.isMovementRecovering());
+        for (int i = 1; i <= 11; i++) state.updateMovement(move(4_500_000_000L + i * 50_000_000L, 90 + i), null);
+        assertFalse(state.isMovementRecovering());
+    }
+    @Test void rotationOnlyPacketRequiresFreshPositionHistory() {
+        CheckState state = ready();
+        assertTrue(state.hasConsecutivePositions());
+        state.updateMovement(new PacketFrame(PacketFrame.Kind.LOOK, 0, 0, 0, 10, 0,
+                true, false, true, 0, 4_050_000_000L, 81), null);
+        assertFalse(state.hasConsecutivePositions());
+        state.updateMovement(move(4_100_000_000L, 82), null);
+        assertFalse(state.hasConsecutivePositions());
+        state.updateMovement(move(4_150_000_000L, 83), null);
+        assertTrue(state.hasConsecutivePositions());
+    }
+
+    @Test void teleportDiscardsPositionHistoryAndRewarmsTimer() {
+        CheckState state = ready();
+        state.markTeleport(null);
+        assertFalse(state.hasConsecutivePositions());
+        assertEquals(-1000.0D, state.timerBalanceMs());
+        state.updateMovement(move(4_050_000_000L, 81), null);
+        assertFalse(state.hasConsecutivePositions());
+    }
+}

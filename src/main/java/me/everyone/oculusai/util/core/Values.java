@@ -80,21 +80,24 @@ public final class Values {
         return String.format(java.util.Locale.ROOT, "%.2f", clamped).substring(1);
     }
 
-    public static String hologramAverage(java.util.List<me.everyone.oculusai.util.player.PlayerData.Reading> readings) {
+    public static String hologramAverage(java.util.List<me.everyone.oculusai.util.player.PlayerData.Reading> readings,
+                                         String accent) {
         var recent = readings.subList(Math.max(0, readings.size() - RECENT), readings.size());
         var mean = recent.stream().mapToDouble(me.everyone.oculusai.util.player.PlayerData.Reading::probability)
                 .average();
-        return mean.isPresent() ? "<" + Msg.heatColour(mean.getAsDouble()) + ">" + percent(mean.getAsDouble())
+        return mean.isPresent() ? "<" + accent + ">" + percent(mean.getAsDouble())
                 : "<dark_gray>--";
     }
 
-    public static String hologramRecent(java.util.List<me.everyone.oculusai.util.player.PlayerData.Reading> readings) {
+    public static String hologramRecent(java.util.List<me.everyone.oculusai.util.player.PlayerData.Reading> readings,
+                                        String accent) {
         StringBuilder text = new StringBuilder();
         for (var reading : readings.subList(Math.max(0, readings.size() - RECENT), readings.size())) {
             if (text.length() > 0) text.append(' ');
             String id = reading.modelId().toLowerCase(java.util.Locale.ROOT);
             String label = id.contains("-fusion") ? "Fu" : id.contains("-fast") ? "F" : "Aim";
-            text.append("<aqua>").append(label).append("<white>").append(percent(reading.probability()));
+            text.append('<').append(accent).append('>').append(label).append("<white>")
+                    .append(percent(reading.probability()));
         }
         return text.isEmpty() ? "<dark_gray>--" : text.toString();
     }

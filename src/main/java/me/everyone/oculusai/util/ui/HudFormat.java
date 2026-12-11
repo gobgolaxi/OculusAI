@@ -230,8 +230,9 @@ final class HudFormat {
                                                                double fraction, int width, Map<String, String> extra) {
         var readings = target.readings();
         var values = placeholders(plugin, target, fraction, width, extra);
-        values.put("avg", Values.hologramAverage(readings));
-        values.put("recent", Values.hologramRecent(readings));
+        String accent = plugin.theme().current().accent();
+        values.put("avg", Values.hologramAverage(readings, accent));
+        values.put("recent", Values.hologramRecent(readings, accent));
         return values;
     }
 

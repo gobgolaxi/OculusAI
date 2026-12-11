@@ -665,7 +665,7 @@ public final class Hud implements Service {
     }
 
     private PacketContainer metadataPacket(int entityId, String line, float translationY) {
-        List<WrappedDataValue> metadata = new ArrayList<>(5);
+        List<WrappedDataValue> metadata = new ArrayList<>(6);
         if (IDX_TRANSLATION != UNRESOLVED && TRANSLATION_SERIALIZER != null) {
             metadata.add(new WrappedDataValue(IDX_TRANSLATION,
                     TRANSLATION_SERIALIZER, new org.joml.Vector3f(0.0F, translationY, 0.0F)));
@@ -678,6 +678,11 @@ public final class Hud implements Service {
             metadata.add(new WrappedDataValue(IDX_TEXT,
                     WrappedDataWatcher.Registry.getChatComponentSerializer(false),
                     chatComponent(line).getHandle()));
+        }
+        if (IDX_LINE_WIDTH != UNRESOLVED) {
+            // The vanilla 200px limit wraps five model scores onto another line.
+            metadata.add(new WrappedDataValue(IDX_LINE_WIDTH,
+                    WrappedDataWatcher.Registry.get(Integer.class), 512));
         }
         if (IDX_BACKGROUND != UNRESOLVED) {
             metadata.add(new WrappedDataValue(IDX_BACKGROUND,

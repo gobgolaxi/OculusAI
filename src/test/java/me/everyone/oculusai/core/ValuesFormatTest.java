@@ -35,8 +35,11 @@ class ValuesFormatTest {
                 new PlayerData.Reading(4, .15, 0, "new-fusion"),
                 new PlayerData.Reading(5, .20, 0, "new-fast"),
                 new PlayerData.Reading(6, .25, 0));
-        assertEquals("15%", plain(Values.hologramAverage(readings)));
-        assertEquals("Fu5% F10% Fu15% F20% Aim25%", plain(Values.hologramRecent(readings)));
-        assertEquals("--", plain(Values.hologramAverage(List.of())));
+        String accent = "#a855f7";
+        assertEquals("<#a855f7>15%", Values.hologramAverage(readings, accent));
+        String recent = Values.hologramRecent(readings, accent);
+        assertEquals("Fu5% F10% Fu15% F20% Aim25%", plain(recent));
+        assertTrue(recent.startsWith("<#a855f7>Fu"));
+        assertEquals("--", plain(Values.hologramAverage(List.of(), accent)));
     }
 }

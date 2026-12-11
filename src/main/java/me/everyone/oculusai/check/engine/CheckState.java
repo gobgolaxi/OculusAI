@@ -72,6 +72,8 @@ public final class CheckState {
     private int joinExemptTicks = 60;
     private int fireworkBoostTicks;
     private int glidingSamples;
+    private Boolean elytraEquipped;
+    private int elytraChangeSamples;
     private int glideExitSamples;
     private int usingItemTicks;
     private int recentUseItemTicks;
@@ -396,6 +398,17 @@ public final class CheckState {
         return false;
     }
 
+    public synchronized boolean updateElytraEquipment(boolean equipped) {
+        if (elytraEquipped != null && elytraEquipped != equipped) {
+            elytraChangeSamples = 8;
+            glidingSamples = 0;
+        }
+        elytraEquipped = equipped;
+        if (elytraChangeSamples == 0) return false;
+        elytraChangeSamples--;
+        return true;
+    }
+
     public synchronized boolean hasFireworkBoost() {
         return fireworkBoostTicks > 0;
     }
@@ -447,6 +460,8 @@ public final class CheckState {
             return;
         }
         this.glidingSamples = 0;
+        this.elytraEquipped = null;
+        this.elytraChangeSamples = 0;
         this.glideExitSamples = 0;
         this.previousMovementHadPosition = false;
         this.consecutivePositions = false;

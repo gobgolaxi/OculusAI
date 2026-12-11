@@ -65,6 +65,16 @@ final class CheckStateTimingTest {
         assertEquals(0, state.confirmSimulationDeviation(2));
     }
 
+    @Test void elytraEquipmentChangesExpireWithoutExtendingOnEveryPacket() {
+        CheckState state = ready();
+        assertFalse(state.updateElytraEquipment(false));
+        for (int i = 0; i < 8; i++) assertTrue(state.updateElytraEquipment(true));
+        assertFalse(state.updateElytraEquipment(true));
+        assertTrue(state.updateElytraEquipment(false));
+        state.markTeleport(null);
+        assertFalse(state.updateElytraEquipment(false));
+    }
+
     @Test void teleportDiscardsPositionHistoryAndRewarmsTimer() {
         CheckState state = ready();
         state.markTeleport(null);

@@ -114,7 +114,7 @@ public final class SimulationA extends PacketCheck {
             );
         }
 
-        if ((confirmed & HORIZONTAL) != 0) {
+        if ((confirmed & HORIZONTAL) != 0 || (badHoriz && "antikb".equals(pred.context()))) {
             double offset = pred.horizontalOffset();
             double gain = offset < 0.14D
                     ? 0.75D

@@ -40,7 +40,13 @@ public final class SimulationEngine {
         EnvironmentSnapshot env = state.environment();
 
         boolean gliding = player.isGliding();
+        var chest = player.getInventory().getChestplate();
+        boolean equipmentTransition = state.updateElytraEquipment(chest != null
+                && chest.getType() == org.bukkit.Material.ELYTRA);
         boolean glideTransition = state.updateGliding(gliding);
+        if (equipmentTransition || glideTransition) {
+            return MovementPrediction.exemptPrediction();
+        }
 
         // Anti-Knockback check runs even during velocityExemptTicks (which is when KB is expected!)
         double kbDeficit = state.tickKnockbackCheck(env);
@@ -60,7 +66,6 @@ public final class SimulationEngine {
         double lastDy = state.lastDeltaY();
         double walkScale = Math.max(1.0D, player.getWalkSpeed() / 0.2D);
 
-        if (glideTransition) return MovementPrediction.exemptPrediction();
         if (gliding) {
             // No acknowledged rocket entity lifecycle yet: do not guess a boost envelope.
             if (state.hasFireworkBoost() || env.nearWall() || env.nearGround()
@@ -294,7 +299,7 @@ public final class SimulationEngine {
             friction = Math.max(env.groundFriction(), PhysicsConstants.ICE_FRICTION) * PhysicsConstants.AIR_FRICTION;
             accel = 0.075D * walkScale * speedMult;
         } else if (state.onGround() && state.groundTicks() > 3) {
-            friction = PhysicsConstants.DEFAULT_GROUND_FRICTION * PhysicsConstants.AIR_FRICTION; // 0.546
+            friction = env.groundFriction() * PhysicsConstants.AIR_FRICTION;
             accel = 0.145D * walkScale * speedMult;
         } else {
             friction = PhysicsConstants.AIR_FRICTION; // 0.91
@@ -313,6 +318,9 @@ public final class SimulationEngine {
         }
 
         double maxH = Math.max(baseH, inertiaH) + PhysicsConstants.HORIZONTAL_EPSILON;
+        // Small position updates can include motion accumulated before a position packet.
+        double positionAllowance = lastH <= 0.03D ? 0.03D : 0.0D;
+        maxH += positionAllowance;
         double offsetH = Math.max(0.0D, actualH - maxH);
 
         // A speed ceiling alone cannot detect an impossible sideways turn at unchanged speed.
@@ -325,7 +333,7 @@ public final class SimulationEngine {
                     || (!state.onGround() && !state.lastOnGround() && state.airTicks() > 5));
         double strafeOffset = stableSurface ? MovementPhysics.horizontalResidual(
                 state.deltaX(), state.deltaZ(), state.lastDeltaX(), state.lastDeltaZ(),
-                friction, accel + 0.012D) : 0.0D;
+                friction, accel + 0.012D + positionAllowance) : 0.0D;
         offsetH = Math.max(offsetH, strafeOffset);
 
         // Vertical prediction (Exact Jump Impulse + Two-Sided Airborne Gravity/Fall Speed)

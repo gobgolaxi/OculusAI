@@ -14,6 +14,7 @@ import org.bukkit.Location;
 import org.bukkit.Material;
 import org.bukkit.World;
 import org.bukkit.block.Block;
+import org.bukkit.block.BlockFace;
 import org.bukkit.entity.Player;
 
 /**
@@ -50,6 +51,7 @@ public final class BadPacketsE extends PacketCheck {
             Player player,
             PlayerData data,
             Block clicked,
+            BlockFace face,
             ViolationTracker tracker
     ) {
         if (player == null || clicked == null || !isContainerOrInteractive(clicked.getType())) {
@@ -61,17 +63,36 @@ public final class BadPacketsE extends PacketCheck {
             return null;
         }
 
-        double tx = clicked.getX() + 0.5D;
-        double ty = clicked.getY() + 0.5D;
-        double tz = clicked.getZ() + 0.5D;
-        double dx = tx - eye.getX();
-        double dy = ty - eye.getY();
-        double dz = tz - eye.getZ();
-        double dist = Math.sqrt(dx * dx + dy * dy + dz * dz);
-        if (dist < 1.25D) {
+        if (face == null || !face.isCartesian() || data.checkState().isMovementRecovering()) {
             return null;
         }
+        double tx = clicked.getX() + 0.5D + face.getModX() * 0.5D;
+        double ty = clicked.getY() + 0.5D + face.getModY() * 0.5D;
+        double tz = clicked.getZ() + 0.5D + face.getModZ() * 0.5D;
+        Material obstruction = blockingMaterial(eye, clicked, tx, ty, tz);
+        if (obstruction == null) return null;
+        // A visible edge of the clicked face is enough to make this interaction plausible.
+        for (double u : new double[] {-0.45D, 0.45D}) {
+            for (double v : new double[] {-0.45D, 0.45D}) {
+                double x = tx + (face.getModX() == 0 ? u : 0.0D);
+                double y = ty + (face.getModY() == 0 ? (face.getModX() == 0 ? v : u) : 0.0D);
+                double z = tz + (face.getModZ() == 0 ? v : 0.0D);
+                if (blockingMaterial(eye, clicked, x, y, z) == null) return null;
+            }
+        }
+        return flagImmediate(data, tracker,
+                String.format(Locale.US, "through_wall=%s target=%s",
+                        obstruction.name().toLowerCase(Locale.ROOT), clicked.getType().name().toLowerCase(Locale.ROOT)),
+                true, false);
+    }
 
+    private static Material blockingMaterial(Location eye, Block clicked, double x, double y, double z) {
+        World world = clicked.getWorld();
+        double dx = x - eye.getX();
+        double dy = y - eye.getY();
+        double dz = z - eye.getZ();
+        double dist = Math.sqrt(dx * dx + dy * dy + dz * dz);
+        if (dist < 1.25D) return null;
         int steps = (int) Math.ceil(dist / 0.2D);
         for (int i = 1; i < steps; i++) {
             double frac = (double) i / (double) steps;
@@ -86,16 +107,7 @@ public final class BadPacketsE extends PacketCheck {
             }
             Material mat = world.getBlockAt(bx, by, bz).getType();
             if (isFullOpaqueWall(mat)) {
-                return flagImmediate(
-                        data,
-                        tracker,
-                        String.format(Locale.US, "through_wall=%s target=%s dist=%.2f",
-                                mat.name().toLowerCase(Locale.ROOT),
-                                clicked.getType().name().toLowerCase(Locale.ROOT),
-                                dist),
-                        true,
-                        false
-                );
+                return mat;
             }
         }
         return null;

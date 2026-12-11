@@ -692,7 +692,7 @@ public final class PacketCheckPipeline implements Service, Listener {
             return;
         }
         if (badPacketsE != null && badPacketsE.enabled()) {
-            FlagContext flag = badPacketsE.checkBlockInteract(player, data, event.getClickedBlock(), violations);
+            FlagContext flag = badPacketsE.checkBlockInteract(player, data, event.getClickedBlock(), event.getBlockFace(), violations);
             if (dispatchEventFlag(data, badPacketsE, flag)) {
                 event.setCancelled(true);
             }

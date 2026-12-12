@@ -27,6 +27,12 @@ public final class SimulationEngine {
         if (player == null || !player.isOnline()) {
             return MovementPrediction.exemptPrediction();
         }
+        boolean gliding = player.isGliding();
+        var chest = player.getInventory().getChestplate();
+        boolean equipmentTransition = state.updateElytraEquipment(chest != null
+                && chest.getType() == org.bukkit.Material.ELYTRA);
+        boolean glideTransition = state.updateGliding(gliding);
+
         GameMode mode = player.getGameMode();
         if (mode == GameMode.CREATIVE || mode == GameMode.SPECTATOR) {
             return MovementPrediction.exemptPrediction();
@@ -37,13 +43,11 @@ public final class SimulationEngine {
             return MovementPrediction.exemptPrediction();
         }
 
+        if (!state.environmentMatches(state.movementPosition(player.getWorld()), System.nanoTime())) {
+            return MovementPrediction.exemptPrediction();
+        }
         EnvironmentSnapshot env = state.environment();
 
-        boolean gliding = player.isGliding();
-        var chest = player.getInventory().getChestplate();
-        boolean equipmentTransition = state.updateElytraEquipment(chest != null
-                && chest.getType() == org.bukkit.Material.ELYTRA);
-        boolean glideTransition = state.updateGliding(gliding);
         if (equipmentTransition || glideTransition) {
             return MovementPrediction.exemptPrediction();
         }

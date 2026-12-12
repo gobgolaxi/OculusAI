@@ -278,15 +278,31 @@ public final class PacketCheckPipeline implements Service, Listener {
             if (plugin.platform().folia()) {
                 plugin.platform().onEntity(player, () -> {
                     if (player.isOnline()) {
-                        data.checkState().updateEnvironment(WorldProbe.sample(player));
+                        sampleEnvironment(player, data.checkState(), true);
                         data.checkState().tickUsingItem(safeHandRaised(player));
                     }
                 });
             } else {
-                data.checkState().updateEnvironment(WorldProbe.sample(player));
+                sampleEnvironment(player, data.checkState(), true);
                 data.checkState().tickUsingItem(safeHandRaised(player));
             }
         }
+    }
+
+    private void sampleEnvironment(Player player, CheckState state, boolean advanceTick) {
+        Location serverPosition = player.getLocation();
+        Location position = state.movementPosition(serverPosition.getWorld());
+        if (position == null) return;
+        // Folia may only inspect chunks owned by this thread. Never load a chunk
+        // merely because an untrusted movement packet named its coordinates.
+        for (int bx = (int) Math.floor(position.getX() - .55D) >> 4; bx <= (int) Math.floor(position.getX() + .55D) >> 4; bx++)
+            for (int bz = (int) Math.floor(position.getZ() - .55D) >> 4; bz <= (int) Math.floor(position.getZ() + .55D) >> 4; bz++) {
+            if (!position.getWorld().isChunkLoaded(bx, bz)
+                    || !plugin.platform().owns(position.getWorld(), bx, bz)) return;
+        }
+        EnvironmentSnapshot snapshot = WorldProbe.sample(player, position);
+        if (advanceTick) state.updateEnvironment(snapshot);
+        state.updateEnvironment(snapshot, position, System.nanoTime());
     }
 
     private void tickActiveLocks() {
@@ -375,6 +391,7 @@ public final class PacketCheckPipeline implements Service, Listener {
         if (frame.isMovement()) {
             runCategory(event, player, data, state, frame, true);
             state.updateMovement(frame, player.getLocation());
+            if (plugin.platform().owns(player)) sampleEnvironment(player, state, false);
             boolean flaggedSetback = runCategory(event, player, data, state, frame, false);
             long nowMs = System.currentTimeMillis();
             if (state.isSetbackLocked(nowMs)) {
@@ -657,6 +674,14 @@ public final class PacketCheckPipeline implements Service, Listener {
             // Another plugin cancelled movement (e.g. freeze/auth/region plugin) -> exempt simulation
             state.markPluginMotion(12);
         }
+    }
+
+    // Capture accepted transitions even when movement prediction is temporarily exempt.
+    @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
+    public void onGlideToggle(org.bukkit.event.entity.EntityToggleGlideEvent event) {
+        if (!(event.getEntity() instanceof Player player)) return;
+        PlayerData data = plugin.data().get(player);
+        if (data != null) data.checkState().updateGliding(event.isGliding());
     }
 
     @EventHandler(priority = EventPriority.HIGH)

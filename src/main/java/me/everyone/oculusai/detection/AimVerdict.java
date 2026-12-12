@@ -58,6 +58,11 @@ final class AimVerdict {
         plugin.history().record(data);
         plugin.journal().record(data);
 
+        // Historical buffer alone must not punish a currently clean window.
+        if (probability <= config.suspicion()) {
+            plugin.alerts().reset(data.uuid(), "aim");
+            return;
+        }
         boolean alerted = plugin.checks().onPrediction(data);
         if (alerted && data.buffer() >= config.punishAt()) {
             plugin.punishments().handle(data);

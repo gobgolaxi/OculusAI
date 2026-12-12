@@ -114,10 +114,14 @@ public final class WorldProbe {
     }
 
     public static EnvironmentSnapshot sample(Player player) {
+        return sample(player, player == null ? null : player.getLocation());
+    }
+
+    public static EnvironmentSnapshot sample(Player player, Location loc) {
         if (player == null || !player.isOnline()) {
             return EnvironmentSnapshot.DEFAULT;
         }
-        Location loc = player.getLocation();
+        if (loc == null) return EnvironmentSnapshot.DEFAULT;
         World world = loc.getWorld();
         if (world == null) {
             return EnvironmentSnapshot.DEFAULT;

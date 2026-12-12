@@ -106,6 +106,25 @@ public final class CheckState {
     private long selfVelocityUntilMs;
 
     private volatile EnvironmentSnapshot environment = EnvironmentSnapshot.DEFAULT;
+    private Location environmentPosition;
+    private long environmentNanos;
+
+    public synchronized Location movementPosition(org.bukkit.World world) {
+        return initialized ? new Location(world, x, y, z) : null;
+    }
+
+    public synchronized void updateEnvironment(EnvironmentSnapshot snapshot, Location position, long nanos) {
+        this.environment = snapshot;
+        environmentPosition = position == null ? null : position.clone();
+        environmentNanos = nanos;
+    }
+
+    public synchronized boolean environmentMatches(Location position, long now) {
+        if (environmentPosition == null || position == null || position.getWorld() == null
+                || !position.getWorld().equals(environmentPosition.getWorld())
+                || now < environmentNanos || now - environmentNanos > 150_000_000L) return false;
+        return environmentPosition.distanceSquared(position) <= 0.0025D;
+    }
     private int iceTicks;
     private int liquidTicks;
     private int climbTicks;

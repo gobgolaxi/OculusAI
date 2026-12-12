@@ -6,6 +6,15 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 
 @DisplayName("suspicion buffer arithmetic")
 class SuspicionBufferTest {
+    @Test void sustainedCleanCombatReleasesFullProductionBuffer() {
+        double buffer = 20.0D;
+        for (int i = 0; i < 10; i++) {
+            double previous = buffer;
+            buffer = SuspicionBuffer.add(buffer, .1D, .5D, 8D, 1.5D, .4D, 20D, 0D);
+            org.junit.jupiter.api.Assertions.assertTrue(buffer <= previous);
+        }
+        assertEquals(0D, buffer, 1e-12D);
+    }
 
     private static final double SUSPICION = 0.5D;
     private static final double GAIN = 1.5D;

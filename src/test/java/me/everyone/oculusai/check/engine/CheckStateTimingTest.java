@@ -4,6 +4,26 @@ import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.*;
 
 final class CheckStateTimingTest {
+    @Test void environmentMustMatchPacketPositionAndRemainFresh() {
+        var id = java.util.UUID.randomUUID();
+        var world = (org.bukkit.World) java.lang.reflect.Proxy.newProxyInstance(
+                org.bukkit.World.class.getClassLoader(), new Class<?>[]{org.bukkit.World.class},
+                (proxy, method, args) -> {
+                    if (method.getName().equals("equals")) return proxy == args[0];
+                    if (method.getName().equals("getUID")) return id;
+                    throw new UnsupportedOperationException(method.getName());
+                });
+        CheckState state = ready();
+        var at = new org.bukkit.Location(world, 0, 64, 0);
+        assertFalse(state.environmentMatches(at, 1000));
+        state.updateEnvironment(EnvironmentSnapshot.DEFAULT, at, 1000);
+        assertTrue(state.environmentMatches(at, 1001));
+        assertFalse(state.environmentMatches(at.clone().add(1, 0, 0), 1001));
+        assertFalse(state.environmentMatches(at, 150_001_001));
+        assertFalse(state.environmentMatches(at, 999));
+        at.setY(100);
+        assertTrue(state.environmentMatches(new org.bukkit.Location(world, 0, 64, 0), 1001));
+    }
     private static PacketFrame move(long nanos, long tick) {
         return new PacketFrame(PacketFrame.Kind.POSITION, 0, 64, 0, 0, 0,
                 true, true, false, 0, nanos, tick);
@@ -14,6 +34,23 @@ final class CheckStateTimingTest {
         for (int i = 0; i < 61; i++) state.updateMovement(move(1_000_000_000L + i * 50_000_000L, i), null);
         state.recordTimerPacket(4_000_000_000L);
         return state;
+    }
+
+    @Test void glideExitRetainsGraceWhenPredictionsWereSkippedDuringFlight() {
+        CheckState state = ready();
+        // Accepted server events must preserve transitions without intervening predictions.
+        assertTrue(state.updateGliding(true, 1_000_000_000L));
+        assertTrue(state.updateGliding(false, 5_000_000_000L));
+        for (int i = 0; i < 100; i++) {
+            assertTrue(state.updateGliding(false, 5_100_000_000L));
+        }
+        assertFalse(state.updateGliding(false, 5_900_000_000L));
+    }
+
+    @Test void sustainedGlidingDoesNotExtendTransitionExemptionForever() {
+        CheckState state = ready();
+        for (int i = 0; i < 5; i++) state.updateGliding(true, 1_000_000_000L);
+        assertFalse(state.updateGliding(true, 2_000_000_000L));
     }
 
     @Test void packetBurstCannotExhaustElytraTransitionTime() {

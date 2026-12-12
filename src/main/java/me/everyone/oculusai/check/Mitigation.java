@@ -114,6 +114,7 @@ public final class Mitigation implements Service, Listener {
                 && (cancelChance >= 1.0D || ThreadLocalRandom.current().nextDouble() < cancelChance)) {
             event.setCancelled(true);
             cancelledHits.computeIfAbsent(attacker.getUniqueId(), k -> new AtomicInteger()).incrementAndGet();
+            plugin.alerts().suppression(data, "hits", "aim");
             return;
         }
 
@@ -126,6 +127,7 @@ public final class Mitigation implements Service, Listener {
         if (scale < 0.999D) {
             event.setDamage(event.getDamage() * scale);
             reducedHits.computeIfAbsent(attacker.getUniqueId(), k -> new AtomicInteger()).incrementAndGet();
+            plugin.alerts().suppression(data, "hits", "aim");
         }
     }
 }

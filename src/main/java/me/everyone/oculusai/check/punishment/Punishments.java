@@ -149,9 +149,9 @@ public final class Punishments implements Service {
                     ? "ban " + data.name() + " " + reason(placeholders) : configured;
             boolean strip = vanilla && plugin.config().punishmentStrip();
             if (vanilla) {
-                show(player, strip, () -> run(banCommand));
+                show(player, strip, () -> run(banCommand, () -> plugin.alerts().suppression(data, "ban", "aim")));
             } else {
-                run(banCommand);
+                run(banCommand, () -> plugin.alerts().suppression(data, "ban", "aim"));
             }
             plugin.banCounter().banned(data.uuid());
             plugin.getLogger().info((strip ? "Stripped, killed and banned " : "Banned ")
@@ -159,7 +159,12 @@ public final class Punishments implements Service {
         } else if (command.isBlank()) {
             boolean strip = plugin.config().punishmentStrip();
             show(player, strip,
-                    () -> plugin.platform().onEntity(player, () -> kick(player, placeholders)));
+                    () -> plugin.platform().onEntity(player, () -> {
+                        if (player.isOnline()) {
+                            kick(player, placeholders);
+                            if (!player.isOnline()) plugin.alerts().suppression(data, "kick", "aim");
+                        }
+                    }));
             plugin.getLogger().info((strip ? "Stripped, killed and kicked " : "Kicked ")
                     + data.name());
         } else {
@@ -179,12 +184,19 @@ public final class Punishments implements Service {
     }
 
     private void run(String command) {
+        run(command, () -> {});
+    }
+
+    private void run(String command, Runnable dispatched) {
         String withoutSlash = command.startsWith("/") ? command.substring(1) : command;
         if (withoutSlash.isBlank()) {
             return;
         }
-        plugin.platform().onGlobal(() -> plugin.getServer().dispatchCommand(
-                plugin.getServer().getConsoleSender(), withoutSlash));
+        plugin.platform().onGlobal(() -> {
+            if (plugin.getServer().dispatchCommand(plugin.getServer().getConsoleSender(), withoutSlash)) {
+                dispatched.run();
+            }
+        });
     }
 
     public void playShow(Player player, String chosen, Runnable onStart,

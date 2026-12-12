@@ -20,6 +20,10 @@ public final class Alerts implements Service {
         SENT
     }
 
+    private static final java.util.regex.Pattern VL_SUFFIX =
+            java.util.regex.Pattern.compile(" \\[VL (\\d+)/\\d+\\]$");
+    private final Map<UUID, Long> lastHitNotice = new ConcurrentHashMap<>();
+
     private static final String PERMISSION = "oculusai.alerts";
     private static final long CONFIRM_WINDOW_MS = 5000L;
 
@@ -45,6 +49,7 @@ public final class Alerts implements Service {
     private void clear() {
         lastAlert.clear();
         failures.clear();
+        lastHitNotice.clear();
     }
 
     public void forget(UUID uuid) {
@@ -52,6 +57,7 @@ public final class Alerts implements Service {
         lastAlert.keySet().removeIf(key -> key.startsWith(prefix));
         failures.keySet().removeIf(key -> key.startsWith(prefix));
         verboseUsers.remove(uuid);
+        lastHitNotice.remove(uuid);
     }
 
     public boolean toggleVerbose(UUID uuid) {
@@ -70,27 +76,19 @@ public final class Alerts implements Service {
         if (verboseUsers.isEmpty()) {
             return;
         }
-        Player suspect = data.player();
-        int ping = suspect != null && suspect.isOnline() ? safePing(suspect) : -1;
-        String pingTag = ping >= 0 ? (" <dark_gray>| <gray>" + ping + "ms") : "";
-        String visibleDetail = visibleDetail(check, Msg.strip(detail));
-        String line = alertPrefix() + Msg.parse(alertPlayer(data.name())
-                + " <dark_gray>Verbose " + themeGradient(check.id())
-                + (visibleDetail.isBlank() ? "" : " <dark_gray>| <white>" + visibleDetail) + pingTag);
+        String plain = visibleDetail(check, Msg.strip(detail));
+        var vl = VL_SUFFIX.matcher(plain);
+        String count = vl.find() ? " <gray>×" + vl.group(1) : "";
+        if (!count.isEmpty()) plain = plain.substring(0, vl.start());
+        String line = Msg.parse(playerName(data.name()) + " <dark_gray>┃ "
+                + themeGradient(displayCheck(check.id(), true)) + count
+                + (plain.isBlank() ? "" : " <dark_gray>┃ <white>" + plain.replace("<", "\\<")));
         for (UUID viewerId : verboseUsers) {
             Player viewer = plugin.getServer().getPlayer(viewerId);
             if (viewer == null || !viewer.isOnline() || !viewer.hasPermission(PERMISSION) || mutedAlerts.contains(viewerId)) {
                 continue;
             }
             viewer.sendMessage(line);
-        }
-    }
-
-    private static int safePing(Player player) {
-        try {
-            return player.getPing();
-        } catch (Throwable ignored) {
-            return -1;
         }
     }
 
@@ -164,13 +162,12 @@ public final class Alerts implements Service {
         if (flag != null) {
             checkName += " " + plugin.lang().textOr("check.flag." + flag, flag);
         }
-        String accent = plugin.theme().current().accent();
         String visibleDetail = visibleDetail(check, detail);
-        String message = alertPrefix() + Msg.parse(alertPlayer(data.name())
-                + (test ? " <dark_gray>TEST" : "") + " " + themeGradient(Msg.strip(checkName))
-                + (visibleDetail.isBlank() ? "" : " <dark_gray>| <gray>" + visibleDetail)
-                + (check.showsMetrics() ? " <dark_gray>| <white>" + Msg.probability(data.probability())
-                        + " <dark_gray>| <" + accent + ">" + Msg.round(data.buffer(), 1) : ""));
+        var vl = VL_SUFFIX.matcher(detail);
+        String level = vl.find() ? " <gray>(VL" + vl.group(1) + ")" : "";
+        String message = alertPrefix() + Msg.parse(playerName(data.name())
+                + (test ? " <gray>[TEST]" : "") + " <white>failed "
+                + themeGradient(displayCheck(check.id(), false)) + level);
 
         send(message, true);
         String noted = flag == null ? detail : "[" + flag + "] " + detail;
@@ -184,7 +181,7 @@ public final class Alerts implements Service {
     }
 
     private String alertPrefix() {
-        return Msg.parse(themeGradient("OculusAI") + " <dark_gray>> ");
+        return Msg.parse("<bold>" + themeGradient("OCULUS") + "</bold> <white>» ");
     }
 
     private String themeGradient(String text) {
@@ -192,8 +189,45 @@ public final class Alerts implements Service {
         return "<gradient:" + theme.primary() + ":" + theme.secondary() + ">" + text + "</gradient>";
     }
 
-    private static String alertPlayer(String name) {
-        return "<gray>@<gradient:#ffffff:#a1a1aa>" + name + "</gradient>";
+    private static String playerName(String name) {
+        return "<gradient:#e4e4e7:#71717a>" + name + "</gradient>";
+    }
+
+    private static String displayCheck(String id, boolean variant) {
+        if (id.equals("aim")) return "KillAura";
+        int split = id.lastIndexOf('_');
+        String base = split > 0 ? id.substring(0, split) : id;
+        String name = switch (base) {
+            case "combatreach" -> "Reach";
+            case "combathitbox" -> "Hitbox";
+            case "combatwall" -> "Wall";
+            case "badpackets" -> "BadPackets";
+            case "inventorymove", "invmove" -> "InventoryMove";
+            case "inventoryswap" -> "InventorySwap";
+            case "itemdelay" -> "ItemDelay";
+            default -> base.isEmpty() ? id : Character.toUpperCase(base.charAt(0)) + base.substring(1);
+        };
+        return variant && split > 0 ? name + " (" + id.substring(split + 1).toUpperCase(java.util.Locale.ROOT) + ")" : name;
+    }
+
+    public void suppression(PlayerData data, String action, String checkId) {
+        if ("hits".equals(action)) {
+            long now = System.currentTimeMillis();
+            Long last = lastHitNotice.get(data.uuid());
+            if (last != null && now - last < 3000L) return;
+            lastHitNotice.put(data.uuid(), now);
+        }
+        boolean ru = "ru".equalsIgnoreCase(plugin.config().language());
+        String message = alertPrefix() + Msg.parse("<white>" + (ru ? "Подавление " : "Mitigation ")
+                + playerName("@" + data.name()) + " " + themeGradient(action)
+                + (ru ? " <white>сработал " : " <white>triggered ")
+                + themeGradient(displayCheck(checkId, false)));
+        org.bukkit.Sound sound = switch (action) {
+            case "ban" -> org.bukkit.Sound.BLOCK_NOTE_BLOCK_BASS;
+            case "kick" -> org.bukkit.Sound.BLOCK_NOTE_BLOCK_PLING;
+            default -> org.bukkit.Sound.BLOCK_NOTE_BLOCK_HAT;
+        };
+        announce(message, sound, 0.55F, "ban".equals(action) ? 0.75F : 1.25F);
     }
 
     private static String visibleDetail(Check check, String detail) {

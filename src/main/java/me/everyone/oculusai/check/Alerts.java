@@ -79,7 +79,7 @@ public final class Alerts implements Service {
                 + (visibleDetail.isBlank() ? "" : " <dark_gray>| <white>" + visibleDetail) + pingTag);
         for (UUID viewerId : verboseUsers) {
             Player viewer = plugin.getServer().getPlayer(viewerId);
-            if (viewer == null || !viewer.isOnline() || !viewer.hasPermission(PERMISSION)) {
+            if (viewer == null || !viewer.isOnline() || !viewer.hasPermission(PERMISSION) || mutedAlerts.contains(viewerId)) {
                 continue;
             }
             viewer.sendMessage(line);
@@ -121,13 +121,31 @@ public final class Alerts implements Service {
         return Outcome.SENT;
     }
 
+    private final Set<UUID> mutedAlerts = ConcurrentHashMap.newKeySet();
+    private final Set<UUID> mutedJoins = ConcurrentHashMap.newKeySet();
+
+    public boolean toggleAlerts(UUID viewer, boolean joins) {
+        Set<UUID> muted = joins ? mutedJoins : mutedAlerts;
+        if (muted.remove(viewer)) return true;
+        muted.add(viewer);
+        return false;
+    }
+
+    public void announceJoin(String message) {
+        for (Player online : plugin.getServer().getOnlinePlayers()) {
+            if (online.hasPermission(PERMISSION) && !mutedJoins.contains(online.getUniqueId())) {
+                online.sendMessage(message);
+            }
+        }
+    }
+
     public void announce(String message) {
         send(message, false);
     }
 
     public void announce(String message, org.bukkit.Sound sound, float volume, float pitch) {
         for (Player online : plugin.getServer().getOnlinePlayers()) {
-            if (!online.hasPermission(PERMISSION)) {
+            if (!online.hasPermission(PERMISSION) || mutedAlerts.contains(online.getUniqueId())) {
                 continue;
             }
             online.sendMessage(message);
@@ -184,7 +202,7 @@ public final class Alerts implements Service {
 
     private void send(String message, boolean sound) {
         for (Player online : plugin.getServer().getOnlinePlayers()) {
-            if (!online.hasPermission(PERMISSION)) {
+            if (!online.hasPermission(PERMISSION) || mutedAlerts.contains(online.getUniqueId())) {
                 continue;
             }
             online.sendMessage(message);

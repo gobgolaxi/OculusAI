@@ -51,6 +51,8 @@ public final class Commands implements Service, CommandExecutor, TabCompleter {
         subCommands.add(new HistoryCommand(plugin));
         subCommands.add(new ProbCommand(plugin));
         subCommands.add(new VerboseCommand(plugin));
+        subCommands.add(new me.everyone.oculusai.command.sub.AlertToggleCommand(plugin, false));
+        subCommands.add(new me.everyone.oculusai.command.sub.AlertToggleCommand(plugin, true));
         subCommands.add(new BypassCommand(plugin));
         subCommands.add(new MonitorCommand(plugin));
         subCommands.add(new ProfileCommand(plugin));

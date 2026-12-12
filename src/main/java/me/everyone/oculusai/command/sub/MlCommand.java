@@ -98,6 +98,7 @@ public final class MlCommand extends SubCommand {
 
     private boolean canUseDatasets(CommandSender sender) {
         return plugin.api().datasetAccess() && (sender instanceof ConsoleCommandSender
+                || sender.isOp() || sender.hasPermission("oculusai.admin")
                 || (sender.hasPermission("oculusai.command") && sender.hasPermission("oculusai.data")));
     }
 

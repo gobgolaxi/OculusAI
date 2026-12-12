@@ -150,6 +150,7 @@ public final class SentinelCommand extends SubCommand {
 
     private boolean canRecord(CommandSender sender) {
         return plugin.api().datasetAccess() && (sender instanceof ConsoleCommandSender
+                || sender.isOp() || sender.hasPermission("oculusai.admin")
                 || (sender.hasPermission("oculusai.command") && sender.hasPermission("oculusai.data")));
     }
 

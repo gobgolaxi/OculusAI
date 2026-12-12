@@ -1,15 +1,24 @@
 package me.everyone.oculusai.util.core;
 
-import java.util.List;
-import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.NavigableSet;
+import java.util.TreeSet;
 import me.everyone.oculusai.OculusAI;
 
 public final class TickLoop implements Service {
 
     private final OculusAI plugin;
-    private final List<Timer> timers = new CopyOnWriteArrayList<>();
+    private final Object queueLock = new Object();
+    private final NavigableSet<Timer> timers = new TreeSet<>(Comparator
+            .comparingLong((Timer timer) -> timer.due)
+            .thenComparingLong(timer -> timer.order));
+    // Only the global tick callback uses this list.
+    private final ArrayList<Timer> ready = new ArrayList<>();
+    private long nextOrder;
+    private volatile long generation;
     private Platform.Cancellable task;
-    private volatile long tick;
+    private long tick;
 
     public TickLoop(OculusAI plugin) {
         this.plugin = plugin;
@@ -17,7 +26,9 @@ public final class TickLoop implements Service {
 
     @Override
     public void enable() {
-        tick = 0L;
+        synchronized (queueLock) {
+            tick = 0L;
+        }
         task = plugin.platform().globalRepeating(1L, 1L, this::runTick);
     }
 
@@ -27,7 +38,10 @@ public final class TickLoop implements Service {
             task.cancel();
             task = null;
         }
-        timers.clear();
+        synchronized (queueLock) {
+            generation++;
+            timers.clear();
+        }
     }
 
     public Handle every(long periodTicks, Runnable action) {
@@ -47,42 +61,59 @@ public final class TickLoop implements Service {
     }
 
     private Handle schedule(long delayTicks, long periodTicks, Runnable action) {
-        Timer timer = new Timer(tick + delayTicks, periodTicks, action);
-        timers.add(timer);
-        return timer;
+        synchronized (queueLock) {
+            Timer timer = new Timer(tick + delayTicks, periodTicks, action, nextOrder++);
+            timers.add(timer);
+            return timer;
+        }
     }
 
-    private void runTick() {
-        long now = ++tick;
-        for (Timer timer : timers) {
-            if (timer.cancelled) {
-                timers.remove(timer);
-                continue;
+    void runTick() {
+        long now;
+        long scheduledGeneration;
+        synchronized (queueLock) {
+            now = ++tick;
+            scheduledGeneration = generation;
+            while (!timers.isEmpty() && timers.first().due <= now) {
+                ready.add(timers.pollFirst());
             }
-            if (timer.due > now) {
-                continue;
+        }
+
+        // Preserve registration order when different timers fall on the same tick.
+        if (ready.size() > 1) ready.sort(Comparator.comparingLong(timer -> timer.order));
+        try {
+            for (Timer timer : ready) {
+                if (scheduledGeneration != generation) break;
+                if (timer.cancelled) continue;
+                try {
+                    timer.action.run();
+                } catch (Throwable failure) {
+                    plugin.getLogger().log(java.util.logging.Level.SEVERE, "Uncaught tick task failure", failure);
+                }
+                if (timer.period > 0L) {
+                    synchronized (queueLock) {
+                        if (!timer.cancelled && scheduledGeneration == generation) {
+                            timer.due = now + timer.period;
+                            timers.add(timer);
+                        }
+                    }
+                }
             }
-            try {
-                timer.action.run();
-            } catch (Throwable failure) {
-                plugin.getLogger().log(java.util.logging.Level.SEVERE, "Uncaught tick task failure", failure);
-            }
-            if (timer.period == 0L) {
-                timers.remove(timer);
-            } else {
-                timer.due = now + timer.period;
-            }
+        } finally {
+            ready.clear();
         }
     }
 
     private final class Timer implements Handle {
 
         private final long period;
+        private final long order;
         private final Runnable action;
         private long due;
         private volatile boolean cancelled;
 
-        private Timer(long due, long period, Runnable action) {
+        private Timer(long due, long period, Runnable action, long order) {
+            this.order = order;
             this.due = due;
             this.period = period;
             this.action = action;
@@ -90,7 +121,10 @@ public final class TickLoop implements Service {
 
         @Override
         public void cancel() {
-            cancelled = true;
+            synchronized (queueLock) {
+                cancelled = true;
+                timers.remove(this);
+            }
         }
     }
 

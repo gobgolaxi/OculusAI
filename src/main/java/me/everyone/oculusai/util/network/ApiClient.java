@@ -27,6 +27,8 @@ import org.bukkit.entity.Player;
 
 public final class ApiClient implements Service {
 
+    private volatile boolean legacyReadiness;
+    private volatile boolean httpReachable = true;
     private final AtomicBoolean reachable = new AtomicBoolean(true);
     private final AtomicInteger consecutiveHealthFailures = new AtomicInteger(0);
     private final AtomicLong throttledLoggedAt = new AtomicLong(0L);
@@ -608,15 +610,41 @@ public final class ApiClient implements Service {
         if (probes.getAndIncrement() % SETTINGS_EVERY_PROBES == 0) {
             refreshSettings();
         }
-        health().thenAccept(response -> {
-            if (response != null) {
-                markReachable(true);
+        HttpRequest request = builder("/ready", "").GET().build();
+        client.sendAsync(request, HttpResponse.BodyHandlers.ofString()).whenComplete((response, failure) -> {
+            httpReachable = failure == null;
+            if (failure != null) {
+                recordInferenceAvailability(false);
+                return;
             }
+            int status = response.statusCode();
+            if (status == 404 || (status == 200 && response.headers().firstValue("Content-Type")
+                    .orElse("").startsWith("text/html"))) {
+                legacyReadiness = true;
+                return;
+            }
+            legacyReadiness = false;
+            boolean ready = false;
+            if (status == 200) {
+                try {
+                    var value = new JsonParser().parse(response.body()).getAsJsonObject().get("ready");
+                    ready = value != null && value.isJsonPrimitive()
+                            && value.getAsJsonPrimitive().isBoolean() && value.getAsBoolean();
+                } catch (RuntimeException invalidResponse) {
+                    plugin.getLogger().fine("Invalid readiness response");
+                }
+            }
+            recordInferenceAvailability(ready);
         });
     }
 
-    private CompletableFuture<JsonObject> health() {
-        return send(builder("/health", plugin.config().apiKey()).GET().build(), true);
+    private void recordInferenceAvailability(boolean available) {
+        if (available) {
+            consecutiveHealthFailures.set(0);
+            markReachable(true);
+        } else if (consecutiveHealthFailures.incrementAndGet() >= HEALTH_FAIL_THRESHOLD) {
+            markReachable(false);
+        }
     }
 
     private HttpRequest.Builder builder(String path, String key) {
@@ -624,7 +652,7 @@ public final class ApiClient implements Service {
     }
 
     private HttpRequest.Builder builder(String endpoint, String path, String key) {
-        long timeoutMs = path.endsWith("/health")
+        long timeoutMs = path.endsWith("/ready")
                 ? Math.max(HEALTH_TIMEOUT_MS, plugin.config().apiTimeoutMs())
                 : plugin.config().apiTimeoutMs();
         HttpRequest.Builder builder = HttpRequest.newBuilder()
@@ -638,23 +666,13 @@ public final class ApiClient implements Service {
 
     private CompletableFuture<JsonObject> send(HttpRequest request, boolean votes) {
 
-        final boolean healthCheck = votes && request.uri().getPath().endsWith("/health");
+        final boolean inference = votes && request.uri().getPath().endsWith("/predict");
         return client.sendAsync(request, HttpResponse.BodyHandlers.ofString())
                 .orTimeout(request.timeout().orElse(Duration.ofMillis(plugin.config().apiTimeoutMs())).toMillis()
                         + 1000L, TimeUnit.MILLISECONDS)
                 .thenApply(response -> {
-                    if (healthCheck) {
-                        int status = response.statusCode();
-                        if (status / 100 == 2 || status == 429) {
-                            consecutiveHealthFailures.set(0);
-                            markReachable(true);
-                        } else if (status >= 500) {
-                            if (consecutiveHealthFailures.incrementAndGet() >= HEALTH_FAIL_THRESHOLD) {
-                                markReachable(false);
-                            }
-                        }
-                    } else if (response.statusCode() / 100 == 2) {
-                        consecutiveHealthFailures.set(0);
+                    if (inference && !legacyReadiness && response.statusCode() >= 500) {
+                        recordInferenceAvailability(false);
                     }
                     if (response.statusCode() == 429) {
                         noteThrottled(response.body());
@@ -682,21 +700,12 @@ public final class ApiClient implements Service {
                         }
                         return null;
                     }
-                    return new JsonParser().parse(response.body()).getAsJsonObject();
+                    JsonObject parsed = new JsonParser().parse(response.body()).getAsJsonObject();
+                    if (inference && parsed.has("probability")) recordInferenceAvailability(true);
+                    return parsed;
                 })
                 .exceptionally(throwable -> {
-                    if (healthCheck) {
-                        int misses = consecutiveHealthFailures.incrementAndGet();
-                        if (misses >= HEALTH_FAIL_THRESHOLD) {
-                            if (reachable.get()) {
-                                Throwable root = throwable.getCause() != null ? throwable.getCause() : throwable;
-                                plugin.getLogger().warning("API heartbeat failed " + misses + "x ("
-                                        + root.getClass().getSimpleName()
-                                        + (root.getMessage() != null ? ": " + root.getMessage() : "") + ")");
-                            }
-                            markReachable(false);
-                        }
-                    }
+                    if (inference && !legacyReadiness) recordInferenceAvailability(false);
                     return null;
                 });
     }
@@ -716,10 +725,10 @@ public final class ApiClient implements Service {
             return;
         }
         if (value) {
-            plugin.getLogger().info("Service at " + plugin.config().apiUrl() + " is answering again");
+            plugin.getLogger().info("Service at " + plugin.config().apiUrl() + " is ready for inference again");
         } else {
             plugin.getLogger().warning("Service at " + plugin.config().apiUrl()
-                    + " is not answering; analysis is paused");
+                    + " is not ready for inference; analysis is paused");
         }
     }
 
@@ -732,6 +741,6 @@ public final class ApiClient implements Service {
     }
 
     public boolean reachable() {
-        return reachable.get();
+        return legacyReadiness ? httpReachable : reachable.get();
     }
 }

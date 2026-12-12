@@ -57,6 +57,18 @@ class CapturePayloadTest {
         assertFalse(payload.has("tick_channels"));
     }
 
+    @Test
+    void successfulHttpResponseMustConfirmTheSameCapture() {
+        var id = java.util.UUID.randomUUID();
+        var body = new JsonObject();
+        var result = new ApiClient.CaptureResult(200, body, "");
+        assertFalse(result.confirms(id));
+        body.addProperty("capture_id", java.util.UUID.randomUUID().toString());
+        assertFalse(result.confirms(id));
+        body.addProperty("capture_id", id.toString());
+        assertTrue(result.confirms(id));
+    }
+
     private UploadQueue.Batch batch(List<double[]> context, List<double[]> ticks) {
         return new UploadQueue.Batch("legit", "player", "uuid", List.of("scale"),
                 List.of(new double[]{1.0}, new double[]{2.0}), true, "plugin", null, context,

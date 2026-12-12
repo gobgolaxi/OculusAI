@@ -432,8 +432,16 @@ public final class ApiClient implements Service {
     }
 
     public record CaptureResult(int status, JsonObject response, String detail) {
+        public boolean confirms(java.util.UUID captureId) {
+            if (response == null || captureId == null) return false;
+            var acknowledged = response.get("capture_id");
+            return acknowledged != null && acknowledged.isJsonPrimitive()
+                    && acknowledged.getAsJsonPrimitive().isString()
+                    && captureId.toString().equals(acknowledged.getAsString());
+        }
+
         public boolean rejected() {
-            return status == 400 || status == 413 || status == 415 || status == 422;
+            return status == 400 || status == 409 || status == 413 || status == 415 || status == 422;
         }
     }
 

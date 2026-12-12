@@ -101,7 +101,7 @@ public final class UploadQueue implements Service {
         }
         return CompletableFuture.supplyAsync(() -> write(batch), plugin.worker().executor())
                 .thenCompose(file -> plugin.api().addSamples(batch).thenApply(result -> {
-                    if (result.response() != null) {
+                    if (result.confirms(batch.captureId())) {
                         delete(file);
                         return result.response().has("stored")
                                 ? result.response().get("stored").getAsInt() : batch.rows().size();
@@ -191,7 +191,7 @@ public final class UploadQueue implements Service {
         plugin.api().addSamples(batch)
                 .whenComplete((result, failure) -> {
                     try {
-                        if (result == null || (result.response() == null
+                        if (result == null || (!result.confirms(batch.captureId())
                                 && !(result.rejected() && archive(held.file(),
                                 "HTTP " + result.status() + ": " + result.detail())))) {
                             return;

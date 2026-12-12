@@ -15,6 +15,7 @@ import org.bukkit.event.player.PlayerJoinEvent;
 import org.bukkit.event.player.PlayerRespawnEvent;
 import org.bukkit.event.player.PlayerKickEvent;
 import org.bukkit.event.player.PlayerQuitEvent;
+import org.bukkit.event.player.PlayerTeleportEvent;
 
 public final class PlayerListener implements Listener {
 
@@ -51,8 +52,21 @@ public final class PlayerListener implements Listener {
 
     @EventHandler(priority = EventPriority.MONITOR)
     public void onChangedWorld(PlayerChangedWorldEvent event) {
-        plugin.displays().resyncAlwaysProb(event.getPlayer());
-        plugin.displays().resyncAlwaysProb();
+        refreshDisplays(event.getPlayer());
+    }
+
+    @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
+    public void onTeleport(PlayerTeleportEvent event) {
+        refreshDisplays(event.getPlayer());
+    }
+
+    private void refreshDisplays(Player player) {
+        // The client must finish changing world and tracking the target before mounting displays.
+        plugin.ticks().after(10L, () -> {
+            if (!player.isOnline()) return;
+            plugin.displays().resyncAlwaysProb(player);
+            plugin.displays().resyncAlwaysProb();
+        });
     }
 
     @EventHandler(priority = EventPriority.MONITOR)

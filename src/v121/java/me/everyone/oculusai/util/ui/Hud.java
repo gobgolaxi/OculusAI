@@ -727,10 +727,30 @@ public final class Hud implements Service {
     }
 
     public void resyncAlwaysProb(Player viewer) {
-        if (viewer == null || !alwaysProbViewers.contains(viewer.getUniqueId())) {
+        if (viewer == null) {
             return;
         }
-        syncAlwaysProb(viewer);
+        UUID moved = viewer.getUniqueId();
+        for (UUID watcherId : watching.keySet()) {
+            Player watcher = plugin.getServer().getPlayer(watcherId);
+            if (watcher == null) continue;
+            plugin.platform().onEntity(watcher, () -> {
+                Map<UUID, Watch> watches = watching.get(watcherId);
+                if (watches == null) return;
+                for (Watch watch : List.copyOf(watches.values())) {
+                    if (!watcherId.equals(moved) && !watch.target().equals(moved)) continue;
+                    if (!watches.remove(watch.target(), watch)) continue;
+                    destroyHolograms(watcher, watch);
+                    PlayerData target = plugin.data().get(watch.target());
+                    if (target != null && (watch.permanent() || System.currentTimeMillis() < watch.expiresAt())) {
+                        watch(watcher, target, watch.compact(), watch.permanent());
+                    }
+                }
+            });
+        }
+        if (alwaysProbViewers.contains(moved)) {
+            plugin.platform().onEntity(viewer, () -> syncAlwaysProb(viewer));
+        }
     }
 
     public void resyncAlwaysProb() {

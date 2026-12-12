@@ -145,6 +145,7 @@ public final class WorldProbe {
         boolean nearStairs = false;
 
         int yBelow = (int) Math.floor(y - 0.55D);
+        int ySupport = MovementPhysics.supportBlockY(y);
         int yBelowDeep = (int) Math.floor(y - 0.95D);
         int yJustBelow = (int) Math.floor(y - 0.18D);
         int yFeet = (int) Math.floor(y + 0.05D);
@@ -160,6 +161,8 @@ public final class WorldProbe {
                     continue;
                 }
                 int fBelow = MAT_FLAGS[world.getBlockAt(bx, yBelow, bz).getType().ordinal()];
+                int fSupport = ySupport == yBelow ? fBelow
+                        : MAT_FLAGS[world.getBlockAt(bx, ySupport, bz).getType().ordinal()];
                 int fBelowDeep = MAT_FLAGS[world.getBlockAt(bx, yBelowDeep, bz).getType().ordinal()];
                 int fFeet = MAT_FLAGS[world.getBlockAt(bx, yFeet, bz).getType().ordinal()];
                 int fBody = MAT_FLAGS[world.getBlockAt(bx, yBody, bz).getType().ordinal()];
@@ -167,7 +170,7 @@ public final class WorldProbe {
                 int fJustBelow = (yJustBelow == yBelow) ? fBelow
                         : MAT_FLAGS[world.getBlockAt(bx, yJustBelow, bz).getType().ordinal()];
 
-                if (((fBelow | fBelowDeep) & F_SOLID_SUPPORT) != 0) {
+                if (((fSupport | fBelow | fBelowDeep) & F_SOLID_SUPPORT) != 0) {
                     nearGround = true;
                 }
                 if ((fHead & F_SOLID_SUPPORT) != 0) {

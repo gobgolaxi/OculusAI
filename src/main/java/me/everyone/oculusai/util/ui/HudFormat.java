@@ -217,10 +217,6 @@ final class HudFormat {
                     crystalPlaceholders(plugin, target));
         }
         double fraction = target.buffer() / plugin.config().bufferMax();
-        if (!target.analysing(staleMs)) {
-            return Msg.parse(plugin.hudConfig().staleFormat(),
-                    placeholders(plugin, target, fraction, 10, Map.of("trend", "-----")));
-        }
         return Msg.parse(plugin.hudConfig().hologramCompactFormat(),
                 aimHologramPlaceholders(plugin, target, fraction, 10,
                         Map.of("trend", compactHistory(target.bufferHistory()))));

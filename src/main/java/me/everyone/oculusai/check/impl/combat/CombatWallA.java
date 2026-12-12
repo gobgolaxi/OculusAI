@@ -164,23 +164,12 @@ public final class CombatWallA extends PacketCheck {
 
         // Max 24 voxel steps (covers > 12 blocks reach)
         for (int step = 0; step < 24; step++) {
-            if (tMaxX < tMaxY) {
-                if (tMaxX < tMaxZ) {
-                    x += stepX;
-                    tMaxX += tDeltaX;
-                } else {
-                    z += stepZ;
-                    tMaxZ += tDeltaZ;
-                }
-            } else {
-                if (tMaxY < tMaxZ) {
-                    y += stepY;
-                    tMaxY += tDeltaY;
-                } else {
-                    z += stepZ;
-                    tMaxZ += tDeltaZ;
-                }
-            }
+            // Cross tied voxel boundaries together. Visiting the side voxel at a
+            // corner would mistake a zero-length contact for an obstructing wall.
+            int axes = crossingAxes(tMaxX, tMaxY, tMaxZ);
+            if ((axes & 1) != 0) { x += stepX; tMaxX += tDeltaX; }
+            if ((axes & 2) != 0) { y += stepY; tMaxY += tDeltaY; }
+            if ((axes & 4) != 0) { z += stepZ; tMaxZ += tDeltaZ; }
 
             if (x == endX && y == endY && z == endZ) {
                 return true;
@@ -202,5 +191,14 @@ public final class CombatWallA extends PacketCheck {
             }
         }
         return true;
+    }
+
+    static int crossingAxes(double x, double y, double z) {
+        double next = Math.min(x, Math.min(y, z));
+        if (!Double.isFinite(next)) return 0;
+        double tolerance = 1.0E-12D;
+        return (Math.abs(x - next) <= tolerance ? 1 : 0)
+                | (Math.abs(y - next) <= tolerance ? 2 : 0)
+                | (Math.abs(z - next) <= tolerance ? 4 : 0);
     }
 }

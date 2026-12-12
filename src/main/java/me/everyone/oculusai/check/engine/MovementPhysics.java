@@ -4,6 +4,10 @@ package me.everyone.oculusai.check.engine;
 public final class MovementPhysics {
     private MovementPhysics() {}
 
+    public static int supportBlockY(double feetY) {
+        return (int) Math.floor(feetY - 0.001D);
+    }
+
     public record Velocity(double x, double y, double z) {}
 
     public static double horizontalResidual(double dx, double dz, double previousX,

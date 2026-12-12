@@ -59,10 +59,10 @@ final class MovementPhysicsTest {
 
     @Test void glideEntryAndExitHaveFiniteGracePeriods() {
         var state = new CheckState();
-        for (int i = 0; i < 4; i++) assertTrue(state.updateGliding(true));
-        assertFalse(state.updateGliding(true));
-        for (int i = 0; i < 8; i++) assertTrue(state.updateGliding(false));
-        assertFalse(state.updateGliding(false));
-        assertTrue(state.updateGliding(true));
+        for (int i = 0; i < 4; i++) assertTrue(state.updateGliding(true, 0L));
+        assertFalse(state.updateGliding(true, 1_000_000_000L));
+        for (int i = 0; i < 8; i++) assertTrue(state.updateGliding(false, 1_000_000_000L));
+        assertFalse(state.updateGliding(false, 2_000_000_000L));
+        assertTrue(state.updateGliding(true, 0L));
     }
 }

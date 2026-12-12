@@ -16,6 +16,15 @@ final class CheckStateTimingTest {
         return state;
     }
 
+    @Test void packetBurstCannotExhaustElytraTransitionTime() {
+        CheckState state = ready();
+        state.updateElytraEquipment(false, 1_000_000_000L);
+        for (int i = 0; i < 100; i++) {
+            assertTrue(state.updateElytraEquipment(true, 1_100_000_000L));
+        }
+        assertFalse(state.updateElytraEquipment(true, 2_000_000_000L));
+    }
+
     @Test void delayedPacketsRetainCreditForTheEntireFlush() {
         CheckState state = ready();
         state.recordTimerPacket(8_000_000_000L);
@@ -67,12 +76,12 @@ final class CheckStateTimingTest {
 
     @Test void elytraEquipmentChangesExpireWithoutExtendingOnEveryPacket() {
         CheckState state = ready();
-        assertFalse(state.updateElytraEquipment(false));
-        for (int i = 0; i < 8; i++) assertTrue(state.updateElytraEquipment(true));
-        assertFalse(state.updateElytraEquipment(true));
-        assertTrue(state.updateElytraEquipment(false));
+        assertFalse(state.updateElytraEquipment(false, 0L));
+        for (int i = 0; i < 8; i++) assertTrue(state.updateElytraEquipment(true, 1_000_000_000L));
+        assertFalse(state.updateElytraEquipment(true, 2_000_000_000L));
+        assertTrue(state.updateElytraEquipment(false, 0L));
         state.markTeleport(null);
-        assertFalse(state.updateElytraEquipment(false));
+        assertFalse(state.updateElytraEquipment(false, 0L));
     }
 
     @Test void containerIgnoresMovementFromBeforeOpeningAndAfterClosing() {

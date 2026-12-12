@@ -73,6 +73,7 @@ public final class CheckState {
     private int glidingSamples;
     private Boolean elytraEquipped;
     private int elytraChangeSamples;
+    private long elytraTransitionUntilNanos;
     private int glideExitSamples;
     private int usingItemTicks;
     private int recentUseItemTicks;
@@ -386,26 +387,39 @@ public final class CheckState {
 
     /** Warm up glide entry and preserve momentum during the exit transition. */
     public synchronized boolean updateGliding(boolean gliding) {
+        return updateGliding(gliding, System.nanoTime());
+    }
+
+    synchronized boolean updateGliding(boolean gliding, long now) {
         if (gliding) {
+            if (glidingSamples == 0) elytraTransitionUntilNanos = Math.max(elytraTransitionUntilNanos, now + 500_000_000L);
             glidingSamples++;
             glideExitSamples = 8;
-            return glidingSamples <= 4;
+            return glidingSamples <= 4 || now < elytraTransitionUntilNanos;
         }
+        if (glidingSamples > 0) elytraTransitionUntilNanos = Math.max(elytraTransitionUntilNanos, now + 800_000_000L);
         glidingSamples = 0;
         if (glideExitSamples > 0) {
             glideExitSamples--;
             return true;
         }
-        return false;
+        return now < elytraTransitionUntilNanos;
     }
 
     public synchronized boolean updateElytraEquipment(boolean equipped) {
+        return updateElytraEquipment(equipped, System.nanoTime());
+    }
+
+    synchronized boolean updateElytraEquipment(boolean equipped, long now) {
         if (elytraEquipped != null && elytraEquipped != equipped) {
             elytraChangeSamples = 8;
+            elytraTransitionUntilNanos = Math.max(elytraTransitionUntilNanos, now + 800_000_000L);
+            simulationDeviation = 0;
+            pendingKbTicks = 0;
             glidingSamples = 0;
         }
         elytraEquipped = equipped;
-        if (elytraChangeSamples == 0) return false;
+        if (elytraChangeSamples == 0) return now < elytraTransitionUntilNanos;
         elytraChangeSamples--;
         return true;
     }
@@ -463,6 +477,7 @@ public final class CheckState {
         this.glidingSamples = 0;
         this.elytraEquipped = null;
         this.elytraChangeSamples = 0;
+        this.elytraTransitionUntilNanos = 0L;
         this.glideExitSamples = 0;
         this.previousMovementHadPosition = false;
         this.consecutivePositions = false;

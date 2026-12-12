@@ -1,4 +1,4 @@
-prefix: "<gradient:%primary%:%secondary%>OculusAI</gradient> <dark_gray>| <white>"
+prefix: "<gradient:%primary%:%secondary%><bold>O<bold>C<bold>U<bold>L<bold>U<bold>S</gradient><reset> <white>» "
 language: "ru"
 
 theme:

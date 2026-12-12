@@ -181,8 +181,7 @@ public final class Alerts implements Service {
     }
 
     private String alertPrefix() {
-        return Msg.parse(themeGradient("<bold>O<bold>C<bold>U<bold>L<bold>U<bold>S")
-                + "</bold> <white>» ");
+        return plugin.theme().chatPrefix();
     }
 
     private String themeGradient(String text) {

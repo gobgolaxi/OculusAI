@@ -86,10 +86,18 @@ public final class Themes implements Service {
         return Msg.parse("<" + current.accentSoft() + ">" + text);
     }
 
+    private static final String CHAT_PREFIX =
+            "<gradient:%primary%:%secondary%><bold>O<bold>C<bold>U<bold>L<bold>U<bold>S</gradient>"
+                    + "<reset> <white>» ";
+
+    public String chatPrefix() {
+        return prefix(CHAT_PREFIX);
+    }
+
     public String prefix(String template) {
-        if (template == null || template.isBlank() || !template.contains("%primary%")) {
-            return Msg.parse("<gradient:" + current.primary() + ":" + current.secondary()
-                    + ">OculusAI</gradient> <dark_gray>| <white>");
+        if (template == null || template.isBlank() || !template.contains("%primary%")
+                || template.equals("<gradient:%primary%:%secondary%>OculusAI</gradient> <dark_gray>| <white>")) {
+            template = CHAT_PREFIX;
         }
         return Msg.parse(template
                 .replace("%primary%", current.primary())

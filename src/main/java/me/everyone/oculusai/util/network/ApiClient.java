@@ -40,7 +40,7 @@ public final class ApiClient implements Service {
     private static final int HEALTH_FAIL_THRESHOLD = 3;
     private static final long HEALTH_TIMEOUT_MS = 8_000L;
     private static final long CONNECT_TIMEOUT_MIN_MS = 5_000L;
-    private static final long TRAIN_TIMEOUT_MS = 10L * 60L * 1000L;
+    private static final long TRAIN_TIMEOUT_MS = 30L * 60L * 1000L;
 
     private static final long DATASET_TIMEOUT_MS = 60L * 1000L;
 
@@ -478,12 +478,37 @@ public final class ApiClient implements Service {
     }
 
     public CompletableFuture<JsonObject> train() {
-        HttpRequest request = builder("/train", plugin.config().datasetKey())
-                .timeout(Duration.ofMillis(TRAIN_TIMEOUT_MS))
+        String key = plugin.config().datasetKey();
+        HttpRequest request = builder("/train/jobs", key)
                 .header("Content-Type", "application/json")
-                .POST(HttpRequest.BodyPublishers.ofString(new JsonObject().toString()))
+                .header("Idempotency-Key", UUID.randomUUID().toString())
+                .POST(HttpRequest.BodyPublishers.ofString("{}"))
                 .build();
-        return send(request, false);
+        long started = System.nanoTime();
+        return send(request, false).thenCompose(job -> awaitTraining(job, key, started));
+    }
+
+    private CompletableFuture<JsonObject> awaitTraining(JsonObject job, String key, long started) {
+        if (job == null || !job.has("status") || !job.has("job_id")) {
+            return CompletableFuture.completedFuture(null);
+        }
+        String state = job.get("status").getAsString();
+        if ("succeeded".equals(state)) {
+            return CompletableFuture.completedFuture(job.getAsJsonObject("result"));
+        }
+        if ("failed".equals(state) || "interrupted".equals(state)) {
+            return CompletableFuture.failedFuture(new IllegalStateException(job.get("note").getAsString()));
+        }
+        if ((!"queued".equals(state) && !"running".equals(state))
+                || System.nanoTime() - started >= TimeUnit.MILLISECONDS.toNanos(TRAIN_TIMEOUT_MS)) {
+            return CompletableFuture.completedFuture(null);
+        }
+        String id = job.get("job_id").getAsString();
+        if (!id.matches("[0-9a-f]{32}")) return CompletableFuture.completedFuture(null);
+        return CompletableFuture.supplyAsync(() -> null,
+                        CompletableFuture.delayedExecutor(2L, TimeUnit.SECONDS))
+                .thenCompose(ignored -> send(builder("/train/jobs/" + id, key).GET().build(), false))
+                .thenCompose(next -> awaitTraining(next, key, started));
     }
 
     public CompletableFuture<JsonObject> removeSession(String id) {

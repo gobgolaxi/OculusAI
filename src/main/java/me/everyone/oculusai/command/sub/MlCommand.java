@@ -49,7 +49,11 @@ public final class MlCommand extends SubCommand {
             return;
         }
         if (!canUseDatasets(sender)) {
-            reply(sender, "<white>Usage: <accent>/ai ml change [model]");
+            if (!hasDatasetPermission(sender)) {
+                reply(sender, "<white>Dataset commands require <accent>oculusai.data<white>, <accent>oculusai.admin<white>, or OP.");
+            } else {
+                reply(sender, "<white>Dataset access has not been approved by the API. Check <accent>api.dataset-key<white> (or <accent>api.key<white> when empty) and the API connection, then run <accent>/ai reload<white>.");
+            }
             return;
         }
         if (action.equals("datatype")) {
@@ -97,9 +101,13 @@ public final class MlCommand extends SubCommand {
     }
 
     private boolean canUseDatasets(CommandSender sender) {
-        return plugin.api().datasetAccess() && (sender instanceof ConsoleCommandSender
+        return plugin.api().datasetAccess() && hasDatasetPermission(sender);
+    }
+
+    private boolean hasDatasetPermission(CommandSender sender) {
+        return sender instanceof ConsoleCommandSender
                 || sender.isOp() || sender.hasPermission("oculusai.admin")
-                || (sender.hasPermission("oculusai.command") && sender.hasPermission("oculusai.data")));
+                || sender.hasPermission("oculusai.data");
     }
 
     private void changeModel(CommandSender sender, String[] args) {

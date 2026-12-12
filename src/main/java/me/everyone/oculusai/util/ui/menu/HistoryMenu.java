@@ -3,14 +3,12 @@ package me.everyone.oculusai.util.ui.menu;
 import me.everyone.oculusai.util.ui.gui.Menu;
 
 import java.util.ArrayList;
-import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import me.everyone.oculusai.OculusAI;
 import me.everyone.oculusai.util.player.PlayerData;
 import me.everyone.oculusai.util.storage.HistoryStore;
-import me.everyone.oculusai.util.storage.HistorySort;
 import me.everyone.oculusai.util.core.Msg;
 import org.bukkit.Bukkit;
 import org.bukkit.Material;
@@ -24,7 +22,6 @@ public final class HistoryMenu extends Menu {
     private static final int PER_PAGE = 28;
 
     private static final int SLOT_PREVIOUS = 45;
-    private static final int SLOT_SORT = 47;
     private static final int SLOT_PAGES = 51;
     private static final int SLOT_NEXT = 53;
 
@@ -33,7 +30,6 @@ public final class HistoryMenu extends Menu {
     private final int page;
 
     private PlayerData data;
-    private HistorySort sort = HistorySort.FRESHNESS;
     private List<PlayerData.Reading> ordered = List.of();
     private int pages;
 
@@ -65,7 +61,6 @@ public final class HistoryMenu extends Menu {
     @Override
     protected void build() {
         data = plugin.data().get(targetId);
-        sort = plugin.menus().historySort(viewer.getUniqueId());
         layout();
 
         if (data == null) {
@@ -164,14 +159,6 @@ public final class HistoryMenu extends Menu {
             set(SLOT_NEXT, item(Material.ARROW, plugin.lang().text("sessions.next"), null));
         }
 
-        set(SLOT_SORT, item(Material.COMPARATOR, plugin.lang().text("history.sort.name"), List.of(
-                plugin.lang().text("history.sort.current", Map.of("value", plugin.lang().text(sort.langKey()))),
-                "",
-                plugin.lang().text("history.sort.freshness-hint"),
-                plugin.lang().text("history.sort.suspicion-hint"),
-                "",
-                plugin.lang().text("history.sort.click"))));
-
         int shown = Math.min(page, Math.max(0, pages - 1)) + 1;
         int total = Math.max(1, pages);
         set(SLOT_PAGES, item(Material.PAPER, plugin.lang().text("history.page.name", Map.of(
@@ -188,22 +175,9 @@ public final class HistoryMenu extends Menu {
     }
 
     private void layout() {
-        List<PlayerData.Reading> readings = plugin.history().readings(targetId);
-        if (readings.isEmpty()) {
-            ordered = List.of();
-            pages = 0;
-            return;
-        }
-
-        Comparator<PlayerData.Reading> order = sort == HistorySort.FRESHNESS
-                ? Comparator.comparingLong(PlayerData.Reading::capturedAt).reversed()
-                : Comparator.comparingDouble(PlayerData.Reading::buffer).reversed()
-                        .thenComparing(Comparator.comparingDouble(PlayerData.Reading::probability).reversed())
-                        .thenComparing(Comparator.comparingLong(PlayerData.Reading::capturedAt).reversed());
-
-        List<PlayerData.Reading> sorted = new ArrayList<>(readings);
-        sorted.sort(order);
-        ordered = List.copyOf(sorted);
+        ordered = plugin.history().readings(targetId).stream()
+                .filter(reading -> reading.probability() > 0.50D)
+                .toList();
         pages = (int) Math.ceil(ordered.size() / (double) PER_PAGE);
     }
 
@@ -319,11 +293,6 @@ public final class HistoryMenu extends Menu {
                 if (page < pages - 1) {
                     new HistoryMenu(plugin, viewer, targetId, targetName, page + 1).open();
                 }
-            }
-            case SLOT_SORT -> {
-                plugin.menus().setHistorySort(viewer.getUniqueId(),
-                        plugin.menus().historySort(viewer.getUniqueId()).next());
-                new HistoryMenu(plugin, viewer, targetId, targetName, 0).open();
             }
             case SLOT_PAGES, SLOT_TARGET -> refresh();
             case SLOT_BACK -> new JournalMenu(plugin, viewer).open();

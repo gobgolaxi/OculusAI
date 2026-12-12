@@ -111,6 +111,7 @@ public final class Commands implements Service, CommandExecutor, TabCompleter {
         SubCommand subCommand = find(args[0]);
         if (!hasCommand
                 && !(subCommand instanceof MlCommand)
+                && !(subCommand instanceof SentinelCommand && allowed(sender, "oculusai.data"))
                 && !(subCommand instanceof MenuCommand && hasMenu)) {
             sender.sendMessage(plugin.config().prefix() + plugin.lang().text("command.no-permission"));
             return true;
@@ -143,6 +144,7 @@ public final class Commands implements Service, CommandExecutor, TabCompleter {
             for (SubCommand subCommand : subCommands) {
                 if (!fullAccess
                         && !(subCommand instanceof MlCommand)
+                        && !(subCommand instanceof SentinelCommand && allowed(sender, "oculusai.data"))
                         && !(subCommand instanceof MenuCommand && hasMenu)) {
                     continue;
                 }
@@ -158,7 +160,9 @@ public final class Commands implements Service, CommandExecutor, TabCompleter {
 
         SubCommand subCommand = find(args[0]);
         if (subCommand == null
-                || (!fullAccess && !(subCommand instanceof MlCommand) && !(subCommand instanceof MenuCommand && hasMenu))
+                || (!fullAccess && !(subCommand instanceof MlCommand)
+                    && !(subCommand instanceof SentinelCommand && allowed(sender, "oculusai.data"))
+                    && !(subCommand instanceof MenuCommand && hasMenu))
                 || (subCommand.permission() != null && !allowed(sender, subCommand.permission()))) {
             return List.of();
         }

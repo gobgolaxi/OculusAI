@@ -14,8 +14,8 @@ import org.bukkit.entity.Player;
 public final class HistoryCommand extends SubCommand {
 
     public HistoryCommand(OculusAI plugin) {
-        super(plugin, "history", List.of("hist", "log"), "oculusai.journal",
-                "/oai history [ник]", "Browse a player's detection history.", true);
+        super(plugin, "profile", List.of("history", "hist", "log"), "oculusai.journal",
+                "/ai profile [ник]", "Browse a player's detection history.", true);
     }
 
     @Override

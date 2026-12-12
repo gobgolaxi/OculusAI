@@ -16,14 +16,14 @@ public final class ProfileCommand extends SubCommand {
     private static final String NAME_GRAD = "<gradient:#ffffff:#a1a1aa>";
 
     public ProfileCommand(OculusAI plugin) {
-        super(plugin, "profile", List.of("player", "prof", "info"), "oculusai.alerts",
+        super(plugin, "player", List.of("prof", "info"), "oculusai.alerts",
                 "/ai player <nick>", "View a player's suspicion profile.", false);
     }
 
     @Override
     public void execute(CommandSender sender, String[] args) {
         if (args.length == 0) {
-            replyKey(sender, "player-cmd.usage", Map.of("value", "/ai profile <nick>"));
+            replyKey(sender, "player-cmd.usage", Map.of("value", "/ai player <nick>"));
             return;
         }
 

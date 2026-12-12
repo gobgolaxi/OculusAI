@@ -2,11 +2,8 @@ package me.everyone.oculusai.util.ui;
 
 import me.everyone.oculusai.util.core.Service;
 import com.google.gson.JsonObject;
-import java.util.Map;
 import java.util.UUID;
-import java.util.concurrent.ConcurrentHashMap;
 import me.everyone.oculusai.OculusAI;
-import me.everyone.oculusai.util.storage.HistorySort;
 import me.everyone.oculusai.util.player.PlayerData;
 import me.everyone.oculusai.util.ui.menu.ChecksMenu;
 import me.everyone.oculusai.util.ui.menu.DashboardMenu;
@@ -27,7 +24,6 @@ public final class Menus implements Service, Listener {
     private final OculusAI plugin;
     private volatile JsonObject lastStatus;
     private volatile JsonObject lastSessions;
-    private final Map<UUID, HistorySort> historySorts = new ConcurrentHashMap<>();
 
     public Menus(OculusAI plugin) {
         this.plugin = plugin;
@@ -35,7 +31,6 @@ public final class Menus implements Service, Listener {
 
     @Override
     public void disable() {
-        historySorts.clear();
     }
 
     @Override
@@ -95,14 +90,6 @@ public final class Menus implements Service, Listener {
             plugin.mainThread().run(
                     () -> new HistoryMenu(plugin, viewer, targetId, targetName, 0).open());
         });
-    }
-
-    public HistorySort historySort(UUID viewer) {
-        return historySorts.getOrDefault(viewer, HistorySort.FRESHNESS);
-    }
-
-    public void setHistorySort(UUID viewer, HistorySort sort) {
-        historySorts.put(viewer, sort);
     }
 
     public JsonObject lastStatus() {

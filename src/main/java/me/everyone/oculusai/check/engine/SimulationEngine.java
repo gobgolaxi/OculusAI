@@ -355,6 +355,7 @@ public final class SimulationEngine {
                     ctx = "jump_fast";
                 }
             } else if (state.airTicks() >= 4 && !env.underCeiling()
+                    && !env.aboveLiquid()
                     && !state.isSetbackLocked(System.currentTimeMillis())) {
                 // Pure mid-air gravity step (two-sided: catches Fly/Hover/SlowFall AND FastFall)
                 // Vanilla MC clamps |dy| < 0.003 to 0.0 at jump apex

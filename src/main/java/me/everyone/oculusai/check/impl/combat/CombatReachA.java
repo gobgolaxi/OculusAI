@@ -9,6 +9,10 @@ import me.everyone.oculusai.check.engine.PacketCheck;
 import me.everyone.oculusai.check.engine.PacketFrame;
 import me.everyone.oculusai.check.engine.ViolationTracker;
 import me.everyone.oculusai.util.player.MeleeReach;
+import me.everyone.oculusai.util.player.EntityTracker;
+import org.bukkit.Location;
+import org.bukkit.util.BoundingBox;
+import java.util.List;
 import me.everyone.oculusai.util.player.PlayerData;
 import org.bukkit.GameMode;
 import org.bukkit.entity.Entity;
@@ -71,12 +75,13 @@ public final class CombatReachA extends PacketCheck {
             return null;
         }
 
-        double dist = MeleeReach.distance(attacker.getEyeLocation(), victim.getBoundingBox());
+        int pingMs = safePing(attacker);
+        double dist = compensatedDistance(attacker.getEyeLocation(), victim.getBoundingBox(),
+                plugin.tracker().recent(victim.getEntityId()), System.currentTimeMillis(), pingMs);
         if (!Double.isFinite(dist)) {
             return null;
         }
 
-        int pingMs = safePing(attacker);
         double limit = BASE_REACH
                 + (attacker.isSprinting() ? SPRINT_SLACK : 0.0D)
                 + Math.min(MAX_PING_SLACK, Math.max(0, pingMs) * 0.0025D);
@@ -99,8 +104,7 @@ public final class CombatReachA extends PacketCheck {
     }
 
     public void enforce(EntityDamageByEntityEvent event) {
-        if (event.getCause() != DamageCause.ENTITY_ATTACK
-                && event.getCause() != DamageCause.ENTITY_SWEEP_ATTACK) {
+        if (event.getCause() != DamageCause.ENTITY_ATTACK) {
             return;
         }
         if (!(event.getDamager() instanceof Player attacker) || attacker.getGameMode() == GameMode.CREATIVE) {
@@ -109,9 +113,29 @@ public final class CombatReachA extends PacketCheck {
         double limit = BASE_REACH + (attacker.isSprinting() ? SPRINT_SLACK : 0.0D)
                 + Math.min(MAX_PING_SLACK, Math.max(0, safePing(attacker)) * 0.0025D);
         if (!attacker.getWorld().equals(event.getEntity().getWorld())
-                || !MeleeReach.withinReach(attacker.getEyeLocation(), event.getEntity().getBoundingBox(), limit)) {
+                || compensatedDistance(attacker.getEyeLocation(), event.getEntity().getBoundingBox(),
+                    plugin.tracker().recent(event.getEntity().getEntityId()),
+                    System.currentTimeMillis(), safePing(attacker)) > limit) {
             event.setCancelled(true);
         }
+    }
+
+    static double compensatedDistance(Location eye, BoundingBox current,
+            List<EntityTracker.Tracked> history, long now, int pingMs) {
+        double distance = MeleeReach.distance(eye, current);
+        // Bound uncertainty to the recent RTT plus client interpolation. Never
+        // reuse another world's box or the full one-second tracking history.
+        long window = Math.min(350L, Math.max(0, pingMs) + 100L);
+        for (EntityTracker.Tracked sample : history) {
+            long age = now - sample.at();
+            if (age < 0 || age > window || eye.getWorld() == null
+                    || !eye.getWorld().getUID().equals(sample.worldId())) continue;
+            double half = sample.width() / 2.0D;
+            BoundingBox box = new BoundingBox(sample.x() - half, sample.y(), sample.z() - half,
+                    sample.x() + half, sample.y() + sample.height(), sample.z() + half);
+            distance = Math.min(distance, MeleeReach.distance(eye, box));
+        }
+        return distance;
     }
 
     private static int safePing(Player player) {

@@ -886,7 +886,9 @@ public final class PacketCheckPipeline implements Service, Listener {
         if (data == null) {
             return;
         }
-        if (combatReachA != null && combatReachA.enabled()) {
+        // Sweep victims were not individually targeted by the attack packet.
+        if (event.getCause() == EntityDamageEvent.DamageCause.ENTITY_ATTACK
+                && combatReachA != null && combatReachA.enabled()) {
             FlagContext reachFlag = combatReachA.checkReach(attacker, data, event.getEntity(), violations);
             if (dispatchEventFlag(data, combatReachA, reachFlag)) {
                 event.setCancelled(true);

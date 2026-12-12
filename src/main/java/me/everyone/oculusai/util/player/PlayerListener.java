@@ -39,6 +39,32 @@ public final class PlayerListener implements Listener {
 
         plugin.displays().resyncAlwaysProb(joining);
         plugin.displays().resyncAlwaysProb();
+        plugin.ticks().after(40L, () -> plugin.platform().onEntity(joining, () -> {
+            if (!joining.isOnline()) return;
+            String brand = joining.getClientBrandName();
+            brand = brand == null ? "неизвестный клиент" : brand.replaceAll("[^\\p{L}\\p{N}_.:/+ -]", "");
+            brand = brand.substring(0, Math.min(brand.length(), 48));
+            var theme = plugin.theme().current();
+            plugin.alerts().announce(me.everyone.oculusai.util.core.Msg.parse(
+                    "<gradient:" + theme.primary() + ":" + theme.secondary() + ">OculusAI</gradient> <dark_gray>> "
+                    + "<gradient:#dddddd:#888888>@" + joining.getName() + "</gradient> <gray>зашёл с версии <white>"
+                    + clientVersion(joining) + " <gray>используя <white>" + brand));
+        }));
+    }
+
+    private String clientVersion(Player player) {
+        try {
+            Class<?> via = Class.forName("com.viaversion.viaversion.api.Via");
+            Object api = via.getMethod("getAPI").invoke(null);
+            int protocol = (int) Class.forName("com.viaversion.viaversion.api.ViaAPI")
+                    .getMethod("getPlayerVersion", java.util.UUID.class).invoke(api, player.getUniqueId());
+            Class<?> versions = Class.forName("com.viaversion.viaversion.api.protocol.version.ProtocolVersion");
+            Object version = versions.getMethod("getProtocol", int.class).invoke(null, protocol);
+            return versions.getMethod("getName").invoke(version).toString().replaceAll("[^0-9A-Za-z ._/-]", "");
+        } catch (ReflectiveOperationException | LinkageError unavailable) {
+            int protocol = com.comphenix.protocol.ProtocolLibrary.getProtocolManager().getProtocolVersion(player);
+            return "протокол " + protocol;
+        }
     }
 
     @EventHandler(priority = EventPriority.MONITOR)

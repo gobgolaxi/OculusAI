@@ -6,6 +6,7 @@ import org.bukkit.World;
 import org.bukkit.block.Block;
 import org.bukkit.block.data.BlockData;
 import org.bukkit.block.data.Levelled;
+import org.bukkit.block.data.Waterlogged;
 import org.bukkit.enchantments.Enchantment;
 import org.bukkit.entity.Player;
 import org.bukkit.inventory.ItemStack;
@@ -164,8 +165,10 @@ public final class WorldProbe {
                 int fSupport = ySupport == yBelow ? fBelow
                         : MAT_FLAGS[world.getBlockAt(bx, ySupport, bz).getType().ordinal()];
                 int fBelowDeep = MAT_FLAGS[world.getBlockAt(bx, yBelowDeep, bz).getType().ordinal()];
-                int fFeet = MAT_FLAGS[world.getBlockAt(bx, yFeet, bz).getType().ordinal()];
-                int fBody = MAT_FLAGS[world.getBlockAt(bx, yBody, bz).getType().ordinal()];
+                Block feetBlock = world.getBlockAt(bx, yFeet, bz);
+                Block bodyBlock = world.getBlockAt(bx, yBody, bz);
+                int fFeet = MAT_FLAGS[feetBlock.getType().ordinal()];
+                int fBody = MAT_FLAGS[bodyBlock.getType().ordinal()];
                 int fHead = MAT_FLAGS[world.getBlockAt(bx, yHead, bz).getType().ordinal()];
                 int fJustBelow = (yJustBelow == yBelow) ? fBelow
                         : MAT_FLAGS[world.getBlockAt(bx, yJustBelow, bz).getType().ordinal()];
@@ -193,7 +196,8 @@ public final class WorldProbe {
                     nearStairs = true;
                     nearGround = true;
                 }
-                if (((fFeet | fBody) & F_WATER) != 0) {
+                if (((fFeet | fBody) & F_WATER) != 0
+                        || isWaterlogged(feetBlock.getBlockData()) || isWaterlogged(bodyBlock.getBlockData())) {
                     inWater = true;
                 }
                 if ((fJustBelow & (F_WATER | F_LAVA)) != 0 && (fFeet & F_SOLID_SUPPORT) == 0) {
@@ -292,6 +296,10 @@ public final class WorldProbe {
                 depthStrider,
                 soulSpeed
         );
+    }
+
+    static boolean isWaterlogged(BlockData data) {
+        return data instanceof Waterlogged waterlogged && waterlogged.isWaterlogged();
     }
 
     private static boolean isSolidLoaded(World world, int bx, int by, int bz) {

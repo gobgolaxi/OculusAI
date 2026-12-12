@@ -95,16 +95,16 @@ public final class CombatWallA extends PacketCheck {
         double maxZ = box.getMaxZ() - BOX_INSET;
 
         // Early-exit on the first unobstructed ray (99.9% of legit hits finish on ray #1!)
-        if (isRayClear(world, ox, oy, oz, cx, cy, cz)) {
+        if (isRayClear(world, box, ox, oy, oz, cx, cy, cz)) {
             reward(data, tracker);
             return null;
         }
-        if (isRayClear(world, ox, oy, oz, cx, maxY, cz)
-                || isRayClear(world, ox, oy, oz, cx, minY, cz)
-                || isRayClear(world, ox, oy, oz, minX, cy, minZ)
-                || isRayClear(world, ox, oy, oz, maxX, cy, maxZ)
-                || isRayClear(world, ox, oy, oz, minX, maxY, maxZ)
-                || isRayClear(world, ox, oy, oz, maxX, maxY, minZ)) {
+        if (isRayClear(world, box, ox, oy, oz, cx, maxY, cz)
+                || isRayClear(world, box, ox, oy, oz, cx, minY, cz)
+                || isRayClear(world, box, ox, oy, oz, minX, cy, minZ)
+                || isRayClear(world, box, ox, oy, oz, maxX, cy, maxZ)
+                || isRayClear(world, box, ox, oy, oz, minX, maxY, maxZ)
+                || isRayClear(world, box, ox, oy, oz, maxX, maxY, minZ)) {
             reward(data, tracker);
             return null;
         }
@@ -123,7 +123,23 @@ public final class CombatWallA extends PacketCheck {
      * Zero-allocation 3D Amanatides & Woo voxel DDA ray traversal.
      * Returns true if no full solid occluding block intersects the segment (ox,oy,oz) -> (tx,ty,tz).
      */
-    private static boolean isRayClear(
+    private static boolean isRayClear(World world, BoundingBox box,
+            double ox, double oy, double oz, double tx, double ty, double tz) {
+        org.bukkit.util.Vector origin = new org.bukkit.util.Vector(ox, oy, oz);
+        org.bukkit.util.Vector direction = new org.bukkit.util.Vector(tx - ox, ty - oy, tz - oz);
+        double length = direction.length();
+        if (length < 1e-8 || box.contains(origin)) return true;
+        var hit = box.rayTrace(origin, direction.clone().normalize(), length + 1e-6);
+        if (hit != null) {
+            // A hit ends on the near face. Blocks behind that face, even inside
+            // a large slime's box, cannot obstruct the attack before it lands.
+            var end = hit.getHitPosition().subtract(direction.normalize().multiply(1e-6));
+            tx = end.getX(); ty = end.getY(); tz = end.getZ();
+        }
+        return traceClear(world, ox, oy, oz, tx, ty, tz);
+    }
+
+    private static boolean traceClear(
             World world,
             double ox, double oy, double oz,
             double tx, double ty, double tz

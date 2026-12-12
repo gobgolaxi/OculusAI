@@ -109,7 +109,7 @@ public final class Punishments implements Service {
         String broadcast = plugin.lang().text(ban ? "manual.broadcast-ban" : "manual.broadcast-kick",
                 placeholders);
         if (!broadcast.isBlank()) {
-            plugin.alerts().announce(plugin.config().prefix() + broadcast);
+            plugin.alerts().announce(broadcast);
         }
         return true;
     }
@@ -175,7 +175,7 @@ public final class Punishments implements Service {
 
         String broadcast = plugin.config().punishmentBroadcast();
         if (!broadcast.isBlank()) {
-            plugin.alerts().announce(Msg.parse(plugin.config().prefix() + broadcast, placeholders));
+            plugin.alerts().announce(Msg.parse(broadcast, placeholders));
         }
 
         plugin.api().reportKick(data.name(), data.uuid().toString(),

@@ -44,10 +44,8 @@ public final class PlayerListener implements Listener {
             String brand = joining.getClientBrandName();
             brand = brand == null ? "неизвестный клиент" : brand.replaceAll("[^\\p{L}\\p{N}_.:/+ -]", "");
             brand = brand.substring(0, Math.min(brand.length(), 48));
-            var theme = plugin.theme().current();
             plugin.alerts().announceJoin(me.everyone.oculusai.util.core.Msg.parse(
-                    "<gradient:" + theme.primary() + ":" + theme.secondary() + ">OculusAI</gradient> <dark_gray>> "
-                    + "<gradient:#dddddd:#888888>@" + joining.getName() + "</gradient> <gray>зашёл с версии <white>"
+                    "<gradient:#dddddd:#888888>@" + joining.getName() + "</gradient> <gray>зашёл с версии <white>"
                     + clientVersion(joining) + " <gray>используя <white>" + brand));
         }));
     }

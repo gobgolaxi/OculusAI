@@ -80,7 +80,7 @@ public final class Alerts implements Service {
         var vl = VL_SUFFIX.matcher(plain);
         String count = vl.find() ? " <gray>×" + vl.group(1) : "";
         if (!count.isEmpty()) plain = plain.substring(0, vl.start());
-        String line = Msg.parse(playerName(data.name()) + " <dark_gray>┃ "
+        String line = alertPrefix() + Msg.parse(playerName(data.name()) + " <dark_gray>┃ "
                 + themeGradient(displayCheck(check.id(), true)) + count
                 + (plain.isBlank() ? "" : " <dark_gray>┃ <white>" + plain.replace("<", "\\<")));
         for (UUID viewerId : verboseUsers) {
@@ -132,13 +132,13 @@ public final class Alerts implements Service {
     public void announceJoin(String message) {
         for (Player online : plugin.getServer().getOnlinePlayers()) {
             if (online.hasPermission(PERMISSION) && !mutedJoins.contains(online.getUniqueId())) {
-                online.sendMessage(message);
+                online.sendMessage(alertPrefix() + message);
             }
         }
     }
 
     public void announce(String message) {
-        send(message, false);
+        send(alertPrefix() + message, false);
     }
 
     public void announce(String message, org.bukkit.Sound sound, float volume, float pitch) {
@@ -181,7 +181,8 @@ public final class Alerts implements Service {
     }
 
     private String alertPrefix() {
-        return Msg.parse("<bold>" + themeGradient("OCULUS") + "</bold> <white>» ");
+        return Msg.parse(themeGradient("<bold>O<bold>C<bold>U<bold>L<bold>U<bold>S")
+                + "</bold> <white>» ");
     }
 
     private String themeGradient(String text) {
@@ -190,7 +191,7 @@ public final class Alerts implements Service {
     }
 
     private static String playerName(String name) {
-        return "<gradient:#e4e4e7:#71717a>" + name + "</gradient>";
+        return "<gradient:#e4e4e7:#71717a>@" + name + "</gradient>";
     }
 
     private static String displayCheck(String id, boolean variant) {
@@ -219,7 +220,7 @@ public final class Alerts implements Service {
         }
         boolean ru = "ru".equalsIgnoreCase(plugin.config().language());
         String message = alertPrefix() + Msg.parse("<white>" + (ru ? "Подавление " : "Mitigation ")
-                + playerName("@" + data.name()) + " " + themeGradient(action)
+                + playerName(data.name()) + " " + themeGradient(action)
                 + (ru ? " <white>сработал " : " <white>triggered ")
                 + themeGradient(displayCheck(checkId, false)));
         org.bukkit.Sound sound = switch (action) {

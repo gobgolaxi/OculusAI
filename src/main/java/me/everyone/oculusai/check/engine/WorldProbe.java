@@ -37,7 +37,6 @@ public final class WorldProbe {
 
     private static final int[] MAT_FLAGS = buildMaterialFlags();
 
-    private static final double[] CORNER_OFFSETS = {-0.3D, 0.3D};
     private static final double[] WALL_OFFSETS = {-0.55D, 0.55D};
     private static final int[] FLOW_DX = {1, -1, 0, 0};
     private static final int[] FLOW_DZ = {0, 0, 1, -1};
@@ -157,11 +156,13 @@ public final class WorldProbe {
         int yBody = (int) Math.floor(y + 1.0D);
         int yHead = (int) Math.floor(y + 2.05D);
 
-        for (double ox : CORNER_OFFSETS) {
-            int bx = (int) Math.floor(x + ox);
+        int minX = (int) Math.floor(x - 0.3D);
+        int maxX = (int) Math.floor(x + 0.3D);
+        int minZ = (int) Math.floor(z - 0.3D);
+        int maxZ = (int) Math.floor(z + 0.3D);
+        for (int bx = minX; bx <= maxX; bx++) {
             int cx = bx >> 4;
-            for (double oz : CORNER_OFFSETS) {
-                int bz = (int) Math.floor(z + oz);
+            for (int bz = minZ; bz <= maxZ; bz++) {
                 if (!world.isChunkLoaded(cx, bz >> 4)) {
                     continue;
                 }
@@ -200,8 +201,8 @@ public final class WorldProbe {
                     nearStairs = true;
                     nearGround = true;
                 }
-                if (((fFeet | fBody) & F_WATER) != 0
-                        || isWaterlogged(feetBlock.getBlockData()) || isWaterlogged(bodyBlock.getBlockData())) {
+                if (!inWater && (((fFeet | fBody) & F_WATER) != 0
+                        || isWaterlogged(feetBlock.getBlockData()) || isWaterlogged(bodyBlock.getBlockData()))) {
                     inWater = true;
                 }
                 if ((fJustBelow & (F_WATER | F_LAVA)) != 0 && (fFeet & F_SOLID_SUPPORT) == 0) {

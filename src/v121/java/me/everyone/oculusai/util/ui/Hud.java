@@ -44,7 +44,19 @@ public final class Hud implements Service {
                          boolean compact, boolean permanent) {
     }
 
-    private record Line(int entityId, UUID uuid) {
+    private static final class Line {
+        private final int entityId;
+        private final UUID uuid;
+        private String sentText;
+        private float sentHeight;
+
+        private Line(int entityId, UUID uuid) {
+            this.entityId = entityId;
+            this.uuid = uuid;
+        }
+
+        int entityId() { return entityId; }
+        UUID uuid() { return uuid; }
     }
 
     private static final AtomicInteger NEXT_ENTITY_ID = new AtomicInteger(2_000_000);
@@ -190,6 +202,7 @@ public final class Hud implements Service {
     private final OculusAI plugin;
     private final ProtocolManager protocolManager = ProtocolLibrary.getProtocolManager();
     private final Map<UUID, Map<UUID, Watch>> watching = new ConcurrentHashMap<>();
+    private final Set<UUID> activeActionBars = ConcurrentHashMap.newKeySet();
     private final Set<UUID> alwaysProbDisabled = ConcurrentHashMap.newKeySet();
     private final Set<UUID> alwaysProbViewers = ConcurrentHashMap.newKeySet();
     private final Map<UUID, Platform.Cancellable> passes = new ConcurrentHashMap<>();
@@ -230,6 +243,7 @@ public final class Hud implements Service {
             }
         }
         watching.clear();
+        activeActionBars.clear();
         alwaysProbViewers.clear();
         alwaysProbDisabled.clear();
     }
@@ -482,13 +496,18 @@ public final class Hud implements Service {
         });
 
         if (watches.isEmpty()) {
-            watcher.spigot().sendMessage(net.md_5.bungee.api.ChatMessageType.ACTION_BAR,
-                    net.md_5.bungee.api.chat.TextComponent.fromLegacyText(""));
+            if (activeActionBars.remove(watcher.getUniqueId())) clearActionBar(watcher);
             return true;
         }
 
-        watcher.spigot().sendMessage(net.md_5.bungee.api.ChatMessageType.ACTION_BAR,
-                net.md_5.bungee.api.chat.TextComponent.fromLegacyText(actionBar(watches)));
+        String overlay = actionBar(watches);
+        if (!overlay.isEmpty()) {
+            activeActionBars.add(watcher.getUniqueId());
+            watcher.spigot().sendMessage(net.md_5.bungee.api.ChatMessageType.ACTION_BAR,
+                    net.md_5.bungee.api.chat.TextComponent.fromLegacyText(overlay));
+        } else if (activeActionBars.remove(watcher.getUniqueId())) {
+            clearActionBar(watcher);
+        }
         return false;
     }
 
@@ -604,8 +623,8 @@ public final class Hud implements Service {
         for (int i = 0; i < count; i++) {
             Line line = watch.holograms().get(i);
             send(watcher, spawnPacket(line.entityId(), line.uuid(), base));
-            send(watcher, metadataPacket(line.entityId(), i < lines.size() ? lines.get(i) : "",
-                    lineTranslationY(i, count)));
+            sendLineMetadata(watcher, line, i < lines.size() ? lines.get(i) : "",
+                    lineTranslationY(i, count), true);
         }
         sendMount(watcher, target.player(), watch.holograms());
     }
@@ -615,9 +634,16 @@ public final class Hud implements Service {
         int count = watch.holograms().size();
         for (int i = 0; i < count; i++) {
             Line line = watch.holograms().get(i);
-            send(watcher, metadataPacket(line.entityId(), i < lines.size() ? lines.get(i) : "",
-                    lineTranslationY(i, count)));
+            sendLineMetadata(watcher, line, i < lines.size() ? lines.get(i) : "",
+                    lineTranslationY(i, count), false);
         }
+    }
+
+    private void sendLineMetadata(Player viewer, Line line, String text, float height, boolean force) {
+        if (!force && text.equals(line.sentText) && height == line.sentHeight) return;
+        send(viewer, metadataPacket(line.entityId(), text, height));
+        line.sentText = text;
+        line.sentHeight = height;
     }
 
     private float lineTranslationY(int index, int lineCount) {
@@ -859,6 +885,7 @@ public final class Hud implements Service {
     }
 
     public void forget(UUID uuid) {
+        activeActionBars.remove(uuid);
         stopPass(uuid);
         Map<UUID, Watch> removed = watching.remove(uuid);
         if (removed != null) {

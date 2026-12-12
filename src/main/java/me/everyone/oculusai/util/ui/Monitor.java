@@ -228,11 +228,9 @@ public final class Monitor implements Service {
         String value = Double.isNaN(probability)
                 ? "<gray>--"
                 : "<white><bold>" + Msg.probability(probability) + "</bold>";
-        var theme = plugin.theme().current();
         return plugin.config().prefix() + Msg.parse(plugin.theme().resolveAccent(
-                "<gray>@<gradient:#ffffff:#a1a1aa>" + data.name() + "</gradient> <gradient:"
-                        + theme.primary() + ":" + theme.secondary() + ">" + modelName(data)
-                        + "</gradient> <dark_gray>[" + value + "<dark_gray>, <accent>"
+                "<gray>@<gradient:#ffffff:#a1a1aa>" + data.name() + "</gradient> <accent>"
+                        + modelName(data) + " <dark_gray>[" + value + "<dark_gray>, <accent>"
                         + Msg.round(data.buffer(), 1) + "<dark_gray>]"));
     }
 
@@ -278,8 +276,7 @@ public final class Monitor implements Service {
         double smoothed = data.probability();
         var theme = plugin.theme().current();
         return "<gray>@<gradient:#ffffff:#a1a1aa>" + data.name()
-                + "</gradient> <gradient:" + theme.primary() + ":" + theme.secondary()
-                + ">Aim</gradient> <dark_gray>[<white><bold>" + Msg.probability(smoothed)
+                + "</gradient> <" + theme.accent() + ">Aim <dark_gray>[<white><bold>" + Msg.probability(smoothed)
                 + "</bold><dark_gray>, <accent>" + Msg.round(data.buffer(), 1) + "<dark_gray>]"
                 + (data.aimTimingUnstable() ? " <accent>lag" : "")
                 + " <dark_gray>#" + data.windowsAnalysed();

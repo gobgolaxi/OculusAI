@@ -107,6 +107,10 @@ public final class Msg {
     }
 
     private static String gradient(String text, String fromHex, String toHex) {
+        boolean bold = text.startsWith("&l");
+        if (bold) {
+            text = text.substring(2);
+        }
         int from = parseHex(fromHex);
         int to = parseHex(toHex);
         int visible = visibleLength(text);
@@ -126,6 +130,7 @@ public final class Msg {
                 double t = (double) index / (visible - 1);
                 out.append(hexColour(lerp(from, to, t)));
             }
+            if (bold) out.append("&l");
             out.append(c);
             index++;
         }

@@ -87,7 +87,7 @@ public final class Themes implements Service {
     }
 
     private static final String CHAT_PREFIX =
-            "<gradient:%primary%:%secondary%><bold>O<bold>C<bold>U<bold>L<bold>U<bold>S</gradient>"
+            "<gradient:%primary%:%secondary%>&lOCULUS</gradient>"
                     + "<reset> <white>» ";
 
     public String chatPrefix() {
@@ -100,6 +100,7 @@ public final class Themes implements Service {
             template = CHAT_PREFIX;
         }
         return Msg.parse(template
+                .replace("<bold>O<bold>C<bold>U<bold>L<bold>U<bold>S", "&lOCULUS")
                 .replace("%primary%", current.primary())
                 .replace("%secondary%", current.secondary())
                 .replace("%accent%", current.accent())

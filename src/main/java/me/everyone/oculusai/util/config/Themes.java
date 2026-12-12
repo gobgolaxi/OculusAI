@@ -4,6 +4,8 @@ import me.everyone.oculusai.util.core.Service;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.regex.Pattern;
+import org.bukkit.configuration.ConfigurationSection;
 import me.everyone.oculusai.OculusAI;
 import me.everyone.oculusai.util.core.Msg;
 
@@ -13,12 +15,13 @@ public final class Themes implements Service {
     }
 
     private final OculusAI plugin;
-    private final Map<String, Theme> themes = new LinkedHashMap<>();
+    private static final Pattern THEME_ID = Pattern.compile("[a-z0-9][a-z0-9_-]{0,31}");
+    private static final Pattern HEX_COLOR = Pattern.compile("#[0-9a-fA-F]{6}");
+    private volatile List<Theme> available = List.of();
     private volatile Theme current;
 
     public Themes(OculusAI plugin) {
         this.plugin = plugin;
-        registerDefaults();
     }
 
     @Override
@@ -31,12 +34,45 @@ public final class Themes implements Service {
         load();
     }
 
-    private void load() {
+    private synchronized void load() {
+        Map<String, Theme> themes = new LinkedHashMap<>();
+        registerDefaults(themes);
+        ConfigurationSection custom = plugin.getConfig().getConfigurationSection("theme.custom");
+        if (custom != null) {
+            for (String id : custom.getKeys(false)) {
+                ConfigurationSection entry = custom.getConfigurationSection(id);
+                Theme theme = entry == null ? null : readTheme(id, entry);
+                if (theme == null || themes.containsKey(id)) {
+                    plugin.getLogger().warning("Skipping invalid or reserved custom theme ID: "
+                            + id.replaceAll("[^a-zA-Z0-9_-]", "?"));
+                    continue;
+                }
+                themes.put(id, theme);
+            }
+        }
         String id = plugin.getConfig().getString("theme.name", "aurora");
         current = themes.getOrDefault(id, themes.get("aurora"));
+        available = List.copyOf(themes.values());
     }
 
-    private void registerDefaults() {
+    private static Theme readTheme(String id, ConfigurationSection entry) {
+        if (!THEME_ID.matcher(id).matches()) return null;
+
+        String primary = entry.getString("primary", "");
+        String secondary = entry.getString("secondary", "");
+        String accent = entry.getString("accent", primary);
+        String accentSoft = entry.getString("accent-soft", secondary);
+        if (!validColor(primary) || !validColor(secondary)
+                || !validColor(accent) || !validColor(accentSoft)) return null;
+
+        return new Theme(id, primary, secondary, accent, accentSoft);
+    }
+
+    private static boolean validColor(String color) {
+        return HEX_COLOR.matcher(color).matches();
+    }
+
+    private static void registerDefaults(Map<String, Theme> themes) {
         themes.put("aurora", new Theme("aurora", "#8e7bff", "#5b9dff", "#8e7bff", "#b8a9ff"));
         themes.put("ember", new Theme("ember", "#ff5c5c", "#ff944d", "#ff7854", "#ffb08a"));
         themes.put("ocean", new Theme("ocean", "#38bdf8", "#0284c7", "#38bdf8", "#7dd3fc"));
@@ -50,10 +86,10 @@ public final class Themes implements Service {
     }
 
     public List<Theme> themes() {
-        return List.copyOf(themes.values());
+        return available;
     }
 
-    public Theme cycle() {
+    public synchronized Theme cycle() {
         List<Theme> ordered = themes();
         int index = Math.max(0, ordered.indexOf(current));
         Theme next = ordered.get((index + 1) % ordered.size());

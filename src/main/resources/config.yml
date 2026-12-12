@@ -3,6 +3,14 @@ language: "ru"
 
 theme:
   name: "aurora"
+  # Add custom themes under this key, then select one in the settings menu.
+  # custom:
+  #   sunset:
+  #     primary: "#FF7854"
+  #     secondary: "#FFB347"
+  #     accent: "#FF9366"
+  #     accent-soft: "#FFD1AA"
+  custom: {}
 
 display:
   probability-percent: false

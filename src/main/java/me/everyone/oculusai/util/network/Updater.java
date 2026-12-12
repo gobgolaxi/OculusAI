@@ -274,19 +274,9 @@ public final class Updater implements Service {
         try (var files = Files.list(directory)) {
             for (Path candidate : files.filter(p -> p.getFileName().toString().endsWith(".jar")).toList()) {
                 if (Files.isSymbolicLink(candidate) || Files.isSameFile(current, candidate)) continue;
-                try (var zip = new java.util.zip.ZipFile(candidate.toFile())) {
-                    var entry = zip.getEntry("plugin.yml");
-                    if (entry == null) continue;
-                    var config = new org.bukkit.configuration.file.YamlConfiguration();
-                    try (var reader = new java.io.InputStreamReader(zip.getInputStream(entry),
-                            java.nio.charset.StandardCharsets.UTF_8)) {
-                        config.load(reader);
-                    }
-                    if (!obsoleteJar(config.getString("name"), config.getString("main"),
-                            config.getString("version"), version)) continue;
-                } catch (Exception unreadable) {
-                    continue;
-                }
+                var descriptor = readPluginDescriptor(candidate);
+                if (descriptor == null || !obsoleteJar(descriptor.getString("name"),
+                        descriptor.getString("main"), descriptor.getString("version"), version)) continue;
                 try {
                     Files.delete(candidate);
                     log.info("Removed obsolete plugin JAR: " + candidate.getFileName());
@@ -298,6 +288,46 @@ public final class Updater implements Service {
         } catch (IOException failure) {
             log.warning("Could not scan old plugin JARs: " + failure.getMessage());
         }
+    }
+
+    private static org.bukkit.configuration.file.YamlConfiguration readPluginDescriptor(Path jar) {
+        try (var zip = new java.util.zip.ZipFile(jar.toFile())) {
+            var entry = zip.getEntry("plugin.yml");
+            if (entry == null) return null;
+            var config = new org.bukkit.configuration.file.YamlConfiguration();
+            try (var reader = new java.io.InputStreamReader(zip.getInputStream(entry),
+                    java.nio.charset.StandardCharsets.UTF_8)) {
+                config.load(reader);
+            }
+            return config;
+        } catch (Exception unreadable) {
+            return null;
+        }
+    }
+
+    private Path findInstalledJar(Path loadedJar) throws IOException {
+        Path directory = resolvePluginsDir(plugin.getServer(), loadedJar);
+        if (directory == null) return null;
+        Path sameName = directory.resolve(loadedJar.getFileName());
+        if (matchesInstalledVersion(sameName)) return sameName;
+
+        Path match = null;
+        try (var files = Files.list(directory)) {
+            for (Path candidate : files.filter(p -> p.getFileName().toString().endsWith(".jar")).toList()) {
+                if (!matchesInstalledVersion(candidate)) continue;
+                if (match != null) return null;
+                match = candidate;
+            }
+        }
+        return match;
+    }
+
+    private boolean matchesInstalledVersion(Path candidate) {
+        if (!Files.isRegularFile(candidate) || Files.isSymbolicLink(candidate)) return false;
+        var descriptor = readPluginDescriptor(candidate);
+        return descriptor != null && plugin.getName().equals(descriptor.getString("name"))
+                && plugin.getDescription().getMain().equals(descriptor.getString("main"))
+                && plugin.getDescription().getVersion().equals(descriptor.getString("version"));
     }
 
     static boolean obsoleteJar(String name, String main, String version, String current) {
@@ -673,9 +703,9 @@ public final class Updater implements Service {
                 return null;
             }
 
-            Path installJar = resolvePluginsDir(plugin.getServer(), jar).resolve(jar.getFileName());
-            if (!Files.isRegularFile(installJar)) {
-                plugin.getLogger().warning("Could not locate the installed OculusAI JAR for restart staging.");
+            Path installJar = findInstalledJar(jar);
+            if (installJar == null) {
+                plugin.getLogger().warning("Could not uniquely identify the installed OculusAI JAR in the plugins folder for restart staging.");
                 return null;
             }
             Path destination = folder.resolve(installJar.getFileName());

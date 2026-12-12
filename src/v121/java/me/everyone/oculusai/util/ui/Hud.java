@@ -18,6 +18,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -456,10 +457,15 @@ public final class Hud implements Service {
             }
             return;
         }
-        watching.entrySet().removeIf(entry -> {
+        if (watching.isEmpty()) return;
+        Map<UUID, List<String>> compactLines = new HashMap<>();
+        Map<UUID, List<String>> fullLines = new HashMap<>();
+        for (var entry : watching.entrySet()) {
             Player watcher = plugin.getServer().getPlayer(entry.getKey());
-            return drawWatcher(watcher, entry.getValue(), now, remount);
-        });
+            if (drawWatcher(watcher, entry.getValue(), now, remount, compactLines, fullLines)) {
+                watching.remove(entry.getKey(), entry.getValue());
+            }
+        }
     }
 
     private boolean folia() {
@@ -467,7 +473,9 @@ public final class Hud implements Service {
     }
 
     private boolean drawWatcher(Player watcher, Map<UUID, Watch> watches,
-                                long now, boolean remount) {
+                                long now, boolean remount,
+                                Map<UUID, List<String>> compactLines,
+                                Map<UUID, List<String>> fullLines) {
         if (watcher == null || !watcher.isOnline()) {
             for (Watch watch : watches.values()) {
                 destroyHolograms(watcher, watch);
@@ -488,7 +496,10 @@ public final class Hud implements Service {
                 destroyHolograms(watcher, watch);
                 return true;
             }
-            updateMetadata(watcher, target, watch);
+            Map<UUID, List<String>> cache = watch.compact() ? compactLines : fullLines;
+            List<String> lines = cache == null ? hologramLines(target, watch.compact())
+                    : cache.computeIfAbsent(watch.target(), id -> hologramLines(target, watch.compact()));
+            updateMetadata(watcher, watch, lines);
             if (remount) {
                 sendMount(watcher, target.player(), watch.holograms());
             }
@@ -530,7 +541,7 @@ public final class Hud implements Service {
                         remountedAt.put(watcherId, now);
                     }
                     if (watches == null || watches.isEmpty()
-                            || drawWatcher(self, watches, now, remount)) {
+                            || drawWatcher(self, watches, now, remount, null, null)) {
                         watching.remove(watcherId);
                         stopPass(watcherId);
                     }
@@ -578,13 +589,14 @@ public final class Hud implements Service {
     }
 
     private String actionBar(Map<UUID, Watch> watches) {
-        List<Watch> temporary = new ArrayList<>();
+        List<Watch> temporary = null;
         for (Watch watch : watches.values()) {
             if (!watch.permanent()) {
+                if (temporary == null) temporary = new ArrayList<>();
                 temporary.add(watch);
             }
         }
-        if (temporary.isEmpty()) {
+        if (temporary == null) {
             return "";
         }
         if (temporary.size() == 1) {
@@ -629,8 +641,7 @@ public final class Hud implements Service {
         sendMount(watcher, target.player(), watch.holograms());
     }
 
-    private void updateMetadata(Player watcher, PlayerData target, Watch watch) {
-        List<String> lines = hologramLines(target, watch.compact());
+    private void updateMetadata(Player watcher, Watch watch, List<String> lines) {
         int count = watch.holograms().size();
         for (int i = 0; i < count; i++) {
             Line line = watch.holograms().get(i);

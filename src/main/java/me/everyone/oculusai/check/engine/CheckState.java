@@ -708,6 +708,50 @@ public final class CheckState {
 
     public synchronized int lastAttackTargetId() { return lastAttackTargetId; }
     public synchronized long lastAttackTick() { return lastAttackTick; }
+    private static final long SWING_MATCH_NANOS = 75_000_000L;
+    private static final long COMBAT_SWING_NANOS = 2_000_000_000L;
+    private long lastProfileAttack = Long.MIN_VALUE;
+    private long pendingProfileSwing;
+    private boolean unmatchedProfileAttack;
+    private boolean profileSwingPending;
+    private long matchedProfileSwings;
+    private long missedProfileSwings;
+
+    public synchronized void recordProfileCombat(PacketFrame frame) {
+        long now = frame.timestampNanos();
+        finishProfileSwing(now);
+        if (frame.kind() == PacketFrame.Kind.ATTACK) {
+            lastProfileAttack = now;
+            unmatchedProfileAttack = !profileSwingPending;
+            if (profileSwingPending) {
+                matchedProfileSwings++;
+                profileSwingPending = false;
+            }
+        } else if (lastProfileAttack != Long.MIN_VALUE && now - lastProfileAttack <= COMBAT_SWING_NANOS) {
+            if (unmatchedProfileAttack && now - lastProfileAttack <= SWING_MATCH_NANOS) {
+                matchedProfileSwings++;
+                unmatchedProfileAttack = false;
+            } else {
+                if (profileSwingPending) missedProfileSwings++;
+                pendingProfileSwing = now;
+                profileSwingPending = true;
+            }
+        }
+    }
+
+    private void finishProfileSwing(long now) {
+        if (profileSwingPending && now - pendingProfileSwing > SWING_MATCH_NANOS) {
+            missedProfileSwings++;
+            profileSwingPending = false;
+        }
+    }
+
+    public synchronized double profileMissRate() {
+        finishProfileSwing(System.nanoTime());
+        long swings = matchedProfileSwings + missedProfileSwings;
+        return swings == 0 ? Double.NaN : (double) missedProfileSwings / swings;
+    }
+
     public synchronized void recordAttackTarget(int entityId, long tick) {
         this.lastAttackTargetId = entityId;
         this.lastAttackTick = tick;

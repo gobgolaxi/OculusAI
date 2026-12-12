@@ -77,6 +77,10 @@ public final class ProfileCommand extends SubCommand {
                 + " <dark_gray>| " + GRAY_GRAD + (ru ? "Окон:" : "Windows:") + "</gradient> <white>" + data.windowsAnalysed());
         sendRaw(sender, GRAY_GRAD + (ru ? "Топ:" : "Top:") + "</gradient> " + topText);
 
+        double missRate = data.checkState().profileMissRate();
+        sendRaw(sender, GRAY_GRAD + (ru ? "Промахи (оценка):" : "Misses (estimate):") + "</gradient> "
+                + (Double.isNaN(missRate) ? "<white>—" : accentOpen + Msg.probability(missRate) + "</gradient>"));
+
         var sentinel = data.sentinelVerdict();
         if (sentinel != null) {
             String reasons = sentinel.topReasons().isEmpty()

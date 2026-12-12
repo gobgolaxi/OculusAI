@@ -379,6 +379,11 @@ public final class PacketCheckPipeline implements Service, Listener {
             return;
         }
 
+        if (frame.kind() == PacketFrame.Kind.ATTACK
+                || (frame.kind() == PacketFrame.Kind.ARM_ANIMATION && frame.intValue() == 0)) {
+            state.recordProfileCombat(frame);
+        }
+
         if (frame.kind() == PacketFrame.Kind.TELEPORT_ACCEPT) {
             state.consumeTeleportConfirm();
             return;
@@ -513,7 +518,9 @@ public final class PacketCheckPipeline implements Service, Listener {
             return PacketFrame.movement(PacketFrame.Kind.FLYING, 0.0D, 0.0D, 0.0D, 0.0F, 0.0F, onGround, false, false, tick);
         }
         if (type == PacketType.Play.Client.ARM_ANIMATION) {
-            return PacketFrame.simple(PacketFrame.Kind.ARM_ANIMATION, 0, tick);
+            var hand = packet.getHands().readSafely(0);
+            int offHand = hand == com.comphenix.protocol.wrappers.EnumWrappers.Hand.OFF_HAND ? 1 : 0;
+            return PacketFrame.simple(PacketFrame.Kind.ARM_ANIMATION, offHand, tick);
         }
         if (type == PacketType.Play.Client.HELD_ITEM_SLOT) {
             int slot = packet.getIntegers().read(0);

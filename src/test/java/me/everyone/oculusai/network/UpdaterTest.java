@@ -8,6 +8,14 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 @DisplayName("update checks")
 class UpdaterTest {
+    @Test void cleanupOnlyTargetsOlderCopiesOfThisPlugin() {
+        assertTrue(Updater.obsoleteJar("OculusAI", "me.everyone.oculusai.OculusAI", "2.11.36", "2.11.37"));
+        assertFalse(Updater.obsoleteJar("Other", "me.everyone.oculusai.OculusAI", "1.0", "2.0"));
+        assertFalse(Updater.obsoleteJar("OculusAI", "other.Main", "1.0", "2.0"));
+        assertFalse(Updater.obsoleteJar("OculusAI", "me.everyone.oculusai.OculusAI", "2.11.37", "2.11.37"));
+        assertFalse(Updater.obsoleteJar("OculusAI", "me.everyone.oculusai.OculusAI", "2.11.38", "2.11.37"));
+        assertFalse(Updater.obsoleteJar("OculusAI", "me.everyone.oculusai.OculusAI", null, "2.11.37"));
+    }
 
     @Test
     @DisplayName("a higher version is newer, component by component")

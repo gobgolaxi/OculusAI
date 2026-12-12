@@ -66,6 +66,7 @@ public final class Updater implements Service {
 
     @Override
     public void enable() {
+        cleanupOldJars();
         if (!plugin.config().updateEnabled()) {
             return;
         }
@@ -214,6 +215,9 @@ public final class Updater implements Service {
                 }
                 fresh.onLoad();
                 pm.enablePlugin(fresh);
+                if (!fresh.isEnabled()) {
+                    throw new IllegalStateException("Updated plugin did not enable; keeping the old JAR");
+                }
 
                 // 5b. Rebind any cached Brigadier PluginCommand wrappers to the new live plugin instance
                 rebindOldCommands(oldCommands, fresh);
@@ -259,6 +263,45 @@ public final class Updater implements Service {
                 }
             }
         });
+    }
+
+    private void cleanupOldJars() {
+        Path current = plugin.pluginJar();
+        if (current == null || !plugin.isEnabled()) return;
+        Path directory = current.toAbsolutePath().normalize().getParent();
+        if (directory == null) return;
+        try (var files = Files.list(directory)) {
+            for (Path candidate : files.filter(p -> p.getFileName().toString().endsWith(".jar")).toList()) {
+                if (Files.isSymbolicLink(candidate) || Files.isSameFile(current, candidate)) continue;
+                try (var zip = new java.util.zip.ZipFile(candidate.toFile())) {
+                    var entry = zip.getEntry("plugin.yml");
+                    if (entry == null) continue;
+                    var config = new org.bukkit.configuration.file.YamlConfiguration();
+                    try (var reader = new java.io.InputStreamReader(zip.getInputStream(entry),
+                            java.nio.charset.StandardCharsets.UTF_8)) {
+                        config.load(reader);
+                    }
+                    if (!obsoleteJar(config.getString("name"), config.getString("main"),
+                            config.getString("version"), plugin.buildVersion())) continue;
+                } catch (Exception unreadable) {
+                    continue;
+                }
+                try {
+                    Files.delete(candidate);
+                    plugin.getLogger().info("Removed obsolete plugin JAR: " + candidate.getFileName());
+                } catch (IOException locked) {
+                    plugin.getLogger().warning("Could not remove obsolete JAR " + candidate.getFileName()
+                            + "; remove it after stopping the server: " + locked.getMessage());
+                }
+            }
+        } catch (IOException failure) {
+            plugin.getLogger().warning("Could not scan old plugin JARs: " + failure.getMessage());
+        }
+    }
+
+    static boolean obsoleteJar(String name, String main, String version, String current) {
+        return "OculusAI".equals(name) && "me.everyone.oculusai.OculusAI".equals(main)
+                && version != null && current != null && newer(current, version);
     }
 
     private static Path resolvePluginsDir(Server server, Path currentJar) {

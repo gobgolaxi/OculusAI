@@ -62,11 +62,11 @@ public final class Config implements Service {
     private String punishmentBroadcast = "";
     private long punishmentCooldownMs = 60_000L;
     private boolean punishmentSkipWhileRecording = true;
-    private boolean punishmentStrip = false;
+    private boolean punishmentStrip = true;
     private int punishmentBanAfter = 0;
     private String punishmentBanCommand = "";
     private String punishmentKickMessage = DEFAULT_KICK_MESSAGE;
-    private String punishmentAnimation = Animations.DEFAULT;
+    private String punishmentAnimation = Animations.RANDOM;
 
     private int progressSeconds = 15;
     private int monitorPvpSeconds = 5;
@@ -199,13 +199,13 @@ public final class Config implements Service {
                 config.getLong("punishment.cooldown-ms", 60_000L));
         punishmentSkipWhileRecording =
                 config.getBoolean("punishment.skip-while-recording", true);
-        punishmentStrip = config.getBoolean("punishment.strip", false);
+        punishmentStrip = config.getBoolean("punishment.strip", true);
         punishmentBanAfter = Math.max(0, config.getInt("punishment.ban-after", 0));
         punishmentBanCommand = config.getString("punishment.ban-command", "");
         String kickMessage = config.getString("punishment.kick-message", DEFAULT_KICK_MESSAGE);
         punishmentKickMessage = kickMessage.isBlank() || kickMessage.trim().equals("Cheat detected")
                 ? DEFAULT_KICK_MESSAGE : kickMessage;
-        punishmentAnimation = Animations.normalise(config.getString("punishment.animation", Animations.DEFAULT));
+        punishmentAnimation = Animations.normalise(config.getString("punishment.animation", Animations.RANDOM));
 
         progressSeconds = config.getInt("recording.progress-seconds", 15);
         monitorPvpSeconds = Math.max(1, config.getInt("monitor.pvp-seconds", 5));

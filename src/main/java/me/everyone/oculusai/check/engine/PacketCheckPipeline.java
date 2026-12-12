@@ -121,7 +121,9 @@ public final class PacketCheckPipeline implements Service, Listener {
 
         tickTask = plugin.ticks().every(1L, () -> {
             long tick = tickCounter.incrementAndGet();
-            sampleEnvironments();
+            if (plugin.config().analysisEnabled() && plugin.config().checksEnabled()) {
+                sampleEnvironments();
+            }
             tickActiveLocks();
             if (tick % 200L == 0L) {
                 violations.decayIdle(VL_DECAY_IDLE_MS);
@@ -272,7 +274,7 @@ public final class PacketCheckPipeline implements Service, Listener {
     private void sampleEnvironments() {
         for (Player player : plugin.getServer().getOnlinePlayers()) {
             PlayerData data = plugin.data().get(player);
-            if (data == null) {
+            if (data == null || plugin.bypass().isBypassed(player)) {
                 continue;
             }
             if (plugin.platform().folia()) {
@@ -290,9 +292,14 @@ public final class PacketCheckPipeline implements Service, Listener {
     }
 
     private void sampleEnvironment(Player player, CheckState state, boolean advanceTick) {
-        Location serverPosition = player.getLocation();
-        Location position = state.movementPosition(serverPosition.getWorld());
+        Location position = state.movementPosition(player.getWorld());
         if (position == null) return;
+        long tick = tickCounter.get();
+        EnvironmentSnapshot cached = state.environmentAt(position, tick);
+        if (cached != null) {
+            if (advanceTick) state.updateEnvironment(cached);
+            return;
+        }
         // Folia may only inspect chunks owned by this thread. Never load a chunk
         // merely because an untrusted movement packet named its coordinates.
         for (int bx = (int) Math.floor(position.getX() - .55D) >> 4; bx <= (int) Math.floor(position.getX() + .55D) >> 4; bx++)
@@ -302,7 +309,7 @@ public final class PacketCheckPipeline implements Service, Listener {
         }
         EnvironmentSnapshot snapshot = WorldProbe.sample(player, position);
         if (advanceTick) state.updateEnvironment(snapshot);
-        state.updateEnvironment(snapshot, position, System.nanoTime());
+        state.recordEnvironmentProbe(snapshot, position, System.nanoTime(), tick);
     }
 
     private void tickActiveLocks() {

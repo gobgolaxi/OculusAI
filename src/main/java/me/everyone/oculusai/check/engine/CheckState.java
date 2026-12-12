@@ -108,6 +108,7 @@ public final class CheckState {
     private volatile EnvironmentSnapshot environment = EnvironmentSnapshot.DEFAULT;
     private Location environmentPosition;
     private long environmentNanos;
+    private long environmentProbeTick = Long.MIN_VALUE;
 
     public synchronized Location movementPosition(org.bukkit.World world) {
         return initialized ? new Location(world, x, y, z) : null;
@@ -117,6 +118,17 @@ public final class CheckState {
         this.environment = snapshot;
         environmentPosition = position == null ? null : position.clone();
         environmentNanos = nanos;
+        environmentProbeTick = Long.MIN_VALUE;
+    }
+
+    synchronized EnvironmentSnapshot environmentAt(Location position, long tick) {
+        return environmentProbeTick == tick && position.equals(environmentPosition) ? environment : null;
+    }
+
+    synchronized void recordEnvironmentProbe(EnvironmentSnapshot snapshot, Location position,
+                                             long nanos, long tick) {
+        updateEnvironment(snapshot, position, nanos);
+        environmentProbeTick = tick;
     }
 
     public synchronized boolean environmentMatches(Location position, long now) {
@@ -485,6 +497,8 @@ public final class CheckState {
     }
 
     public synchronized void markTeleport(Location to) {
+        environmentProbeTick = Long.MIN_VALUE;
+        environmentPosition = null;
         if (pendingSetbackConfirms > 0) {
             pendingSetbackConfirms--;
             return;

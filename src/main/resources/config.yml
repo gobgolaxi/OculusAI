@@ -50,13 +50,13 @@ punishment:
   enabled: true
   time-for-suspicion: 300
   command: ""
-  strip: false
+  strip: true
   kick-message: "[oculusai.space] You are suspected of using cheats. If you believe this is a mistake, please contact a server administrator."
   broadcast: "<white>%player% <gray>наказан <dark_gray>[<accent>%buffer%<dark_gray>]"
   cooldown-ms: 60000
   ban-after: 0
   ban-command: ""
-  animation: ascend
+  animation: random
   skip-while-recording: true
 
 recording:

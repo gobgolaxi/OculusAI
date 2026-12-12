@@ -172,7 +172,7 @@ public final class Alerts implements Service {
         send(message, true);
         String noted = flag == null ? detail : "[" + flag + "] " + detail;
         plugin.history().note(data.uuid(), data.name(), "check-" + check.id(), noted);
-        plugin.getLogger().warning((test ? "Test check " : "Check ") + check.id()
+        plugin.getLogger().fine((test ? "Test check " : "Check ") + check.id()
                 + " failed for " + data.name() + ": " + noted);
         String eventDetail = (test ? "[TEST] " : "") + Msg.strip(checkName)
                 + (visibleDetail.isBlank() ? "" : " | " + visibleDetail);

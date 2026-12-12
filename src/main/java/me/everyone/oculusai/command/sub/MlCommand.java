@@ -39,7 +39,9 @@ public final class MlCommand extends SubCommand {
                 reply(sender, "<white>Usage: <accent>/ai ml data add|collect|stop|rem|list");
                 reply(sender, "<white>Dataset: <accent>/ai ml datatype all|aim|trigger|crystal|sentinel");
             }
-            reply(sender, "<white>Model: <accent>/ai ml change [model]");
+            if (canChangeModel(sender)) {
+                reply(sender, "<white>Model: <accent>/ai ml change [model]");
+            }
             return;
         }
         String action = args[0].toLowerCase(Locale.ROOT);
@@ -97,7 +99,7 @@ public final class MlCommand extends SubCommand {
             }
             return;
         }
-        reply(sender, "<white>Usage: <accent>/ai ml data|datatype|change");
+        reply(sender, "<white>Usage: <accent>/ai ml data|datatype" + (canChangeModel(sender) ? "|change" : ""));
     }
 
     private boolean canUseDatasets(CommandSender sender) {
@@ -110,13 +112,16 @@ public final class MlCommand extends SubCommand {
                 || sender.hasPermission("oculusai.data");
     }
 
+    private boolean canChangeModel(CommandSender sender) {
+        return sender instanceof ConsoleCommandSender || sender.hasPermission("oculusai.admin");
+    }
+
     private void changeModel(CommandSender sender, String[] args) {
-        List<ModelChoice> choices = plugin.api().allowedModels();
-        if (args.length == 1 && !(sender instanceof ConsoleCommandSender)
-                && !sender.hasPermission("oculusai.command")) {
+        if (!canChangeModel(sender)) {
             replyKey(sender, "command.no-permission");
             return;
         }
+        List<ModelChoice> choices = plugin.api().allowedModels();
         if (args.length == 1) {
             for (ModelChoice choice : choices) {
                 if (!choice.command().equalsIgnoreCase(args[0])) {
@@ -151,8 +156,10 @@ public final class MlCommand extends SubCommand {
     @Override
     public List<String> complete(CommandSender sender, String[] args) {
         if (args.length == 1) {
-            return filter(canUseDatasets(sender) ? List.of("data", "datatype", "change")
-                    : List.of("change"), args[0]);
+            Set<String> actions = new LinkedHashSet<>();
+            if (canUseDatasets(sender)) actions.addAll(List.of("data", "datatype"));
+            if (canChangeModel(sender)) actions.add("change");
+            return filter(List.copyOf(actions), args[0]);
         }
         if (args.length < 2) {
             return List.of();
@@ -160,7 +167,7 @@ public final class MlCommand extends SubCommand {
 
         String action = args[0].toLowerCase(Locale.ROOT);
         if (action.equals("change")) {
-            return args.length == 2
+            return canChangeModel(sender) && args.length == 2
                     ? filter(plugin.api().allowedModels().stream().map(ModelChoice::command).toList(), args[1])
                     : List.of();
         }

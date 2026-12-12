@@ -153,6 +153,7 @@ public final class Updater implements Service {
         }
         try {
             executor.execute(() -> {
+                cleanupOldJars();
                 Path stagedJar = download(url, digest);
                 if (stagedJar != null) {
                     staged.set(newest);
@@ -206,7 +207,6 @@ public final class Updater implements Service {
                     targetPath = pluginsDir.resolve("OculusAI-" + newest + "-live.jar");
                 }
                 Files.copy(stagedJar, targetPath, StandardCopyOption.REPLACE_EXISTING);
-                Files.deleteIfExists(stagedJar);
 
                 // 5. Load & enable the new plugin JAR live
                 Plugin fresh = pm.loadPlugin(targetPath.toFile());
@@ -241,14 +241,11 @@ public final class Updater implements Service {
                     } catch (IOException ignored) {
                     }
                 }
+                cleanupOldJars(targetPath, pluginsDir, newest, log);
                 try {
-                    if (!currentJar.toAbsolutePath().normalize().equals(targetPath.toAbsolutePath().normalize())
-                            && currentJar.getParent() != null
-                            && currentJar.getParent().toAbsolutePath().normalize().equals(pluginsDir.toAbsolutePath().normalize())) {
-                        Files.deleteIfExists(currentJar);
-                    }
-                } catch (IOException locked) {
-                    currentJar.toFile().deleteOnExit();
+                    Files.deleteIfExists(stagedJar);
+                } catch (IOException failure) {
+                    log.warning("[OculusAI] Could not clear staged update: " + failure.getMessage());
                 }
 
                 log.info("[OculusAI] Auto-updated and hot-reloaded to v" + newest + " live without restart.");
@@ -268,7 +265,11 @@ public final class Updater implements Service {
     private void cleanupOldJars() {
         Path current = plugin.pluginJar();
         if (current == null || !plugin.isEnabled()) return;
-        Path directory = current.toAbsolutePath().normalize().getParent();
+        cleanupOldJars(current, resolvePluginsDir(plugin.getServer(), current),
+                plugin.buildVersion(), plugin.getLogger());
+    }
+
+    private static void cleanupOldJars(Path current, Path directory, String version, Logger log) {
         if (directory == null) return;
         try (var files = Files.list(directory)) {
             for (Path candidate : files.filter(p -> p.getFileName().toString().endsWith(".jar")).toList()) {
@@ -282,20 +283,20 @@ public final class Updater implements Service {
                         config.load(reader);
                     }
                     if (!obsoleteJar(config.getString("name"), config.getString("main"),
-                            config.getString("version"), plugin.buildVersion())) continue;
+                            config.getString("version"), version)) continue;
                 } catch (Exception unreadable) {
                     continue;
                 }
                 try {
                     Files.delete(candidate);
-                    plugin.getLogger().info("Removed obsolete plugin JAR: " + candidate.getFileName());
+                    log.info("Removed obsolete plugin JAR: " + candidate.getFileName());
                 } catch (IOException locked) {
-                    plugin.getLogger().warning("Could not remove obsolete JAR " + candidate.getFileName()
+                    log.warning("Could not remove obsolete JAR " + candidate.getFileName()
                             + "; remove it after stopping the server: " + locked.getMessage());
                 }
             }
         } catch (IOException failure) {
-            plugin.getLogger().warning("Could not scan old plugin JARs: " + failure.getMessage());
+            log.warning("Could not scan old plugin JARs: " + failure.getMessage());
         }
     }
 
@@ -672,7 +673,12 @@ public final class Updater implements Service {
                 return null;
             }
 
-            Path destination = folder.resolve(jar.getFileName().toString());
+            Path installJar = resolvePluginsDir(plugin.getServer(), jar).resolve(jar.getFileName());
+            if (!Files.isRegularFile(installJar)) {
+                plugin.getLogger().warning("Could not locate the installed OculusAI JAR for restart staging.");
+                return null;
+            }
+            Path destination = folder.resolve(installJar.getFileName());
             Files.move(temporary, destination, StandardCopyOption.REPLACE_EXISTING);
             temporary = null;
             return destination;

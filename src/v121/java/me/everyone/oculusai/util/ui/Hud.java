@@ -190,6 +190,7 @@ public final class Hud implements Service {
     private final OculusAI plugin;
     private final ProtocolManager protocolManager = ProtocolLibrary.getProtocolManager();
     private final Map<UUID, Map<UUID, Watch>> watching = new ConcurrentHashMap<>();
+    private final Set<UUID> alwaysProbDisabled = ConcurrentHashMap.newKeySet();
     private final Set<UUID> alwaysProbViewers = ConcurrentHashMap.newKeySet();
     private final Map<UUID, Platform.Cancellable> passes = new ConcurrentHashMap<>();
     private final Map<UUID, Long> remountedAt = new ConcurrentHashMap<>();
@@ -230,10 +231,12 @@ public final class Hud implements Service {
         }
         watching.clear();
         alwaysProbViewers.clear();
+        alwaysProbDisabled.clear();
     }
 
     private void loadAlwaysProb() {
         alwaysProbViewers.clear();
+        alwaysProbDisabled.clear();
         Path state = plugin.getDataFolder().toPath().resolve(ALWAYS_PROB_STATE);
         if (!Files.isRegularFile(state)) {
             return;
@@ -245,7 +248,11 @@ public final class Hud implements Service {
                     continue;
                 }
                 try {
-                    alwaysProbViewers.add(UUID.fromString(value));
+                    if (value.startsWith("-")) {
+                        alwaysProbDisabled.add(UUID.fromString(value.substring(1)));
+                    } else {
+                        alwaysProbViewers.add(UUID.fromString(value));
+                    }
                 } catch (IllegalArgumentException notAViewer) {
                 }
             }
@@ -262,6 +269,9 @@ public final class Hud implements Service {
             StringBuilder out = new StringBuilder();
             for (UUID viewer : alwaysProbViewers) {
                 out.append(viewer).append('\n');
+            }
+            for (UUID viewer : alwaysProbDisabled) {
+                out.append('-').append(viewer).append('\n');
             }
             Files.writeString(state, out.toString(), StandardCharsets.UTF_8);
         } catch (IOException failure) {
@@ -298,9 +308,10 @@ public final class Hud implements Service {
     }
 
     public boolean enableAlwaysProb(Player viewer) {
-        if (!viewer.hasPermission("oculusai.alwaysprob")) {
+        if (!canUseAlwaysProb(viewer)) {
             return false;
         }
+        alwaysProbDisabled.remove(viewer.getUniqueId());
         alwaysProbViewers.add(viewer.getUniqueId());
         saveAlwaysProb();
         syncAlwaysProb(viewer);
@@ -308,9 +319,8 @@ public final class Hud implements Service {
     }
 
     public void disableAlwaysProb(Player viewer) {
-        if (!alwaysProbViewers.remove(viewer.getUniqueId())) {
-            return;
-        }
+        alwaysProbViewers.remove(viewer.getUniqueId());
+        alwaysProbDisabled.add(viewer.getUniqueId());
         saveAlwaysProb();
         Map<UUID, Watch> watches = watching.get(viewer.getUniqueId());
         if (watches == null) {
@@ -329,8 +339,19 @@ public final class Hud implements Service {
         }
     }
 
-    public boolean isAlwaysProb(UUID viewer) {
-        return alwaysProbViewers.contains(viewer);
+    private boolean canUseAlwaysProb(Player viewer) {
+        return viewer.hasPermission("oculusai.admin") || viewer.hasPermission("oculusai.alwaysprob");
+    }
+
+    private boolean wantsAlwaysProb(Player viewer) {
+        UUID id = viewer.getUniqueId();
+        return canUseAlwaysProb(viewer) && !alwaysProbDisabled.contains(id)
+                && (alwaysProbViewers.contains(id) || viewer.hasPermission("oculusai.admin"));
+    }
+
+    public boolean isAlwaysProb(UUID id) {
+        Player viewer = plugin.getServer().getPlayer(id);
+        return viewer != null && wantsAlwaysProb(viewer);
     }
 
     private void watch(Player watcher, PlayerData target, boolean compact, boolean permanent) {
@@ -712,17 +733,10 @@ public final class Hud implements Service {
     }
 
     private void syncAlwaysProb() {
-        for (UUID viewerId : alwaysProbViewers) {
-            Player viewer = plugin.getServer().getPlayer(viewerId);
-            if (viewer == null || !viewer.isOnline()) {
-                continue;
+        for (Player viewer : plugin.getServer().getOnlinePlayers()) {
+            if (wantsAlwaysProb(viewer)) {
+                plugin.platform().onEntity(viewer, () -> syncAlwaysProb(viewer));
             }
-            if (!viewer.hasPermission("oculusai.alwaysprob")) {
-                alwaysProbViewers.remove(viewerId);
-                saveAlwaysProb();
-                continue;
-            }
-            plugin.platform().onEntity(viewer, () -> syncAlwaysProb(viewer));
         }
     }
 
@@ -748,7 +762,7 @@ public final class Hud implements Service {
                 }
             });
         }
-        if (alwaysProbViewers.contains(moved)) {
+        if (wantsAlwaysProb(viewer)) {
             plugin.platform().onEntity(viewer, () -> syncAlwaysProb(viewer));
         }
     }
@@ -758,7 +772,7 @@ public final class Hud implements Service {
     }
 
     private void syncAlwaysProb(Player viewer) {
-        if (viewer == null || !viewer.isOnline() || !viewer.hasPermission("oculusai.alwaysprob")) {
+        if (viewer == null || !viewer.isOnline() || !wantsAlwaysProb(viewer)) {
             return;
         }
         Map<UUID, Watch> watches = watching.computeIfAbsent(viewer.getUniqueId(), ignored -> new ConcurrentHashMap<>());

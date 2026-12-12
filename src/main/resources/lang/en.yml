@@ -353,8 +353,8 @@ monitor-cmd:
   empty: "<dark_gray>Nothing yet."
   more: "<dark_gray>+%value% more"
   pvp-none: "<dark_gray>Nobody is fighting right now."
-  feed-on: "<white>Aim and Crystal monitor enabled."
-  feed-off: "<white>Monitor disabled."
+  feed-on: "<white>Monitor on."
+  feed-off: "<white>Monitor off."
 prob:
   started: "<white>Prob enabled for <accent>%player%<white>."
   stopped-target: "<white>Prob disabled for <accent>%player%<white>."

@@ -51,7 +51,7 @@ public final class MonitoringMenu extends Menu {
                                 Map.of("value", Integer.toString(plugin.journal().entries().size()))))),
                 () -> new JournalMenu(plugin, viewer).open());
 
-        boolean allowed = viewer.hasPermission("oculusai.alwaysprob");
+        boolean allowed = (viewer.hasPermission("oculusai.admin") || viewer.hasPermission("oculusai.alwaysprob"));
         boolean alwaysProb = plugin.displays().isAlwaysProb(viewer.getUniqueId());
         ItemStack alwaysProbIcon = item(allowed ? Material.ENDER_EYE : Material.BARRIER,
                 heading(ChatColor.stripColor(plugin.lang().text("dashboard.alwaysprob.name"))),
@@ -85,7 +85,7 @@ public final class MonitoringMenu extends Menu {
     }
 
     private void toggleAlwaysProb() {
-        if (!viewer.hasPermission("oculusai.alwaysprob")) {
+        if (!(viewer.hasPermission("oculusai.admin") || viewer.hasPermission("oculusai.alwaysprob"))) {
             viewer.sendMessage(plugin.config().prefix()
                     + plugin.lang().text("shared.no-permission"));
             return;

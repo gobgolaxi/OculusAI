@@ -89,7 +89,7 @@ dashboard:
     need-data: "<white>Сначала нужны оба лейбла."
     ready: "<white>Готово: <accent>%value%<white> окон"
     hint: "<white>Используются Bukkit permissions и настроенный API key."
-    running: "<white>Идёт обучение..."
+    running: "<white>Обучение..."
     failed: "<white>Обучение не удалось. Проверь API key и лог сервиса."
     done: "<white>Обучено. Точность <accent>%accuracy% <white>на <accent>%samples%<white> окнах."
   datasets:
@@ -363,8 +363,8 @@ monitor-cmd:
   empty: "<dark_gray>Пока пусто."
   more: "<dark_gray>+%value% ещё"
   pvp-none: "<dark_gray>Сейчас никто не дерётся."
-  feed-on: "<white>Монитор Aim и Crystal включён."
-  feed-off: "<white>Монитор выключен."
+  feed-on: "<white>Монитор вкл."
+  feed-off: "<white>Монитор выкл."
 bypass:
   usage: "<white>Использование: <accent>%value%"
   enabled: "<white>Античит выключен для <accent>%player%"

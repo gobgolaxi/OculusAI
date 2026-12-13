@@ -18,7 +18,6 @@ help:
     down: "down"
   command:
     help: "Show this list."
-    journal: "Open the live suspicion journal."
     history: "Browse a player's detection history."
     prob: "Watch a player's live aim reading."
     math: "Show the raw model probability instead of the smoothed one."
@@ -48,8 +47,6 @@ dashboard:
   dummy:
     count: "<white>Spawned: <accent>%value%"
     name: "<white>Sparring dummy"
-  journal:
-    name: "<white>Journal"
   title: "Dashboard"
   service:
     up: "<white>Service up"
@@ -235,14 +232,6 @@ history:
     minutes: "%value%m ago"
     hours: "%value%h ago"
     days: "%value%d ago"
-  sort:
-    name: "<white>Sort"
-    freshness: "<white>by freshness"
-    suspicion: "<white>by suspicion"
-    current: "<white>Now: <accent>%value%"
-    freshness-hint: "<white>Newest readings first."
-    suspicion-hint: "<white>Worst readings on top."
-    click: "<white>Click to switch"
   page:
     name: "<white>Page <accent>%page%<white>/<accent>%pages%"
     range: "<white>Showing <accent>%from%<white>-<accent>%to%<white> of <accent>%total%"
@@ -282,35 +271,6 @@ history:
     falling: "<white>Buffer falling: <accent>-%value%"
     steady: "<white>Buffer unchanged"
     flagged: "<white>Prob above the suspicion threshold <accent>%value%"
-journal:
-  title: "Journal"
-  refresh:
-    name: "<white>Refresh"
-    lore: "<white>Redraw the journal."
-  time:
-    seconds: "%value%s ago"
-    minutes: "%value%m ago"
-    hours: "%value%h ago"
-  status:
-    online: "<white>Status: <accent>online"
-    offline: "<white>Status: offline"
-  entry:
-    last-buffer: "<white>Last buffer: <accent>%value%"
-    peak-buffer: "<white>Peak buffer: <accent>%value%"
-    last-prob: "<white>Last probability: <accent>%value%"
-    windows: "<white>Windows analysed: <accent>%value%"
-    first-seen: "<white>First seen: <accent>%value%"
-    last-seen: "<white>Last seen: <accent>%value%"
-    history: "<white>Prob history:"
-    history-line: "<white>- <accent>%age%<white> | <accent>%probability% <white>| buffer <accent>%buffer%"
-    observe: "<white>Click to spectate in vanish mode"
-    observe-hint: "<white>Sends you into spectator and enables Prob watch."
-    offline: "<white>Player is offline right now."
-  player-offline: "<white>This player is no longer online."
-  observe-started: "<white>Observing <accent>%player%<white> in spectator with Prob enabled."
-  observe-unsupported: "<white>Spectating does not work on Folia: it teleports you onto a player another thread is ticking."
-vanish:
-  gamemode-blocked: "<white>You cannot change gamemode while vanished."
 player-cmd:
   line-online: "<gray>Online: <white>%time%"
   line-client: "<gray>Client: <white>%brand%"
@@ -331,7 +291,6 @@ player-cmd:
   not-in-combat: "<white>Not in combat."
   recording: "<white>Recording: <accent>%value%<white> windows captured."
   buffer-history: "<white>Buffer history:"
-  journal-header: "<gray><st>    <reset> <gold>Journal <gray><st>    "
   peak-buffer: "<white>Peak buffer: <accent>%value%"
   prob-history: "<white>Probability history:"
   no-data: "<white>No data yet — readings only appear while fighting."
@@ -604,8 +563,7 @@ category:
   monitoring:
     title: "Monitoring"
     name: "<white>Monitoring"
-    desc: "<gray>Players, journal and Prob holograms."
-    journal-count: "<white>Journal entries: <accent>%value%"
+    desc: "<gray>Players and Prob holograms."
   protection:
     title: "Protection"
     name: "<white>Protection"

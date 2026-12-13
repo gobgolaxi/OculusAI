@@ -18,7 +18,6 @@ help:
     down: "выключен"
   command:
     help: "Показать этот список."
-    journal: "Открыть журнал подозрений."
     history: "Листать историю детектов игрока."
     prob: "Следить за Prob игрока в реальном времени."
     math: "Показывать чистую вероятность модели вместо сглаженной."
@@ -48,8 +47,6 @@ dashboard:
   dummy:
     count: "<white>Заспавнено: <accent>%value%"
     name: "<white>Манекен"
-  journal:
-    name: "<white>Журнал"
   title: "Dashboard"
   service:
     up: "<white>Сервис работает"
@@ -233,14 +230,6 @@ history:
     minutes: "%value%м назад"
     hours: "%value%ч назад"
     days: "%value%д назад"
-  sort:
-    name: "<white>Сортировка"
-    freshness: "<white>по свежести"
-    suspicion: "<white>по подозрительности"
-    current: "<white>Сейчас: <accent>%value%"
-    freshness-hint: "<white>Новые снятия слева."
-    suspicion-hint: "<white>Самые подозрительные сверху."
-    click: "<white>Нажми, чтобы поменять"
   page:
     name: "<white>Страница <accent>%page%<white>/<accent>%pages%"
     range: "<white>Показано <accent>%from%<white>-<accent>%to%<white> из <accent>%total%"
@@ -280,35 +269,6 @@ history:
     falling: "<white>Буфер падает: <accent>-%value%"
     steady: "<white>Буфер не меняется"
     flagged: "<white>Prob выше порога сомнения <accent>%value%"
-journal:
-  title: "Журнал"
-  refresh:
-    name: "<white>Обновить"
-    lore: "<white>Перерисовать журнал."
-  time:
-    seconds: "%value%с назад"
-    minutes: "%value%м назад"
-    hours: "%value%ч назад"
-  status:
-    online: "<white>Статус: <accent>онлайн"
-    offline: "<white>Статус: оффлайн"
-  entry:
-    last-buffer: "<white>Последний буфер: <accent>%value%"
-    peak-buffer: "<white>Пик буфера: <accent>%value%"
-    last-prob: "<white>Последний Prob: <accent>%value%"
-    windows: "<white>Окон проанализировано: <accent>%value%"
-    first-seen: "<white>Первое попадание: <accent>%value%"
-    last-seen: "<white>Последнее попадание: <accent>%value%"
-    history: "<white>История Prob:"
-    history-line: "<white>- <accent>%age%<white> | <accent>%probability% <white>| буфер <accent>%buffer%"
-    observe: "<white>Нажми, чтобы войти в скрытый спект"
-    observe-hint: "<white>Переводит в spectator и включает Prob watch."
-    offline: "<white>Игрок сейчас оффлайн."
-  player-offline: "<white>Этот игрок уже не в сети."
-  observe-started: "<white>Теперь наблюдаешь за <accent>%player%<white> с включённым Prob."
-  observe-unsupported: "<white>Слежка не работает на Folia: она телепортирует тебя к игроку, которого тикает другой поток."
-vanish:
-  gamemode-blocked: "<white>Нельзя менять gamemode во время скрытого наблюдения."
 player-cmd:
   line-online: "<gray>В сети: <white>%time%"
   line-client: "<gray>Клиент: <white>%brand%"
@@ -329,7 +289,6 @@ player-cmd:
   not-in-combat: "<white>Не в бою."
   recording: "<white>Запись: <accent>%value%<white> окон записано."
   buffer-history: "<white>История буфера:"
-  journal-header: "<accent>Журнал"
   peak-buffer: "<white>Пик буфера: <accent>%value%"
   prob-history: "<white>История вероятностей:"
   no-data: "<white>Данных пока нет — readings появляются только во время боя."
@@ -602,8 +561,7 @@ category:
   monitoring:
     title: "Наблюдение"
     name: "<white>Наблюдение"
-    desc: "<gray>Игроки, журнал и голограммы Prob."
-    journal-count: "<white>Записей в журнале: <accent>%value%"
+    desc: "<gray>Игроки и голограммы Prob."
   protection:
     title: "Защита"
     name: "<white>Защита"

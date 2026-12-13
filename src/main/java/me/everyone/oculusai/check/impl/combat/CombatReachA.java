@@ -17,7 +17,6 @@ import me.everyone.oculusai.util.player.PlayerData;
 import org.bukkit.GameMode;
 import org.bukkit.entity.Entity;
 import org.bukkit.entity.Player;
-import org.bukkit.event.entity.EntityDamageByEntityEvent;
 import org.bukkit.event.entity.EntityDamageEvent.DamageCause;
 
 /**
@@ -107,23 +106,6 @@ public final class CombatReachA extends PacketCheck {
 
         reward(data, tracker);
         return null;
-    }
-
-    public void enforce(EntityDamageByEntityEvent event) {
-        if (event.getCause() != DamageCause.ENTITY_ATTACK) {
-            return;
-        }
-        if (!(event.getDamager() instanceof Player attacker) || attacker.getGameMode() == GameMode.CREATIVE) {
-            return;
-        }
-        double limit = baseReach(attacker) + (attacker.isSprinting() ? SPRINT_SLACK : 0.0D)
-                + Math.min(MAX_PING_SLACK, Math.max(0, safePing(attacker)) * 0.0025D);
-        if (!attacker.getWorld().equals(event.getEntity().getWorld())
-                || compensatedDistance(attacker.getEyeLocation(), event.getEntity().getBoundingBox(),
-                    plugin.tracker().recent(event.getEntity().getEntityId()),
-                    System.currentTimeMillis(), safePing(attacker)) > limit) {
-            event.setCancelled(true);
-        }
     }
 
     static double compensatedDistance(Location eye, BoundingBox current,

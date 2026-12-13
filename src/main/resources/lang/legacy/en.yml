@@ -265,9 +265,6 @@ dashboard:
     - '<gray>Spawned: <white>%value%'
     name:
     - <aqua>Sparring dummy
-  journal:
-    name:
-    - <gold>Journal
   kickanim:
     current:
     - '<gray>Current: <white>%value%'
@@ -482,17 +479,6 @@ history:
     - <white>Prob %probability% <dark_gray>| <white>Buffer %buffer%
     time:
     - '<gray>When: <white>%value%'
-  sort:
-    click:
-    - <yellow>Click to switch
-    current:
-    - '<gray>Now: <white>%value%'
-    freshness-hint:
-    - <dark_gray>Newest readings first.
-    name:
-    - <aqua>Sort
-    suspicion-hint:
-    - <dark_gray>Worst readings on top.
   status:
     offline:
     - '<gray>Status: <dark_gray>offline'
@@ -519,44 +505,6 @@ history:
   - History <dark_gray>%player%
   unknown-player:
   - <red>No stored history for <white>%player%<red>.
-journal:
-  entry:
-    first-seen:
-    - '<gray>First seen: <white>%value%'
-    history:
-    - '<gold>Prob history:'
-    history-line:
-    - <dark_gray>- <gray>%age% <dark_gray>| <white>%probability% <dark_gray>| <gray>buffer <white>%buffer%
-    last-buffer:
-    - '<gray>Last buffer: <white>%value%'
-    last-prob:
-    - '<gray>Last probability: <white>%value%'
-    last-seen:
-    - '<gray>Last seen: <white>%value%'
-    observe:
-    - <yellow>Click to spectate in vanish mode
-    observe-hint:
-    - <dark_gray>Sends you into spectator and enables Prob watch.
-    offline:
-    - <dark_gray>Player is offline right now.
-    peak-buffer:
-    - '<gray>Peak buffer: <white>%value%'
-    windows:
-    - '<gray>Windows analysed: <white>%value%'
-  observe-started:
-  - <gray>Observing <white>%player%<gray> in spectator with Prob enabled.
-  observe-unsupported:
-  - '<red>Spectating does not work on Folia: it teleports you onto a player another thread is ticking.'
-  player-offline:
-  - <red>This player is no longer online.
-  refresh:
-    lore:
-    - <gray>Redraw the journal.
-  status:
-    offline:
-    - '<gray>Status: <dark_gray>offline'
-    online:
-    - '<gray>Status: <green>online'
 manual:
   banned:
   - '<gray>Banned <white>%player%<gray>: <white>%reason%'
@@ -734,8 +682,6 @@ settings:
     - '<gray>State: <red>off'
     enabled:
     - '<gray>State: <green>on'
-    hint:
-    - <gray>Master switch for the model and checks.
     name:
     - <aqua>Analysis
   back:
@@ -830,6 +776,3 @@ update:
   - <green>Version %version% is downloaded<gray> — it is applied on the next restart.
   unknown-build:
   - '<red>This jar was not built by Gradle: there is no version to compare.'
-vanish:
-  gamemode-blocked:
-  - <red>You cannot change gamemode while vanished.

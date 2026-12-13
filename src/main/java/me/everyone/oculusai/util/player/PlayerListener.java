@@ -3,7 +3,6 @@ package me.everyone.oculusai.util.player;
 import java.util.Locale;
 import me.everyone.oculusai.OculusAI;
 import me.everyone.oculusai.util.player.PlayerData;
-import org.bukkit.GameMode;
 import org.bukkit.entity.Player;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.EventPriority;

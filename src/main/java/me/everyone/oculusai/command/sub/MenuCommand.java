@@ -10,7 +10,7 @@ import org.bukkit.entity.Player;
 public final class MenuCommand extends SubCommand {
     public MenuCommand(OculusAI plugin) {
         super(plugin, "menu", List.of(), "oculusai.menu",
-                "/oai menu [dashboard|journal|checks|settings|sessions]",
+                "/oai menu [dashboard|checks|settings|sessions]",
                 "Open a menu.", true);
     }
 
@@ -23,7 +23,7 @@ public final class MenuCommand extends SubCommand {
             case "checks" -> plugin.menus().openChecks(player);
             case "settings" -> plugin.menus().openSettings(player);
             case "sessions" -> plugin.menus().openSessions(player);
-            default -> reply(sender, "<white>Unknown menu. Use <accent>dashboard, journal, checks, settings<white> or <accent>sessions<white>.");
+            default -> reply(sender, "<white>Unknown menu. Use <accent>dashboard, checks, settings<white> or <accent>sessions<white>.");
         }
     }
 }

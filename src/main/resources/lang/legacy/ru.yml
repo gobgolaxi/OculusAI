@@ -265,9 +265,6 @@ dashboard:
     - '<gray>Заспавнено: <white>%value%'
     name:
     - <aqua>Манекен
-  journal:
-    name:
-    - <gold>Журнал
   kickanim:
     current:
     - '<gray>Текущая: <white>%value%'
@@ -482,17 +479,6 @@ history:
     - <white>Prob %probability% <dark_gray>| <white>Буфер %buffer%
     time:
     - '<gray>Когда: <white>%value%'
-  sort:
-    click:
-    - <yellow>Нажми, чтобы поменять
-    current:
-    - '<gray>Сейчас: <white>%value%'
-    freshness-hint:
-    - <dark_gray>Новые снятия слева.
-    name:
-    - <aqua>Сортировка
-    suspicion-hint:
-    - <dark_gray>Самые подозрительные сверху.
   status:
     offline:
     - '<gray>Статус: <dark_gray>оффлайн'
@@ -519,44 +505,6 @@ history:
   - История <dark_gray>%player%
   unknown-player:
   - <red>Истории для <white>%player%<red> не сохранено.
-journal:
-  entry:
-    first-seen:
-    - '<gray>Первое попадание: <white>%value%'
-    history:
-    - '<gold>История Prob:'
-    history-line:
-    - <dark_gray>- <gray>%age% <dark_gray>| <white>%probability% <dark_gray>| <gray>буфер <white>%buffer%
-    last-buffer:
-    - '<gray>Последний буфер: <white>%value%'
-    last-prob:
-    - '<gray>Последний Prob: <white>%value%'
-    last-seen:
-    - '<gray>Последнее попадание: <white>%value%'
-    observe:
-    - <yellow>Нажми, чтобы войти в скрытый спект
-    observe-hint:
-    - <dark_gray>Переводит в spectator и включает Prob watch.
-    offline:
-    - <dark_gray>Игрок сейчас оффлайн.
-    peak-buffer:
-    - '<gray>Пик буфера: <white>%value%'
-    windows:
-    - '<gray>Окон проанализировано: <white>%value%'
-  observe-started:
-  - <gray>Теперь наблюдаешь за <white>%player%<gray> с включённым Prob.
-  observe-unsupported:
-  - '<red>Слежка не работает на Folia: она телепортирует тебя к игроку, которого тикает другой поток.'
-  player-offline:
-  - <red>Этот игрок уже не в сети.
-  refresh:
-    lore:
-    - <gray>Перерисовать журнал.
-  status:
-    offline:
-    - '<gray>Статус: <dark_gray>оффлайн'
-    online:
-    - '<gray>Статус: <green>онлайн'
 manual:
   banned:
   - '<gray>Забанен <white>%player%<gray>: <white>%reason%'
@@ -730,8 +678,6 @@ settings:
     - '<gray>Состояние: <red>выключен'
     enabled:
     - '<gray>Состояние: <green>включён'
-    hint:
-    - <gray>Главный выключатель модели и проверок.
     name:
     - <aqua>Анализ
   back:
@@ -826,6 +772,3 @@ update:
   - <green>Версия %version% скачана<gray> — применится после рестарта сервера.
   unknown-build:
   - '<red>Этот jar собран не через Gradle: версию не с чем сравнить.'
-vanish:
-  gamemode-blocked:
-  - <red>Нельзя менять gamemode во время скрытого наблюдения.

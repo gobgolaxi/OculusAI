@@ -1,0 +1,243 @@
+package me.everyone.oculusai.command.sub;
+
+import java.time.Instant;
+import java.time.ZoneId;
+import java.time.format.DateTimeFormatter;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.List;
+import java.util.Locale;
+import me.everyone.oculusai.OculusAI;
+import me.everyone.oculusai.command.SubCommand;
+import me.everyone.oculusai.util.core.Msg;
+import me.everyone.oculusai.util.player.PlayerData;
+import me.everyone.oculusai.util.storage.ModNotesStore.NoteEntry;
+import org.bukkit.Bukkit;
+import org.bukkit.command.CommandSender;
+import org.bukkit.entity.Player;
+
+public final class ModCommand extends SubCommand {
+
+    private static final DateTimeFormatter TIME_FMT =
+            DateTimeFormatter.ofPattern("dd.MM HH:mm").withZone(ZoneId.systemDefault());
+
+    public ModCommand(OculusAI plugin) {
+        super(plugin, "mod", List.of("m"), "oculusai.mod",
+                "/ai mod <top|spec|note>", "Moderator toolkit (suspects, spectate, notes).", false);
+    }
+
+    @Override
+    public void execute(CommandSender sender, String[] args) {
+        if (args.length == 0) {
+            sendUsage(sender);
+            return;
+        }
+        String action = args[0].toLowerCase(Locale.ROOT);
+        String[] rest = Arrays.copyOfRange(args, 1, args.length);
+        switch (action) {
+            case "top" -> handleTop(sender, rest);
+            case "spec", "watch" -> handleSpec(sender, rest);
+            case "note", "notes" -> handleNote(sender, rest);
+            default -> sendUsage(sender);
+        }
+    }
+
+    private void sendUsage(CommandSender sender) {
+        reply(sender, "<white>Модерация:");
+        reply(sender, "<accent>/ai mod top [N] <gray>— топ подозрительных игроков");
+        reply(sender, "<accent>/ai mod spec [ник] <gray>— наблюдение (BossBar + хотбар)");
+        reply(sender, "<accent>/ai mod note <ник> <текст> <gray>— сохранить заметку");
+        reply(sender, "<accent>/ai mod note list [ник] <gray>— список заметок");
+    }
+
+    private void handleTop(CommandSender sender, String[] args) {
+        int limit = 10;
+        if (args.length >= 1) {
+            try {
+                limit = Math.max(1, Math.min(25, Integer.parseInt(args[0])));
+            } catch (NumberFormatException ignored) {
+            }
+        }
+        var exclude = sender instanceof Player p ? p.getUniqueId() : null;
+        List<PlayerData> top = plugin.mod().topSuspects(limit, exclude);
+        if (top.isEmpty()) {
+            reply(sender, "<gray>Нет активных игроков для отображения.");
+            return;
+        }
+        reply(sender, "<white>Топ подозрительных игроков (" + top.size() + "):");
+        double maxBuf = Math.max(1.0, plugin.config().bufferMax());
+        for (int i = 0; i < top.size(); i++) {
+            PlayerData d = top.get(i);
+            String score = d.windowsAnalysed() > 0
+                    ? Msg.probability(d.displayProbability(!plugin.detection().mathEnabled()))
+                    : "—";
+            String buf = Msg.round(d.buffer(), 1) + "/" + Msg.round(maxBuf, 0);
+            var sent = d.sentinelVerdict();
+            String sentTag = sent != null ? " <dark_gray>| <gray>Sentinel: <white>" + sent.label() : "";
+            String line = "<gray>" + (i + 1) + ". <white><b>" + d.name() + "</b>"
+                    + " <dark_gray>| <gray>Score: <accent>" + score
+                    + " <dark_gray>| <gray>Buf: <yellow>" + buf
+                    + sentTag
+                    + " <click:run_command:'/ai mod spec " + d.name() + "'><hover:show_text:'Наблюдать'><green>[Спек]</hover></click>"
+                    + " <click:run_command:'/ai player " + d.name() + "'><hover:show_text:'Профиль'><aqua>[Профиль]</hover></click>";
+            sendRaw(sender, line);
+        }
+    }
+
+    private void handleSpec(CommandSender sender, String[] args) {
+        if (!(sender instanceof Player mod)) {
+            replyKey(sender, "command.players-only");
+            return;
+        }
+        if (args.length == 0) {
+            if (plugin.mod().isSpectating(mod.getUniqueId())) {
+                plugin.mod().stopSpec(mod, true);
+                return;
+            }
+            List<PlayerData> top = plugin.mod().topSuspects(1, mod.getUniqueId());
+            if (top.isEmpty()) {
+                reply(sender, "<gray>Нет других игроков онлайн для наблюдения.");
+                return;
+            }
+            Player target = top.get(0).player();
+            plugin.mod().startSpec(mod, target);
+            reply(sender, "<white>Наблюдение за <accent>" + target.getName()
+                    + "<white>. Хотбар активен (ПКМ по слотам).");
+            return;
+        }
+        if (args[0].equalsIgnoreCase("off") || args[0].equalsIgnoreCase("exit") || args[0].equalsIgnoreCase("stop")) {
+            if (!plugin.mod().stopSpec(mod, true)) {
+                reply(sender, "<gray>Вы не находитесь в режиме наблюдения.");
+            }
+            return;
+        }
+        Player target = Bukkit.getPlayerExact(args[0]);
+        if (target == null) {
+            PlayerData byName = plugin.data().byName(args[0]);
+            target = byName != null ? byName.player() : null;
+        }
+        if (target == null || !target.isOnline()) {
+            replyKey(sender, "shared.player-offline");
+            return;
+        }
+        if (target.getUniqueId().equals(mod.getUniqueId())) {
+            reply(sender, "<gray>Нельзя наблюдать за самим собой.");
+            return;
+        }
+        plugin.mod().startSpec(mod, target);
+        reply(sender, "<white>Наблюдение за <accent>" + target.getName()
+                + "<white>. Хотбар активен (ПКМ по слотам).");
+    }
+
+    private void handleNote(CommandSender sender, String[] args) {
+        if (args.length == 0) {
+            reply(sender, "<white>Использование: <accent>/ai mod note <ник> <текст> <gray>| <accent>/ai mod note list [ник]");
+            return;
+        }
+        if (args[0].equalsIgnoreCase("list")) {
+            String targetFilter = args.length >= 2 ? args[1] : null;
+            List<NoteEntry> list = targetFilter == null
+                    ? plugin.modNotes().listAll(15)
+                    : plugin.modNotes().forTarget(targetFilter, 15);
+            if (list.isEmpty()) {
+                reply(sender, targetFilter == null
+                        ? "<gray>Заметок пока нет."
+                        : "<gray>Для игрока <white>" + targetFilter + "<gray> заметок нет.");
+                return;
+            }
+            reply(sender, targetFilter == null
+                    ? "<white>Последние заметки (" + list.size() + " из " + plugin.modNotes().count() + "):"
+                    : "<white>Заметки по <accent>" + targetFilter + "<white> (" + list.size() + "):");
+            for (NoteEntry n : list) {
+                String ts = TIME_FMT.format(Instant.ofEpochMilli(n.createdAt()));
+                String meta = n.score() > 0
+                        ? String.format(" <dark_gray>[%.0f%% / %.1f]", n.score() * 100.0, n.buffer())
+                        : "";
+                sendRaw(sender, "<dark_gray>[" + ts + "] <accent>" + n.target()
+                        + " <gray>(" + n.author() + "): <white>" + n.text() + meta);
+            }
+            return;
+        }
+        if (args[0].equalsIgnoreCase("clear") && args.length >= 2) {
+            int removed = plugin.modNotes().clearTarget(args[1]);
+            reply(sender, removed > 0
+                    ? "<white>Удалено заметок для <accent>" + args[1] + "<white>: " + removed
+                    : "<gray>Заметок для <white>" + args[1] + "<gray> не найдено.");
+            return;
+        }
+        if (args.length < 2) {
+            reply(sender, "<white>Использование: <accent>/ai mod note <ник> <текст>");
+            return;
+        }
+        String targetName = args[0];
+        String text = String.join(" ", Arrays.copyOfRange(args, 1, args.length)).trim();
+        if (text.isEmpty()) {
+            reply(sender, "<gray>Текст заметки не может быть пустым.");
+            return;
+        }
+        PlayerData td = plugin.data().byName(targetName);
+        String resolvedName = td != null ? td.name() : targetName;
+        String uuid = td != null ? td.uuid().toString() : "";
+        double score = (td != null && td.windowsAnalysed() > 0)
+                ? td.displayProbability(!plugin.detection().mathEnabled())
+                : 0.0;
+        double buf = td != null ? td.buffer() : 0.0;
+        String sent = (td != null && td.sentinelVerdict() != null) ? td.sentinelVerdict().label() : "";
+        plugin.modNotes().add(resolvedName, uuid, sender.getName(), text, score, buf, sent);
+        reply(sender, "<white>Заметка для <accent>" + resolvedName + "<white> сохранена: <gray>" + text);
+    }
+
+    @Override
+    public List<String> complete(CommandSender sender, String[] args) {
+        if (args.length == 1) {
+            return filter(List.of("top", "spec", "note"), args[0]);
+        }
+        String action = args[0].toLowerCase(Locale.ROOT);
+        if (args.length == 2) {
+            if (action.equals("spec")) {
+                List<String> opts = new ArrayList<>();
+                opts.add("off");
+                for (Player p : Bukkit.getOnlinePlayers()) {
+                    opts.add(p.getName());
+                }
+                return filter(opts, args[1]);
+            }
+            if (action.equals("note")) {
+                List<String> opts = new ArrayList<>();
+                opts.add("list");
+                opts.add("clear");
+                for (Player p : Bukkit.getOnlinePlayers()) {
+                    opts.add(p.getName());
+                }
+                return filter(opts, args[1]);
+            }
+            if (action.equals("top")) {
+                return filter(List.of("5", "10", "15"), args[1]);
+            }
+        }
+        if (args.length == 3 && action.equals("note")
+                && (args[1].equalsIgnoreCase("list") || args[1].equalsIgnoreCase("clear"))) {
+            List<String> names = new ArrayList<>();
+            for (Player p : Bukkit.getOnlinePlayers()) {
+                names.add(p.getName());
+            }
+            return filter(names, args[2]);
+        }
+        return List.of();
+    }
+
+    private void sendRaw(CommandSender sender, String line) {
+        sender.sendMessage(Msg.parse(accented(line)));
+    }
+
+    private static List<String> filter(List<String> options, String prefix) {
+        String lower = prefix == null ? "" : prefix.toLowerCase(Locale.ROOT);
+        List<String> out = new ArrayList<>();
+        for (String opt : options) {
+            if (opt.toLowerCase(Locale.ROOT).startsWith(lower)) {
+                out.add(opt);
+            }
+        }
+        return out;
+    }
+}

@@ -14,6 +14,7 @@ import me.everyone.oculusai.command.sub.ConnectCommand;
 import me.everyone.oculusai.command.sub.MlCommand;
 import me.everyone.oculusai.command.sub.HistoryCommand;
 import me.everyone.oculusai.command.sub.MenuCommand;
+import me.everyone.oculusai.command.sub.ModCommand;
 import me.everyone.oculusai.command.sub.MonitorCommand;
 import me.everyone.oculusai.command.sub.NpcCommand;
 import me.everyone.oculusai.command.sub.ProbCommand;
@@ -57,6 +58,7 @@ public final class Commands implements Service, CommandExecutor, TabCompleter {
         subCommands.add(PunishCommand.kick(plugin));
         subCommands.add(PunishCommand.ban(plugin));
         subCommands.add(new MlCommand(plugin));
+        subCommands.add(new ModCommand(plugin));
         subCommands.add(new SentinelCommand(plugin));
         subCommands.add(new NpcCommand(plugin));
         subCommands.add(new TestWorldCommand(plugin));
@@ -108,6 +110,7 @@ public final class Commands implements Service, CommandExecutor, TabCompleter {
 
         SubCommand subCommand = find(args[0]);
         if (!hasCommand
+                && !allowed(sender, "oculusai.mod")
                 && !(subCommand instanceof MlCommand)
                 && !(subCommand instanceof SentinelCommand && allowed(sender, "oculusai.data"))
                 && !(subCommand instanceof MenuCommand && hasMenu)) {

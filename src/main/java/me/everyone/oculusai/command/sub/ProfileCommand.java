@@ -92,6 +92,13 @@ public final class ProfileCommand extends SubCommand {
         } else {
             sendRaw(sender, GRAY_GRAD + "Sentinel:</gradient> <white>—");
         }
+        var modNotes = plugin.modNotes().forTarget(data.name(), 2);
+        if (!modNotes.isEmpty()) {
+            sendRaw(sender, GRAY_GRAD + (ru ? "Заметки модераторов:" : "Mod notes:") + "</gradient>");
+            for (var n : modNotes) {
+                sendRaw(sender, "<dark_gray> • <gray>" + n.author() + ": <white>" + n.text());
+            }
+        }
     }
 
     private static void sendRaw(CommandSender sender, String line) {

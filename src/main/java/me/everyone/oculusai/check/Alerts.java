@@ -25,6 +25,11 @@ public final class Alerts implements Service {
     private final Map<UUID, Long> lastHitNotice = new ConcurrentHashMap<>();
 
     private static final String PERMISSION = "oculusai.alerts";
+    private static final String MOD_PERMISSION = "oculusai.mod";
+
+    private static boolean canSeeAlerts(Player player) {
+        return player.hasPermission(PERMISSION) || player.hasPermission(MOD_PERMISSION);
+    }
     private static final long CONFIRM_WINDOW_MS = 5000L;
 
     private final OculusAI plugin;
@@ -85,7 +90,7 @@ public final class Alerts implements Service {
                 + (plain.isBlank() ? "" : " <dark_gray>┃ <white>" + plain.replace("<", "\\<")));
         for (UUID viewerId : verboseUsers) {
             Player viewer = plugin.getServer().getPlayer(viewerId);
-            if (viewer == null || !viewer.isOnline() || !viewer.hasPermission(PERMISSION) || mutedAlerts.contains(viewerId)) {
+            if (viewer == null || !viewer.isOnline() || !canSeeAlerts(viewer) || mutedAlerts.contains(viewerId)) {
                 continue;
             }
             viewer.sendMessage(line);
@@ -135,7 +140,7 @@ public final class Alerts implements Service {
 
     public void announceJoin(String message) {
         for (Player online : plugin.getServer().getOnlinePlayers()) {
-            if (online.hasPermission(PERMISSION) && !mutedJoins.contains(online.getUniqueId())) {
+            if (canSeeAlerts(online) && !mutedJoins.contains(online.getUniqueId())) {
                 online.sendMessage(alertPrefix() + message);
             }
         }
@@ -147,7 +152,7 @@ public final class Alerts implements Service {
 
     public void announce(String message, org.bukkit.Sound sound, float volume, float pitch) {
         for (Player online : plugin.getServer().getOnlinePlayers()) {
-            if (!online.hasPermission(PERMISSION) || mutedAlerts.contains(online.getUniqueId())) {
+            if (!canSeeAlerts(online) || mutedAlerts.contains(online.getUniqueId())) {
                 continue;
             }
             online.sendMessage(message);
@@ -240,7 +245,7 @@ public final class Alerts implements Service {
 
     private void send(String message, boolean sound) {
         for (Player online : plugin.getServer().getOnlinePlayers()) {
-            if (!online.hasPermission(PERMISSION) || mutedAlerts.contains(online.getUniqueId())) {
+            if (!canSeeAlerts(online) || mutedAlerts.contains(online.getUniqueId())) {
                 continue;
             }
             online.sendMessage(message);

@@ -25,6 +25,13 @@ permissions:
   oculusai.alerts:
     description: Receive detection and check alerts.
     default: false
+  oculusai.mod:
+    description: Moderator toolkit (/ai mod top, spec, note) and detection alerts.
+    default: op
+    children:
+      oculusai.alerts: true
+      oculusai.command: true
+      oculusai.journal: true
   oculusai.journal:
     description: Open player detection history.
     default: false

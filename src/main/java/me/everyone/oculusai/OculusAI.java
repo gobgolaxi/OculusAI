@@ -33,7 +33,6 @@ import me.everyone.oculusai.check.punishment.Punishments;
 import me.everyone.oculusai.util.storage.replay.ReplayRecorder;
 import me.everyone.oculusai.util.storage.DatasetStore;
 import me.everyone.oculusai.util.storage.HistoryStore;
-import me.everyone.oculusai.util.storage.JournalStore;
 import me.everyone.oculusai.util.storage.Storage;
 import me.everyone.oculusai.util.ui.Hud;
 import me.everyone.oculusai.util.ui.Menus;
@@ -312,10 +311,6 @@ public final class OculusAI extends JavaPlugin {
 
     public HistoryStore history() {
         return storage.history();
-    }
-
-    public JournalStore journal() {
-        return storage.journal();
     }
 
     public Ui ui() {

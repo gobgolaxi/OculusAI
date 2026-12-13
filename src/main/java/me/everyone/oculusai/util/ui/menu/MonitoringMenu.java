@@ -13,7 +13,6 @@ import org.bukkit.inventory.ItemStack;
 public final class MonitoringMenu extends Menu {
 
     private static final int SLOT_PLAYERS = 10;
-    private static final int SLOT_JOURNAL = 12;
     private static final int SLOT_ALWAYS_PROB = 14;
     private static final int SLOT_PROB_HEIGHT = 16;
     private static final int SLOT_BACK = 22;
@@ -44,12 +43,6 @@ public final class MonitoringMenu extends Menu {
                         List.of(plugin.lang().text("dashboard.players.online",
                                 Map.of("value", Integer.toString(plugin.data().size()))))),
                 () -> new PlayersMenu(plugin, viewer).open());
-
-        button(SLOT_JOURNAL, item(Material.WRITABLE_BOOK,
-                        heading(ChatColor.stripColor(plugin.lang().text("dashboard.journal.name"))),
-                        List.of(plugin.lang().text("category.monitoring.journal-count",
-                                Map.of("value", Integer.toString(plugin.journal().entries().size()))))),
-                () -> new JournalMenu(plugin, viewer).open());
 
         boolean allowed = (viewer.hasPermission("oculusai.admin") || viewer.hasPermission("oculusai.alwaysprob"));
         boolean alwaysProb = plugin.displays().isAlwaysProb(viewer.getUniqueId());

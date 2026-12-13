@@ -13,7 +13,6 @@ import me.everyone.oculusai.command.sub.BypassCommand;
 import me.everyone.oculusai.command.sub.ConnectCommand;
 import me.everyone.oculusai.command.sub.MlCommand;
 import me.everyone.oculusai.command.sub.HistoryCommand;
-import me.everyone.oculusai.command.sub.JournalCommand;
 import me.everyone.oculusai.command.sub.MenuCommand;
 import me.everyone.oculusai.command.sub.MonitorCommand;
 import me.everyone.oculusai.command.sub.NpcCommand;
@@ -47,7 +46,6 @@ public final class Commands implements Service, CommandExecutor, TabCompleter {
         subCommands.clear();
         subCommands.add(new MenuCommand(plugin));
         subCommands.add(new AboutCommand(plugin));
-        subCommands.add(new JournalCommand(plugin));
         subCommands.add(new HistoryCommand(plugin));
         subCommands.add(new ProbCommand(plugin));
         subCommands.add(new VerboseCommand(plugin));

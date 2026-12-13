@@ -20,7 +20,6 @@ public final class MenuCommand extends SubCommand {
         String menu = args.length == 0 ? "dashboard" : args[0].toLowerCase(Locale.ROOT);
         switch (menu) {
             case "dashboard", "main" -> plugin.menus().openDashboard(player);
-            case "journal" -> plugin.menus().openJournal(player);
             case "checks" -> plugin.menus().openChecks(player);
             case "settings" -> plugin.menus().openSettings(player);
             case "sessions" -> plugin.menus().openSessions(player);

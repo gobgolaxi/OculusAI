@@ -8,7 +8,6 @@ import me.everyone.oculusai.util.player.PlayerData;
 import me.everyone.oculusai.util.ui.menu.ChecksMenu;
 import me.everyone.oculusai.util.ui.menu.DashboardMenu;
 import me.everyone.oculusai.util.ui.menu.HistoryMenu;
-import me.everyone.oculusai.util.ui.menu.JournalMenu;
 import me.everyone.oculusai.util.ui.gui.Menu;
 import me.everyone.oculusai.util.ui.menu.SessionsMenu;
 import me.everyone.oculusai.util.ui.menu.SettingsMenu;
@@ -73,11 +72,6 @@ public final class Menus implements Service, Listener {
             lastSessions = sessions;
             plugin.mainThread().run( menu::refresh);
         });
-    }
-
-    public void openJournal(Player player) {
-        plugin.mainThread().run(
-                () -> new JournalMenu(plugin, player).open());
     }
 
     public void openHistory(Player viewer, PlayerData target) {

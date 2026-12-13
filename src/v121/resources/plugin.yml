@@ -27,7 +27,7 @@ permissions:
     description: Receive detection and check alerts.
     default: false
   oculusai.journal:
-    description: Open the live suspicion journal.
+    description: Open player detection history.
     default: false
   oculusai.data:
     description: Record and label training data.

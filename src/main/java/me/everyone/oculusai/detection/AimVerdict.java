@@ -56,7 +56,6 @@ final class AimVerdict {
         data.applyProbability(probability, config.suspicion(), config.gain(), config.decay(),
                 config.bufferLeak(), config.bufferMax(), config.bufferMaxStep());
         plugin.history().record(data);
-        plugin.journal().record(data);
 
         // Historical buffer alone must not punish a currently clean window.
         if (probability <= config.suspicion()) {

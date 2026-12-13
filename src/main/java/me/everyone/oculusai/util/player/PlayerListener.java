@@ -9,7 +9,6 @@ import org.bukkit.event.EventHandler;
 import org.bukkit.event.EventPriority;
 import org.bukkit.event.Listener;
 import org.bukkit.event.entity.PlayerDeathEvent;
-import org.bukkit.event.player.PlayerGameModeChangeEvent;
 import org.bukkit.event.player.PlayerChangedWorldEvent;
 import org.bukkit.event.player.PlayerJoinEvent;
 import org.bukkit.event.player.PlayerRespawnEvent;
@@ -28,7 +27,6 @@ public final class PlayerListener implements Listener {
     @EventHandler(priority = EventPriority.MONITOR)
     public void onJoin(PlayerJoinEvent event) {
         plugin.data().add(event.getPlayer());
-        plugin.journal().refreshFor(event.getPlayer());
         Player joining = event.getPlayer();
         plugin.tracker().follow(joining);
         plugin.banCounter().seen(joining.getUniqueId());
@@ -127,7 +125,6 @@ public final class PlayerListener implements Listener {
         if (plugin.sentinel() != null) {
             plugin.sentinel().forget(player.getUniqueId());
         }
-        plugin.journal().forgetWatcher(player.getUniqueId());
         if (dropState) {
             if (leaving != null) {
                 leaving.resetBuffer();
@@ -135,19 +132,6 @@ public final class PlayerListener implements Listener {
             plugin.replays().forget(player.getUniqueId());
             plugin.data().remove(player.getUniqueId());
         }
-    }
-
-    @EventHandler(priority = EventPriority.LOWEST, ignoreCancelled = true)
-    public void onGameModeChange(PlayerGameModeChangeEvent event) {
-        if (!plugin.journal().isVanished(event.getPlayer().getUniqueId())) {
-            return;
-        }
-        if (event.getNewGameMode() == GameMode.SPECTATOR) {
-            return;
-        }
-        event.setCancelled(true);
-        event.getPlayer().sendMessage(plugin.config().prefix()
-                + plugin.lang().text("vanish.gamemode-blocked"));
     }
 
     @EventHandler(priority = EventPriority.MONITOR)

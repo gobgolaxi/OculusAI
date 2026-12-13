@@ -295,7 +295,7 @@ public final class HistoryMenu extends Menu {
                 }
             }
             case SLOT_PAGES, SLOT_TARGET -> refresh();
-            case SLOT_BACK -> new JournalMenu(plugin, viewer).open();
+            case SLOT_BACK -> new PlayersMenu(plugin, viewer).open();
             default -> {
             }
         }

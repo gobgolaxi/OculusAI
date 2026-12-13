@@ -16,6 +16,8 @@ public final class PlayerRegistry implements Service {
     private final OculusAI plugin;
     private final Map<UUID, PlayerData> players = new ConcurrentHashMap<>();
 
+    private final Collection<PlayerData> view = Collections.unmodifiableCollection(players.values());
+
     public PlayerRegistry(OculusAI plugin) {
         this.plugin = plugin;
     }
@@ -69,7 +71,7 @@ public final class PlayerRegistry implements Service {
     }
 
     public Collection<PlayerData> all() {
-        return Collections.unmodifiableCollection(players.values());
+        return view;
     }
 
     public int size() {

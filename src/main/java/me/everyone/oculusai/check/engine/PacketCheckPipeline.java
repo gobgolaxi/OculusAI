@@ -121,10 +121,7 @@ public final class PacketCheckPipeline implements Service, Listener {
 
         tickTask = plugin.ticks().every(1L, () -> {
             long tick = tickCounter.incrementAndGet();
-            if (plugin.config().analysisEnabled() && plugin.config().checksEnabled()) {
-                sampleEnvironments();
-            }
-            tickActiveLocks();
+            tickPlayers(plugin.config().analysisEnabled() && plugin.config().checksEnabled());
             if (tick % 200L == 0L) {
                 violations.decayIdle(VL_DECAY_IDLE_MS);
             }
@@ -271,24 +268,31 @@ public final class PacketCheckPipeline implements Service, Listener {
         badPacketChecksArr = badList.toArray(PacketCheck[]::new);
     }
 
-    private void sampleEnvironments() {
-        for (Player player : plugin.getServer().getOnlinePlayers()) {
-            PlayerData data = plugin.data().get(player);
-            if (data == null || plugin.bypass().isBypassed(player)) {
-                continue;
+    private void tickPlayers(boolean sampleEnvironment) {
+        boolean folia = plugin.platform().folia();
+        long now = System.currentTimeMillis();
+        for (PlayerData data : plugin.data().all()) {
+            Player player = data.player();
+            if (player == null || !player.isOnline()) continue;
+            CheckState state = data.checkState();
+            if (sampleEnvironment && !plugin.bypass().isBypassed(player)) {
+                if (folia) {
+                    plugin.platform().onEntity(player, () -> {
+                        if (player.isOnline()) samplePlayerTick(player, state);
+                    });
+                } else {
+                    samplePlayerTick(player, state);
+                }
             }
-            if (plugin.platform().folia()) {
-                plugin.platform().onEntity(player, () -> {
-                    if (player.isOnline()) {
-                        sampleEnvironment(player, data.checkState(), true);
-                        data.checkState().tickUsingItem(safeHandRaised(player));
-                    }
-                });
-            } else {
-                sampleEnvironment(player, data.checkState(), true);
-                data.checkState().tickUsingItem(safeHandRaised(player));
+            if (state.isSetbackLocked(now)) {
+                setbacks.enforceActiveLock(player, state);
             }
         }
+    }
+
+    private void samplePlayerTick(Player player, CheckState state) {
+        sampleEnvironment(player, state, true);
+        state.tickUsingItem(safeHandRaised(player));
     }
 
     private void sampleEnvironment(Player player, CheckState state, boolean advanceTick) {
@@ -310,20 +314,6 @@ public final class PacketCheckPipeline implements Service, Listener {
         EnvironmentSnapshot snapshot = WorldProbe.sample(player, position);
         if (advanceTick) state.updateEnvironment(snapshot);
         state.recordEnvironmentProbe(snapshot, position, System.nanoTime(), tick);
-    }
-
-    private void tickActiveLocks() {
-        long now = System.currentTimeMillis();
-        for (Player player : plugin.getServer().getOnlinePlayers()) {
-            PlayerData data = plugin.data().get(player);
-            if (data == null) {
-                continue;
-            }
-            CheckState state = data.checkState();
-            if (state.isSetbackLocked(now)) {
-                setbacks.enforceActiveLock(player, state);
-            }
-        }
     }
 
     public List<PacketCheck> checks() {

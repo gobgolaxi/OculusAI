@@ -320,7 +320,11 @@ public final class PlayerData {
     }
 
     public boolean inCombat(long combatMs) {
-        return System.currentTimeMillis() - lastAttackMs <= combatMs;
+        return inCombat(System.currentTimeMillis(), combatMs);
+    }
+
+    public boolean inCombat(long now, long combatMs) {
+        return now - lastAttackMs <= combatMs;
     }
 
     public boolean analysing(long staleMs) {

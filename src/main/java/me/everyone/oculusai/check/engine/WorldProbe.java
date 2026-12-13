@@ -169,13 +169,14 @@ public final class WorldProbe {
                 int fBelow = MAT_FLAGS[world.getBlockAt(bx, yBelow, bz).getType().ordinal()];
                 int fSupport = ySupport == yBelow ? fBelow
                         : MAT_FLAGS[world.getBlockAt(bx, ySupport, bz).getType().ordinal()];
-                int fBelowDeep = MAT_FLAGS[world.getBlockAt(bx, yBelowDeep, bz).getType().ordinal()];
+                int fBelowDeep = yBelowDeep == yBelow ? fBelow : yBelowDeep == ySupport ? fSupport
+                        : MAT_FLAGS[world.getBlockAt(bx, yBelowDeep, bz).getType().ordinal()];
                 Block feetBlock = world.getBlockAt(bx, yFeet, bz);
                 Block bodyBlock = world.getBlockAt(bx, yBody, bz);
                 int fFeet = MAT_FLAGS[feetBlock.getType().ordinal()];
                 int fBody = MAT_FLAGS[bodyBlock.getType().ordinal()];
                 int fHead = MAT_FLAGS[world.getBlockAt(bx, yHead, bz).getType().ordinal()];
-                int fJustBelow = (yJustBelow == yBelow) ? fBelow
+                int fJustBelow = yJustBelow == yBelow ? fBelow : yJustBelow == yFeet ? fFeet
                         : MAT_FLAGS[world.getBlockAt(bx, yJustBelow, bz).getType().ordinal()];
 
                 if (((fSupport | fBelow | fBelowDeep) & F_SOLID_SUPPORT) != 0) {
@@ -202,7 +203,8 @@ public final class WorldProbe {
                     nearGround = true;
                 }
                 if (!inWater && (((fFeet | fBody) & F_WATER) != 0
-                        || isWaterlogged(feetBlock.getBlockData()) || isWaterlogged(bodyBlock.getBlockData()))) {
+                        || ((fFeet & F_AIR) == 0 && isWaterlogged(feetBlock.getBlockData()))
+                        || ((fBody & F_AIR) == 0 && isWaterlogged(bodyBlock.getBlockData())))) {
                     inWater = true;
                 }
                 if ((fJustBelow & (F_WATER | F_LAVA)) != 0 && (fFeet & F_SOLID_SUPPORT) == 0) {

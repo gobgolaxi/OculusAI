@@ -109,23 +109,32 @@ public final class ReplayRecorder implements Service {
     }
 
     private void sampleAll() {
+        long now = System.currentTimeMillis();
+        long combatMs = plugin.config().replayCombatMs();
+        int frames = Math.max(20, plugin.config().replaySeconds() * 20);
         for (PlayerData data : plugin.data().all()) {
-            Player player = data.player();
-            if (player != null && player.isOnline()) {
-                sample(player);
-            }
+            sample(data, now, combatMs, frames);
         }
     }
 
     private void sample(Player player) {
         PlayerData data = plugin.data().get(player);
-        if (data == null || !player.isOnline()) {
+        if (data != null) {
+            sample(data, System.currentTimeMillis(), plugin.config().replayCombatMs(),
+                    Math.max(20, plugin.config().replaySeconds() * 20));
+        }
+    }
+
+    private void sample(PlayerData data, long now, long combatMs, int frames) {
+        Player player = data.player();
+        if (player == null || !player.isOnline()) {
             return;
         }
-        if (!data.inCombat(plugin.config().replayCombatMs())) {
-            if (buffers.remove(player.getUniqueId()) != null) {
-                pending.remove(player.getUniqueId());
-                ticks.remove(player.getUniqueId());
+        UUID uuid = data.uuid();
+        if (!data.inCombat(now, combatMs)) {
+            if (buffers.remove(uuid) != null) {
+                pending.remove(uuid);
+                ticks.remove(uuid);
             }
             return;
         }
@@ -133,8 +142,6 @@ public final class ReplayRecorder implements Service {
             return;
         }
 
-        UUID uuid = player.getUniqueId();
-        int frames = Math.max(20, plugin.config().replaySeconds() * 20);
         Deque<ReplayFrame> buffer = buffers.computeIfAbsent(uuid, id -> new ArrayDeque<>());
         int tick = ticks.merge(uuid, 1, Integer::sum);
 
@@ -143,7 +150,7 @@ public final class ReplayRecorder implements Service {
         if (player.isSprinting()) flags |= ReplayFrame.FLAG_SPRINTING;
         if (player.isSneaking()) flags |= ReplayFrame.FLAG_SNEAKING;
         if (player.isOnGround()) flags |= ReplayFrame.FLAG_ON_GROUND;
-        if (player.getLocation().getBlock().isLiquid()) flags |= ReplayFrame.FLAG_IN_WATER;
+        if (where.getBlock().isLiquid()) flags |= ReplayFrame.FLAG_IN_WATER;
 
         ReplayFrame frame = new ReplayFrame(tick,
                 where.getX(), where.getY(), where.getZ(),
@@ -175,12 +182,13 @@ public final class ReplayRecorder implements Service {
     private List<ReplayFrame.Actor> actors(Player player) {
         double radius = plugin.config().replayRadius();
         List<ReplayFrame.Actor> actors = new ArrayList<>();
+        Location at = new Location(null, 0, 0, 0);
         try {
             for (Entity entity : player.getNearbyEntities(radius, radius, radius)) {
                 if (actors.size() >= MAX_ACTORS) {
                     break;
                 }
-                Location at = entity.getLocation();
+                entity.getLocation(at);
                 double health = entity instanceof LivingEntity living ? living.getHealth() : 0.0D;
                 actors.add(new ReplayFrame.Actor(entity.getEntityId(),
                         types.index(entity.getType().name()),

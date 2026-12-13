@@ -484,7 +484,7 @@ public final class Hud implements Service {
         }
 
         UUID world = worldOf(watcher);
-        watches.entrySet().removeIf(watchEntry -> {
+        for (var watchEntry : watches.entrySet()) {
             Watch watch = watchEntry.getValue();
             PlayerData target = plugin.data().get(watch.target());
             if (target == null
@@ -493,8 +493,8 @@ public final class Hud implements Service {
                     || !watch.world().equals(world)
                     || !canKeepWatch(watcher, target.player(), watch.permanent())
                     || (!watch.permanent() && now > watch.expiresAt())) {
-                destroyHolograms(watcher, watch);
-                return true;
+                if (watches.remove(watchEntry.getKey(), watch)) destroyHolograms(watcher, watch);
+                continue;
             }
             Map<UUID, List<String>> cache = watch.compact() ? compactLines : fullLines;
             List<String> lines = cache == null ? hologramLines(target, watch.compact())
@@ -503,8 +503,7 @@ public final class Hud implements Service {
             if (remount) {
                 sendMount(watcher, target.player(), watch.holograms());
             }
-            return false;
-        });
+        }
 
         if (watches.isEmpty()) {
             if (activeActionBars.remove(watcher.getUniqueId())) clearActionBar(watcher);

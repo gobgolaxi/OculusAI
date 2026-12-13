@@ -82,29 +82,6 @@ public final class PacketCheckPipeline implements Service, Listener {
     private static final long VL_DECAY_IDLE_MS = 60_000L;
 
     private final OculusAI plugin;
-    private PacketListener elytraPacketListener;
-    private final java.util.concurrent.ConcurrentMap<UUID, Long> lastGlideStop =
-            new java.util.concurrent.ConcurrentHashMap<>();
-    private final java.util.concurrent.ConcurrentMap<UUID, FlightPackets> flightPackets =
-            new java.util.concurrent.ConcurrentHashMap<>();
-
-    private static final class FlightPackets {
-        private final java.util.Map<String, Integer> counts = new java.util.TreeMap<>();
-
-        synchronized void add(String packet) {
-            counts.merge(packet, 1, Integer::sum);
-        }
-
-        synchronized String drain() {
-            if (counts.isEmpty()) return "";
-            String summary = counts.entrySet().stream()
-                    .map(entry -> entry.getKey() + "×" + entry.getValue())
-                    .collect(java.util.stream.Collectors.joining(", "));
-            counts.clear();
-            return summary;
-        }
-    }
-
     private final ProtocolManager protocolManager = ProtocolLibrary.getProtocolManager();
     private final ViolationTracker violations = new ViolationTracker();
     private final SimulationEngine simulation = new SimulationEngine();
@@ -148,7 +125,6 @@ public final class PacketCheckPipeline implements Service, Listener {
                 sampleEnvironments();
             }
             tickActiveLocks();
-            if (tick % 20L == 0L) flushFlightPackets();
             if (tick % 200L == 0L) {
                 violations.decayIdle(VL_DECAY_IDLE_MS);
             }
@@ -213,75 +189,10 @@ public final class PacketCheckPipeline implements Service, Listener {
             }
         };
         protocolManager.addPacketListener(packetListener);
-        startFlightPacketMonitor();
-    }
-
-    private void startFlightPacketMonitor() {
-        List<PacketType> types = new ArrayList<>();
-        for (PacketType type : PacketType.values()) {
-            if (type.getProtocol() == PacketType.Protocol.PLAY && type.isClient()) {
-                addIfSupported(types, type);
-            }
-        }
-        addIfSupported(types, PacketType.Play.Server.POSITION);
-        elytraPacketListener = new PacketAdapter(plugin, ListenerPriority.MONITOR, types.toArray(PacketType[]::new)) {
-            @Override
-            public void onPacketReceiving(PacketEvent event) {
-                if (!PacketCheckPipeline.this.plugin.alerts().hasElytraDebugViewers()) return;
-                Player player = event.getPlayer();
-                if (player == null || !PacketCheckPipeline.this.plugin.alerts().tracesElytra(player.getUniqueId())) return;
-                PlayerData data = PacketCheckPipeline.this.plugin.data().get(player);
-                if (data == null || !traceFlightContext(player, data.checkState())) return;
-                String name = event.getPacketType().name();
-                flightPackets.computeIfAbsent(player.getUniqueId(), id -> new FlightPackets())
-                        .add(event.isCancelled() ? name + "[cancelled]" : name);
-            }
-            @Override
-            public void onPacketSending(PacketEvent event) {
-                Player player = event.getPlayer();
-                if (player == null || !PacketCheckPipeline.this.plugin.alerts().tracesElytra(player.getUniqueId())) return;
-                PlayerData data = PacketCheckPipeline.this.plugin.data().get(player);
-                if (data == null || !traceFlightContext(player, data.checkState())) return;
-                PacketCheckPipeline.this.plugin.alerts().elytraTrace(player,
-                        "S→C: POSITION " + (event.isCancelled() ? "blocked" : "outgoing")
-                                + " ┃ t=" + System.currentTimeMillis());
-            }
-        };
-        protocolManager.addPacketListener(elytraPacketListener);
-    }
-
-    private static boolean flightContext(Player player, CheckState state) {
-        return state.isElytraTransition(System.nanoTime()) || player.isGliding();
-    }
-
-    private boolean traceFlightContext(Player player, CheckState state) {
-        Long stop = lastGlideStop.get(player.getUniqueId());
-        return flightContext(player, state)
-                || (stop != null && System.nanoTime() - stop < 3_000_000_000L);
-    }
-
-    private void flushFlightPackets() {
-        long now = System.nanoTime();
-        lastGlideStop.values().removeIf(stop -> now - stop >= 3_000_000_000L);
-        if (!plugin.alerts().hasElytraDebugViewers()) {
-            flightPackets.clear();
-            return;
-        }
-        flightPackets.forEach((id, packets) -> {
-            String summary = packets.drain();
-            Player player = plugin.getServer().getPlayer(id);
-            if (player != null && !summary.isEmpty()) plugin.alerts().elytraTrace(player, "C→S: " + summary);
-        });
     }
 
     @Override
     public void disable() {
-        lastGlideStop.clear();
-        if (elytraPacketListener != null) {
-            protocolManager.removePacketListener(elytraPacketListener);
-            elytraPacketListener = null;
-        }
-        flightPackets.clear();
         if (packetListener != null) {
             protocolManager.removePacketListener(packetListener);
             packetListener = null;
@@ -573,12 +484,6 @@ public final class PacketCheckPipeline implements Service, Listener {
         plugin.alerts().sendVerbose(data, check, detail);
         plugin.alerts().raise(data, check, result, testMode, !testMode && (flag.cancel() || flag.setback()));
 
-        if (!testMode && (flag.cancel() || flag.setback())
-                && plugin.alerts().hasElytraDebugViewers() && flightContext(player, state)) {
-            plugin.alerts().elytraTrace(player, "OculusAI / " + check.id()
-                    + " ┃ " + event.getPacketType().name()
-                    + (flag.setback() ? " setback" : " cancelled"));
-        }
         if (!testMode && flag.cancel()) {
             event.setCancelled(true);
         }
@@ -759,9 +664,6 @@ public final class PacketCheckPipeline implements Service, Listener {
             double hDist = Math.hypot(to.getX() - from.getX(), to.getZ() - from.getZ());
             double hardCap = (state.environment().onIce() || state.iceTicks() > 0) ? 1.15D : 0.68D;
             if (hDist > hardCap) {
-                if (plugin.alerts().tracesElytra(player.getUniqueId())) {
-                    plugin.alerts().elytraTrace(player, "OculusAI / Simulation ┃ hard cap setback");
-                }
                 state.beginOrExtendLock(FlagContext.SetbackMode.HORIZONTAL, from, 0.0D);
                 Location locked = from.clone();
                 locked.setYaw(to.getYaw());
@@ -797,40 +699,7 @@ public final class PacketCheckPipeline implements Service, Listener {
     public void onGlideToggle(org.bukkit.event.entity.EntityToggleGlideEvent event) {
         if (!(event.getEntity() instanceof Player player)) return;
         PlayerData data = plugin.data().get(player);
-        if (plugin.alerts().tracesElytra(player.getUniqueId())) {
-            if (!event.isGliding() && !event.isCancelled()) {
-                lastGlideStop.put(player.getUniqueId(), System.nanoTime());
-            }
-            ItemStack chest = player.getInventory().getChestplate();
-            String chestType = chest == null ? "AIR" : chest.getType().name();
-            String caller = directEventCaller();
-            boolean transition = data != null && data.checkState().isElytraTransition(System.nanoTime());
-            plugin.alerts().elytraTrace(player, "EntityToggleGlideEvent ┃ "
-                    + (event.isGliding() ? "start" : "stop")
-                    + (event.isCancelled() ? " blocked" : " accepted")
-                    + " ┃ chest=" + chestType + " ground=" + player.isOnGround()
-                    + (transition ? " transition" : "")
-                    + (caller == null ? " ┃ no direct plugin caller" : " ┃ caller=" + caller)
-                    + (event.isCancelled() ? " ┃ canceller not exposed" : ""));
-        }
         if (data != null && !event.isCancelled()) data.checkState().updateGliding(event.isGliding());
-    }
-
-    private static final StackWalker GLIDE_CALL_STACK =
-            StackWalker.getInstance(StackWalker.Option.RETAIN_CLASS_REFERENCE);
-
-    private String directEventCaller() {
-        var installed = plugin.getServer().getPluginManager().getPlugins();
-        return GLIDE_CALL_STACK.walk(frames -> frames
-                .dropWhile(frame -> !frame.getMethodName().equals("callEvent")
-                        || !(frame.getClassName().startsWith("org.bukkit.")
-                             || frame.getClassName().startsWith("io.papermc.")))
-                .skip(1)
-                .map(frame -> frame.getDeclaringClass().getClassLoader())
-                .flatMap(loader -> java.util.Arrays.stream(installed)
-                        .filter(candidate -> candidate.getClass().getClassLoader() == loader))
-                .map(org.bukkit.plugin.Plugin::getName)
-                .findFirst().orElse(null));
     }
 
     @EventHandler(priority = EventPriority.HIGH)
@@ -995,9 +864,6 @@ public final class PacketCheckPipeline implements Service, Listener {
             PlayerData data = plugin.data().get(player);
             if (data != null && !previous.equals(player.getInventory().getChestplate())) {
                 data.checkState().markElytraEquipmentChange(System.nanoTime());
-                if (plugin.alerts().hasElytraDebugViewers()) {
-                    plugin.alerts().elytraTrace(player, "InventoryClickEvent ┃ chest item changed");
-                }
             }
         }));
     }
@@ -1049,26 +915,6 @@ public final class PacketCheckPipeline implements Service, Listener {
         } catch (Throwable ignored) {
             return false;
         }
-    }
-
-    @EventHandler(priority = EventPriority.MONITOR)
-    public void traceFlightTeleport(PlayerTeleportEvent event) {
-        Player player = event.getPlayer();
-        if (!plugin.alerts().tracesElytra(player.getUniqueId())) return;
-        PlayerData data = plugin.data().get(player);
-        if (data == null || !traceFlightContext(player, data.checkState())) return;
-        Location from = event.getFrom();
-        Location to = event.getTo();
-        String offset = to == null ? "destination unavailable"
-                : !java.util.Objects.equals(from.getWorld(), to.getWorld()) ? "world change"
-                : String.format(java.util.Locale.ROOT, "dx=%+.3f dy=%+.3f dz=%+.3f",
-                        to.getX() - from.getX(), to.getY() - from.getY(), to.getZ() - from.getZ());
-        String caller = directEventCaller();
-        plugin.alerts().elytraTrace(player, "PlayerTeleportEvent ┃ cause=" + event.getCause()
-                + " " + (event.isCancelled() ? "blocked" : "accepted")
-                + " ┃ " + offset
-                + (caller == null ? " ┃ no direct plugin caller" : " ┃ caller=" + caller)
-                + " ┃ t=" + System.currentTimeMillis());
     }
 
     @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
@@ -1243,8 +1089,6 @@ public final class PacketCheckPipeline implements Service, Listener {
 
     @EventHandler(priority = EventPriority.MONITOR)
     public void onQuit(PlayerQuitEvent event) {
-        flightPackets.remove(event.getPlayer().getUniqueId());
-        lastGlideStop.remove(event.getPlayer().getUniqueId());
         violations.forget(event.getPlayer().getUniqueId());
         vehicles.forget(event.getPlayer().getUniqueId());
     }

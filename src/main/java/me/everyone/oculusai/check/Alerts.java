@@ -30,9 +30,7 @@ public final class Alerts implements Service {
     private final OculusAI plugin;
     private final Map<String, Long> lastAlert = new ConcurrentHashMap<>();
     private final Map<String, Deque<Long>> failures = new ConcurrentHashMap<>();
-    private static final UUID ALL_TARGETS = new UUID(0L, 0L);
-    private final Map<UUID, UUID> elytraVerboseUsers = new ConcurrentHashMap<>();
-    private final Map<UUID, UUID> verboseUsers = new ConcurrentHashMap<>();
+    private final Set<UUID> verboseUsers = ConcurrentHashMap.newKeySet();
 
     public Alerts(OculusAI plugin) {
         this.plugin = plugin;
@@ -59,57 +57,25 @@ public final class Alerts implements Service {
         lastAlert.keySet().removeIf(key -> key.startsWith(prefix));
         failures.keySet().removeIf(key -> key.startsWith(prefix));
         verboseUsers.remove(uuid);
-        elytraVerboseUsers.remove(uuid);
         lastHitNotice.remove(uuid);
     }
 
-    public boolean toggleVerbose(UUID viewer, UUID target, boolean elytra) {
-        Map<UUID, UUID> subscriptions = elytra ? elytraVerboseUsers : verboseUsers;
-        UUID filter = target == null ? ALL_TARGETS : target;
-        return subscriptions.compute(viewer, (id, previous) -> filter.equals(previous) ? null : filter) != null;
-    }
-
-    public boolean isVerbose(UUID viewer) {
-        return verboseUsers.containsKey(viewer);
-    }
-
-    private static boolean matches(UUID filter, UUID target) {
-        return ALL_TARGETS.equals(filter) || target.equals(filter);
-    }
-
-    public boolean hasElytraDebugViewers() {
-        return !elytraVerboseUsers.isEmpty();
-    }
-
-    public boolean tracesElytra(UUID target) {
-        for (UUID filter : elytraVerboseUsers.values()) {
-            if (matches(filter, target)) return true;
+    public boolean toggleVerbose(UUID uuid) {
+        if (verboseUsers.remove(uuid)) {
+            return false;
         }
-        return false;
+        verboseUsers.add(uuid);
+        return true;
     }
 
-    public void elytraTrace(Player player, String detail) {
-        if (!tracesElytra(player.getUniqueId())) return;
-        String line = alertPrefix() + Msg.parse(playerName(player.getName()) + " <aqua>Elytra <gray>┃ <white>" + detail);
-        for (UUID id : elytraVerboseUsers.keySet()) {
-            if (!matches(elytraVerboseUsers.get(id), player.getUniqueId())) continue;
-            Player viewer = plugin.getServer().getPlayer(id);
-            if (viewer != null && viewer.isOnline() && viewer.hasPermission(PERMISSION)
-                    && !mutedAlerts.contains(id)) viewer.sendMessage(line);
-        }
+    public boolean isVerbose(UUID uuid) {
+        return verboseUsers.contains(uuid);
     }
 
     public void sendVerbose(PlayerData data, Check check, String detail) {
-        if (verboseUsers.isEmpty() && elytraVerboseUsers.isEmpty()) {
+        if (verboseUsers.isEmpty()) {
             return;
         }
-        String flight = "";
-        if (!elytraVerboseUsers.isEmpty() && check instanceof me.everyone.oculusai.check.engine.PacketCheck) {
-            boolean transition = data.checkState().isElytraTransition(System.nanoTime());
-            if (transition) flight = "transition";
-            else if (data.player().isGliding()) flight = "gliding";
-        }
-        if (verboseUsers.isEmpty() && flight.isEmpty()) return;
         String plain = visibleDetail(check, Msg.strip(detail));
         var vl = VL_SUFFIX.matcher(plain);
         String count = vl.find() ? " <gray>×" + vl.group(1) : "";
@@ -117,25 +83,12 @@ public final class Alerts implements Service {
         String line = alertPrefix() + Msg.parse(playerName(data.name()) + " <dark_gray>┃ "
                 + themeGradient(displayCheck(check.id(), true)) + count
                 + (plain.isBlank() ? "" : " <dark_gray>┃ <white>" + plain.replace("<", "\\<")));
-        for (UUID viewerId : verboseUsers.keySet()) {
-            if (!matches(verboseUsers.get(viewerId), data.uuid())) continue;
-            if (!flight.isEmpty() && matches(elytraVerboseUsers.get(viewerId), data.uuid())) continue;
+        for (UUID viewerId : verboseUsers) {
             Player viewer = plugin.getServer().getPlayer(viewerId);
             if (viewer == null || !viewer.isOnline() || !viewer.hasPermission(PERMISSION) || mutedAlerts.contains(viewerId)) {
                 continue;
             }
             viewer.sendMessage(line);
-        }
-        if (!flight.isEmpty()) {
-            String debug = line + Msg.parse(" <dark_gray>┃ <aqua>Elytra: <gray>" + flight);
-            for (UUID viewerId : elytraVerboseUsers.keySet()) {
-                if (!matches(elytraVerboseUsers.get(viewerId), data.uuid())) continue;
-                Player viewer = plugin.getServer().getPlayer(viewerId);
-                if (viewer != null && viewer.isOnline() && viewer.hasPermission(PERMISSION)
-                        && !mutedAlerts.contains(viewerId)) {
-                    viewer.sendMessage(debug);
-                }
-            }
         }
     }
 

@@ -703,6 +703,11 @@ public final class PacketCheckPipeline implements Service, Listener {
             return;
         }
 
+        if (state.isElytraTransition(System.nanoTime())) {
+            state.clearLock();
+            return;
+        }
+
         long now = System.currentTimeMillis();
         if (state.isSetbackLocked(now)) {
             Location anchor = state.lockAnchor();
@@ -754,6 +759,9 @@ public final class PacketCheckPipeline implements Service, Listener {
             double hDist = Math.hypot(to.getX() - from.getX(), to.getZ() - from.getZ());
             double hardCap = (state.environment().onIce() || state.iceTicks() > 0) ? 1.15D : 0.68D;
             if (hDist > hardCap) {
+                if (plugin.alerts().tracesElytra(player.getUniqueId())) {
+                    plugin.alerts().elytraTrace(player, "OculusAI / Simulation ┃ hard cap setback");
+                }
                 state.beginOrExtendLock(FlagContext.SetbackMode.HORIZONTAL, from, 0.0D);
                 Location locked = from.clone();
                 locked.setYaw(to.getYaw());

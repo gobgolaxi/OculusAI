@@ -53,6 +53,15 @@ final class CheckStateTimingTest {
         assertFalse(state.updateGliding(true, 2_000_000_000L));
     }
 
+    @Test void glideExitClearsActiveSetback() {
+        CheckState state = ready();
+        state.updateGliding(true, 1_000_000_000L);
+        state.beginOrExtendLock(FlagContext.SetbackMode.HORIZONTAL, null, 0.0D);
+        assertTrue(state.isSetbackLocked(System.currentTimeMillis()));
+        assertTrue(state.updateGliding(false, 2_000_000_000L));
+        assertFalse(state.isSetbackLocked(System.currentTimeMillis()));
+    }
+
     @Test void packetBurstCannotExhaustElytraTransitionTime() {
         CheckState state = ready();
         state.updateElytraEquipment(false, 1_000_000_000L);

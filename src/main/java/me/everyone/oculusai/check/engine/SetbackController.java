@@ -42,6 +42,10 @@ public final class SetbackController {
             return;
         }
         long now = System.currentTimeMillis();
+        if (state.isElytraTransition(System.nanoTime())) {
+            state.clearLock();
+            return;
+        }
         if (!state.isSetbackLocked(now)) {
             return;
         }
@@ -60,12 +64,17 @@ public final class SetbackController {
             target.setYaw(state.yaw());
             target.setPitch(state.pitch());
             plugin.platform().onEntity(player, () -> {
-                if (!player.isOnline()) {
+                if (!player.isOnline() || !state.isSetbackLocked(System.currentTimeMillis())
+                        || state.activeLockMode() != mode || state.isElytraTransition(System.nanoTime())) {
                     return;
                 }
                 state.updateLockAnchor(target, 0.0D);
                 state.markSelfVelocity();
-                player.teleport(target);
+                Location current = player.getLocation();
+                if (current.getWorld() != target.getWorld() || current.distanceSquared(target) > 1.0E-8D) {
+                    state.markSetbackTeleport();
+                    player.teleport(target);
+                }
                 player.setVelocity(new Vector(0.0D, Math.min(player.getVelocity().getY(), 0.0D), 0.0D));
             });
             return;
@@ -78,7 +87,8 @@ public final class SetbackController {
             final double fallStep = nextFallDy;
 
             plugin.platform().onEntity(player, () -> {
-                if (!player.isOnline()) {
+                if (!player.isOnline() || !state.isSetbackLocked(System.currentTimeMillis())
+                        || state.activeLockMode() != mode || state.isElytraTransition(System.nanoTime())) {
                     return;
                 }
                 double nextY = base.getY() + fallStep;
@@ -98,6 +108,7 @@ public final class SetbackController {
                     );
                     state.updateLockAnchor(landed, 0.0D);
                     state.markSelfVelocity();
+                    state.markSetbackTeleport();
                     player.teleport(landed);
                     player.setVelocity(new Vector(0.0D, 0.0D, 0.0D));
                     return;
@@ -105,6 +116,7 @@ public final class SetbackController {
                 Location pulled = new Location(world, base.getX(), nextY, base.getZ(), state.yaw(), state.pitch());
                 state.updateLockAnchor(pulled, fallStep);
                 state.markSelfVelocity();
+                state.markSetbackTeleport();
                 player.teleport(pulled);
                 player.setVelocity(new Vector(0.0D, fallStep, 0.0D));
             });

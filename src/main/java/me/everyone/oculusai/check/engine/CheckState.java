@@ -423,12 +423,18 @@ public final class CheckState {
 
     synchronized boolean updateGliding(boolean gliding, long now) {
         if (gliding) {
-            if (glidingSamples == 0) elytraTransitionUntilNanos = Math.max(elytraTransitionUntilNanos, now + 500_000_000L);
+            if (glidingSamples == 0) {
+                elytraTransitionUntilNanos = Math.max(elytraTransitionUntilNanos, now + 500_000_000L);
+                clearLock();
+            }
             glidingSamples++;
             glideExitSamples = 8;
             return glidingSamples <= 4 || now < elytraTransitionUntilNanos;
         }
-        if (glidingSamples > 0) elytraTransitionUntilNanos = Math.max(elytraTransitionUntilNanos, now + 800_000_000L);
+        if (glidingSamples > 0) {
+            elytraTransitionUntilNanos = Math.max(elytraTransitionUntilNanos, now + 800_000_000L);
+            clearLock();
+        }
         glidingSamples = 0;
         if (glideExitSamples > 0) {
             glideExitSamples--;
@@ -581,8 +587,11 @@ public final class CheckState {
             return false;
         }
         lastSetbackTeleportMs = nowMs;
-        pendingSetbackConfirms = Math.min(4, pendingSetbackConfirms + 1);
         return true;
+    }
+
+    public synchronized void markSetbackTeleport() {
+        pendingSetbackConfirms = Math.min(4, pendingSetbackConfirms + 1);
     }
 
     public synchronized void updateLockAnchor(Location loc, double nextFallDy) {

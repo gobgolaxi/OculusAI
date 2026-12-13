@@ -57,7 +57,6 @@ public final class Config implements Service {
     private String alertSymbol = "⚠";
 
     private boolean punishmentEnabled = false;
-    private long firstJoinGraceMs = 300_000L;
     private String punishmentCommand = "";
     private String punishmentBroadcast = "";
     private long punishmentCooldownMs = 60_000L;
@@ -192,7 +191,6 @@ public final class Config implements Service {
         alertSymbol = config.getString("display.alert-symbol", "⚠");
 
         punishmentEnabled = config.getBoolean("punishment.enabled", false);
-        firstJoinGraceMs = Math.max(0, config.getInt("punishment.time-for-suspicion", 300)) * 1000L;
         punishmentCommand = config.getString("punishment.command", "");
         punishmentBroadcast = config.getString("punishment.broadcast", "");
         punishmentCooldownMs = Math.max(0L,
@@ -445,10 +443,6 @@ public final class Config implements Service {
 
     public boolean punishmentEnabled() {
         return punishmentEnabled;
-    }
-
-    public long firstJoinGraceMs() {
-        return firstJoinGraceMs;
     }
 
     public String punishmentKickMessage() {

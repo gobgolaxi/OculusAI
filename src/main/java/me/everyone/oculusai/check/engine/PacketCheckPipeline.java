@@ -768,12 +768,36 @@ public final class PacketCheckPipeline implements Service, Listener {
         if (!(event.getEntity() instanceof Player player)) return;
         PlayerData data = plugin.data().get(player);
         if (plugin.alerts().hasElytraDebugViewers()) {
+            ItemStack chest = player.getInventory().getChestplate();
+            String chestType = chest == null ? "AIR" : chest.getType().name();
+            String caller = glideEventCaller();
+            boolean transition = data != null && data.checkState().isElytraTransition(System.nanoTime());
             plugin.alerts().elytraTrace(player.getName(), "EntityToggleGlideEvent ┃ "
                     + (event.isGliding() ? "start" : "stop")
                     + (event.isCancelled() ? " blocked" : " accepted")
-                    + " ┃ source unknown");
+                    + " ┃ chest=" + chestType + " ground=" + player.isOnGround()
+                    + (transition ? " transition" : "")
+                    + (caller == null ? " ┃ no direct plugin caller" : " ┃ caller=" + caller)
+                    + (event.isCancelled() ? " ┃ canceller not exposed" : ""));
         }
         if (data != null && !event.isCancelled()) data.checkState().updateGliding(event.isGliding());
+    }
+
+    private static final StackWalker GLIDE_CALL_STACK =
+            StackWalker.getInstance(StackWalker.Option.RETAIN_CLASS_REFERENCE);
+
+    private String glideEventCaller() {
+        var installed = plugin.getServer().getPluginManager().getPlugins();
+        return GLIDE_CALL_STACK.walk(frames -> frames
+                .dropWhile(frame -> !frame.getMethodName().equals("callEvent")
+                        || !(frame.getClassName().startsWith("org.bukkit.")
+                             || frame.getClassName().startsWith("io.papermc.")))
+                .skip(1)
+                .map(frame -> frame.getDeclaringClass().getClassLoader())
+                .flatMap(loader -> java.util.Arrays.stream(installed)
+                        .filter(candidate -> candidate.getClass().getClassLoader() == loader))
+                .map(org.bukkit.plugin.Plugin::getName)
+                .findFirst().orElse(null));
     }
 
     @EventHandler(priority = EventPriority.HIGH)

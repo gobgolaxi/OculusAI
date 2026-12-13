@@ -51,13 +51,6 @@ public final class Punishments implements Service {
             return;
         }
         long now = System.currentTimeMillis();
-        long grace = plugin.config().firstJoinGraceMs();
-        if (grace > 0L) {
-            long firstPlayed = data.player().getFirstPlayed();
-            if (firstPlayed <= 0L || now - firstPlayed < grace) {
-                return;
-            }
-        }
         long cooldown = plugin.config().punishmentCooldownMs();
         Long previous = lastPunished.get(data.uuid());
         if (previous != null && now - previous < cooldown) {

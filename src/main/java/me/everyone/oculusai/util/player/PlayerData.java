@@ -208,7 +208,8 @@ public final class PlayerData {
             window.addLast(sample);
             lastSampleAtNanos = now;
             collectingTicks = (collectingTicks >= windowSize) ? 1 : (collectingTicks + 1);
-            while (window.size() > windowSize) {
+            int maxCapacity = Math.max(windowSize, 64);
+            while (window.size() > maxCapacity) {
                 window.pollFirst();
             }
         }
@@ -226,10 +227,15 @@ public final class PlayerData {
 
     public List<RotationSample> snapshotWindow(int windowSize) {
         synchronized (window) {
-            if (window.size() < windowSize) {
+            int size = window.size();
+            if (size < windowSize) {
                 return null;
             }
-            return List.copyOf(window);
+            if (size == windowSize) {
+                return List.copyOf(window);
+            }
+            List<RotationSample> all = new ArrayList<>(window);
+            return List.copyOf(all.subList(size - windowSize, size));
         }
     }
 

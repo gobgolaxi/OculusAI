@@ -14,10 +14,14 @@ import org.bukkit.entity.Player;
 
 public final class AimDetection implements Service {
 
+    private static final int RECORD_WINDOW_TICKS = 64;
+    private static final long RECORD_STEP_TICKS = 32L;
+
     private final OculusAI plugin;
     private final AimVerdict verdict;
     private final Map<UUID, Boolean> inFlight = new ConcurrentHashMap<>();
     private TickLoop.Handle task;
+    private TickLoop.Handle recordTask;
 
     private volatile boolean mathEnabled = true;
 
@@ -30,6 +34,7 @@ public final class AimDetection implements Service {
     public void enable() {
         long period = Math.max(2, plugin.config().windowTicks() / 2);
         task = plugin.ticks().every(period, this::tick);
+        recordTask = plugin.ticks().every(RECORD_STEP_TICKS, this::tickRecord);
     }
 
     @Override
@@ -37,6 +42,10 @@ public final class AimDetection implements Service {
         if (task != null) {
             task.cancel();
             task = null;
+        }
+        if (recordTask != null) {
+            recordTask.cancel();
+            recordTask = null;
         }
         inFlight.clear();
     }
@@ -100,9 +109,42 @@ public final class AimDetection implements Service {
         }
     }
 
+    private void tickRecord() {
+        if (!plugin.config().analysisEnabled()) {
+            return;
+        }
+        for (PlayerData data : plugin.data().all()) {
+            if (!data.recording()) {
+                continue;
+            }
+            Player player = data.player();
+            plugin.platform().onEntity(player, () -> recordPlayer(data, player));
+        }
+    }
+
+    private void recordPlayer(PlayerData data, Player player) {
+        if (!player.isOnline() || !data.recording()) {
+            return;
+        }
+        Config config = plugin.config();
+        List<RotationSample> samples = data.snapshotWindow(RECORD_WINDOW_TICKS);
+        if (samples == null || !data.inCombat(config.combatMs())) {
+            return;
+        }
+        boolean stale = data.aimSamplesStale(AimTiming.STALE_MS);
+        if (stale) {
+            return;
+        }
+        boolean unstable = AimTiming.unstable(samples);
+        AimWindow window = AimWindow.collect(data, config, samples, unstable);
+        if (window != null) {
+            window.record(data);
+        }
+    }
+
     private void predict(PlayerData data, AimWindow window, boolean unstable) {
         int epoch = data.recordedEpoch();
-        int row = window.record(data);
+        int row = -1;
         UUID playerId = data.uuid();
         if (!plugin.api().reachable() || inFlight.putIfAbsent(playerId, Boolean.TRUE) != null) {
             return;

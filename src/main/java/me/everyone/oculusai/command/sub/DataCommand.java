@@ -110,10 +110,12 @@ public final class DataCommand extends SubCommand {
             return;
         }
 
-        reply(sender, "<white>Stopped, sending <accent>" + results.size() + "<white> session(s)...");
-        results.forEach((name, future) -> future.thenAccept(stored -> reply(sender, stored == null
-                ? "<accent>" + name + "<white>: the service refused the session."
-                : "<accent>" + name + "<white>: <accent>" + stored + "<white> windows saved.")));
+        boolean local = !plugin.api().datasetAccess();
+        if (local) reply(sender, "<white>Saving captures in <accent>plugins/OculusAI/datasets<white>.");
+        else reply(sender, "<white>Stopped, sending <accent>" + results.size() + "<white> session(s)...");
+        results.forEach((name, future) -> future.thenAccept(stored -> plugin.mainThread().run(() -> reply(sender, stored == null
+                ? "<accent>" + name + "<white>: could not save the capture."
+                : "<accent>" + name + "<white>: <accent>" + stored + "<white> windows saved."))));
     }
 
     private void list(CommandSender sender) {
@@ -135,6 +137,10 @@ public final class DataCommand extends SubCommand {
     }
 
     private void delete(CommandSender sender, String[] args) {
+        if (!plugin.api().datasetAccess()) {
+            reply(sender, "<white>Local captures are stored in <accent>plugins/OculusAI/datasets<white>.");
+            return;
+        }
         if (args.length < 3 || !DatasetStore.isLabel(args[1])) {
             reply(sender, "<white>Usage: <accent>/ai ml data delete cheater|legit &lt;player&gt;");
             return;
@@ -202,7 +208,7 @@ public final class DataCommand extends SubCommand {
         reply(sender, "   <accent>/ai ml data add cheater &lt;player&gt;");
         reply(sender, "   <accent>/ai ml data add legit &lt;player&gt;");
         reply(sender, "<accent>2. <white>Run it: <accent>/ai ml data collect <white>... they fight ... <accent>/ai ml data stop");
-        reply(sender, "   <white>Stopping sends every capture to the service straight away.");
+        reply(sender, "   <white>Stopping saves each capture to the service or the local datasets folder.");
         reply(sender, "   <white>By default one capture becomes two sessions, one per schema:");
         reply(sender, "   <accent>old<white> is the window columns, which the column models read;");
         reply(sender, "   <accent>new<white> is those plus the raw ticks, which the trajectory model reads.");

@@ -106,6 +106,7 @@ public final class CrystalDataset implements Service {
     }
 
     public boolean serviceAccepts() {
+        if (!plugin.api().datasetAccess()) return true;
         Set<Integer> offered = plugin.api().serviceSchemas();
         return offered.isEmpty() || offered.contains(CrystalSchema.VERSION);
     }

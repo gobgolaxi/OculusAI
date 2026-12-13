@@ -128,6 +128,7 @@ public final class SentinelDataset implements Service {
     }
 
     public boolean serviceAccepts() {
+        if (!plugin.api().datasetAccess()) return true;
         Set<Integer> offered = plugin.api().serviceSchemas();
         return offered.isEmpty() || offered.contains(SentinelSchema.VERSION);
     }

@@ -82,10 +82,22 @@ public final class CrystalDataCommand extends SubCommand {
             replyKey(sender, "crystal-data.nothing");
             return;
         }
-        replyKey(sender, "crystal-data.sending", Map.of("value", Integer.toString(results.size())));
+        if (!plugin.api().datasetAccess()) {
+            reply(sender, "<white>Saving captures in <accent>plugins/OculusAI/datasets<white>.");
+        } else {
+            replyKey(sender, "crystal-data.sending", Map.of("value", Integer.toString(results.size())));
+        }
         results.forEach((name, future) -> future.thenAccept(stored -> plugin.mainThread().run(() ->
-                replyKey(sender, stored == null ? "crystal-data.failed" : "crystal-data.saved",
-                        Map.of("player", name, "value", stored == null ? "0" : stored.toString())))));
+                reportSaved(sender, name, stored))));
+    }
+
+    private void reportSaved(CommandSender sender, String name, Integer stored) {
+        if (stored == null && !plugin.api().datasetAccess()) {
+            reply(sender, "<accent>" + name + "<white>: could not save the local capture.");
+            return;
+        }
+        replyKey(sender, stored == null ? "crystal-data.failed" : "crystal-data.saved",
+                Map.of("player", name, "value", stored == null ? "0" : stored.toString()));
     }
 
     private void list(CommandSender sender) {

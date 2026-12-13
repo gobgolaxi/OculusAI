@@ -203,6 +203,7 @@ public final class DatasetStore implements Service {
         if (schema != SCHEMA_AUTO) {
             return schema;
         }
+        if (!plugin.api().datasetAccess()) return SCHEMA_NEW;
         Set<Integer> offered = plugin.api().serviceSchemas();
         for (int candidate : PREFERRED) {
             if (offered.contains(candidate)) {
@@ -321,7 +322,7 @@ public final class DatasetStore implements Service {
                 continue;
             }
             Set<Integer> offered = plugin.api().serviceSchemas();
-            if (!offered.isEmpty() && !offered.contains(version)) {
+            if (plugin.api().datasetAccess() && !offered.isEmpty() && !offered.contains(version)) {
                 plugin.getLogger().warning("The service does not accept "
                         + schemaName(version) + " yet, so this capture of " + data.name()
                         + " was saved without it. Update the service and record again"

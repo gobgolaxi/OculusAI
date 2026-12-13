@@ -35,7 +35,7 @@ public final class MlCommand extends SubCommand {
     @Override
     public void execute(CommandSender sender, String[] args) {
         if (args.length == 0) {
-            if (canUseDatasets(sender)) {
+            if (hasDatasetPermission(sender)) {
                 reply(sender, "<white>Usage: <accent>/ai ml data add|collect|stop|rem|list");
                 reply(sender, "<white>Dataset: <accent>/ai ml datatype all|aim|trigger|crystal|sentinel");
             }
@@ -50,12 +50,8 @@ public final class MlCommand extends SubCommand {
             changeModel(sender, rest);
             return;
         }
-        if (!canUseDatasets(sender)) {
-            if (!hasDatasetPermission(sender)) {
-                reply(sender, "<white>Dataset commands require <accent>oculusai.data<white>, <accent>oculusai.admin<white>, or OP.");
-            } else {
-                reply(sender, "<white>Dataset access has not been approved by the API. Check <accent>api.dataset-key<white> (or <accent>api.key<white> when empty) and the API connection, then run <accent>/ai reload<white>.");
-            }
+        if (!hasDatasetPermission(sender)) {
+            reply(sender, "<white>Dataset commands require <accent>oculusai.data<white>, <accent>oculusai.admin<white>, or OP.");
             return;
         }
         if (action.equals("datatype")) {
@@ -100,10 +96,6 @@ public final class MlCommand extends SubCommand {
             return;
         }
         reply(sender, "<white>Usage: <accent>/ai ml data|datatype" + (canChangeModel(sender) ? "|change" : ""));
-    }
-
-    private boolean canUseDatasets(CommandSender sender) {
-        return plugin.api().datasetAccess() && hasDatasetPermission(sender);
     }
 
     private boolean hasDatasetPermission(CommandSender sender) {
@@ -157,7 +149,7 @@ public final class MlCommand extends SubCommand {
     public List<String> complete(CommandSender sender, String[] args) {
         if (args.length == 1) {
             Set<String> actions = new LinkedHashSet<>();
-            if (canUseDatasets(sender)) actions.addAll(List.of("data", "datatype"));
+            if (hasDatasetPermission(sender)) actions.addAll(List.of("data", "datatype"));
             if (canChangeModel(sender)) actions.add("change");
             return filter(List.copyOf(actions), args[0]);
         }
@@ -171,7 +163,7 @@ public final class MlCommand extends SubCommand {
                     ? filter(plugin.api().allowedModels().stream().map(ModelChoice::command).toList(), args[1])
                     : List.of();
         }
-        if (!canUseDatasets(sender)) {
+        if (!hasDatasetPermission(sender)) {
             return List.of();
         }
         if (action.equals("datatype")) {

@@ -23,6 +23,7 @@ import me.everyone.oculusai.OculusAI;
 
 public final class UploadQueue implements Service {
 
+    public static final String LOCAL_FOLDER = "datasets";
     public static final int RETRY_SECONDS = 5;
 
     private static final int MAX_BATCHES = 64;
@@ -99,12 +100,22 @@ public final class UploadQueue implements Service {
         if (batch.rows().isEmpty()) {
             return CompletableFuture.completedFuture(0);
         }
+        if (!plugin.api().datasetAccess()) {
+            return CompletableFuture.supplyAsync(() -> saveLocal(batch), plugin.worker().executor());
+        }
         return CompletableFuture.supplyAsync(() -> write(batch), plugin.worker().executor())
                 .thenCompose(file -> plugin.api().addSamples(batch).thenApply(result -> {
                     if (result.confirms(batch.captureId())) {
                         delete(file);
                         return result.response().has("stored")
                                 ? result.response().get("stored").getAsInt() : batch.rows().size();
+                    }
+                    if (result.status() == 401 || result.status() == 403) {
+                        Integer saved = saveLocal(batch);
+                        if (saved != null) {
+                            delete(file);
+                            return saved;
+                        }
                     }
                     if (!result.rejected() || !archive(file, "HTTP " + result.status() + ": " + result.detail())) {
                         offer(batch, file);
@@ -175,7 +186,7 @@ public final class UploadQueue implements Service {
     }
 
     public void flush() {
-        if (!sending.compareAndSet(false, true)) {
+        if (!plugin.api().datasetAccess() || !sending.compareAndSet(false, true)) {
             return;
         }
         Held held;
@@ -217,11 +228,18 @@ public final class UploadQueue implements Service {
                 });
     }
 
+    private Integer saveLocal(Batch batch) {
+        try {
+            writeCapture(plugin.getDataFolder().toPath().resolve(LOCAL_FOLDER), batch,
+                         CapturePayload.encode(batch));
+            return batch.rows().size();
+        } catch (IOException | RuntimeException failure) {
+            plugin.getLogger().log(Level.SEVERE, "Could not save local dataset for " + batch.player(), failure);
+            return null;
+        }
+    }
+
     private Path write(Batch batch) {
-        Path folder = folder();
-        String stamp = java.time.LocalDateTime.now().toString().replace(':', '-');
-        Path file = folder.resolve(stamp + "-" + safe(batch.player()) + "-" + batch.captureId() + ".json");
-        Path temporary = file.resolveSibling(file.getFileName() + ".tmp");
         JsonObject json = new JsonObject();
         json.addProperty("capture_id", batch.captureId().toString());
         json.addProperty("label", batch.label());
@@ -245,14 +263,24 @@ public final class UploadQueue implements Service {
             json.add("tick_channels", channels);
         }
         try {
-            Files.writeString(temporary, json.toString(), StandardCharsets.UTF_8);
-            Files.move(temporary, file);
+            return writeCapture(folder(), batch, json);
         } catch (IOException failure) {
-            delete(temporary);
-            plugin.getLogger().log(Level.SEVERE,
-                    "Could not save an unsent capture to disk", failure);
+            plugin.getLogger().log(Level.SEVERE, "Could not save an unsent capture to disk", failure);
+            return null;
         }
-        return file;
+    }
+
+    static Path writeCapture(Path folder, Batch batch, JsonObject payload) throws IOException {
+        Files.createDirectories(folder);
+        String stamp = java.time.LocalDateTime.now().toString().replace(':', '-');
+        Path file = folder.resolve(stamp + "-" + safe(batch.player()) + "-" + batch.captureId() + ".json");
+        Path temporary = Files.createTempFile(folder, ".capture-", ".tmp");
+        try {
+            Files.writeString(temporary, payload.toString(), StandardCharsets.UTF_8);
+            return Files.move(temporary, file);
+        } finally {
+            Files.deleteIfExists(temporary);
+        }
     }
 
     private void restore() {

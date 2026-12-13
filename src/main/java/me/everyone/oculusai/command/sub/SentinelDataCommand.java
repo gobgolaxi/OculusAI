@@ -95,10 +95,14 @@ public final class SentinelDataCommand extends SubCommand {
             reply(sender, "<white>[Sentinel] Stopped. Nothing captured yet.");
             return;
         }
-        reply(sender, "<white>[Sentinel] Stopped, sending <accent>" + results.size() + "<white> session(s)...");
+        if (!plugin.api().datasetAccess()) {
+            reply(sender, "<white>Saving captures in <accent>plugins/OculusAI/datasets<white>.");
+        } else {
+            reply(sender, "<white>[Sentinel] Stopped, sending <accent>" + results.size() + "<white> session(s)...");
+        }
         results.forEach((name, future) -> future.thenAccept(stored -> plugin.mainThread().run(() ->
                 reply(sender, stored == null
-                        ? "<white>[Sentinel] <accent>" + name + "<white>: upload failed (queued for retry)."
+                        ? "<white>[Sentinel] <accent>" + name + "<white>: could not save the capture."
                         : "<white>[Sentinel] <accent>" + name + "<white>: <accent>" + stored + "<white> windows saved."))));
     }
 

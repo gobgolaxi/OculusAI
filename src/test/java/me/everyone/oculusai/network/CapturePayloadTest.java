@@ -2,9 +2,13 @@ package me.everyone.oculusai.util.network;
 
 import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.List;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -67,6 +71,21 @@ class CapturePayloadTest {
         assertFalse(result.confirms(id));
         body.addProperty("capture_id", id.toString());
         assertTrue(result.confirms(id));
+    }
+
+    @Test
+    void localDatasetKeepsTheCapturePayloadOutsideTheRetryQueue(@TempDir Path root) throws IOException {
+        var batch = batch(List.of(new double[]{0.93, 7.5}, new double[]{Double.NaN, Double.NaN}),
+                          List.of(new double[]{-1.0}, new double[]{2.0}));
+        var payload = CapturePayload.encode(batch);
+        var path = UploadQueue.writeCapture(root.resolve(UploadQueue.LOCAL_FOLDER), batch, payload);
+
+        assertEquals(root.resolve("datasets"), path.getParent());
+        assertEquals(payload.toString(), Files.readString(path));
+        assertFalse(Files.exists(root.resolve("unsent")));
+        try (var files = Files.list(path.getParent())) {
+            assertEquals(1, files.count());
+        }
     }
 
     private UploadQueue.Batch batch(List<double[]> context, List<double[]> ticks) {

@@ -32,7 +32,17 @@ public final class UploadQueue implements Service {
                         List<String> featureNames, List<double[]> rows,
                         boolean enabled, String source, String person,
                         List<double[]> context, int featureVersion,
-                        List<double[]> ticks, List<String> tickChannels, UUID captureId) {
+                        List<double[]> ticks, List<String> tickChannels, UUID captureId,
+                        String subtype) {
+
+        public Batch(String label, String player, String uuid,
+                     List<String> featureNames, List<double[]> rows,
+                     boolean enabled, String source, String person,
+                     List<double[]> context, int featureVersion,
+                     List<double[]> ticks, List<String> tickChannels, UUID captureId) {
+            this(label, player, uuid, featureNames, rows, enabled, source, person,
+                    context, featureVersion, ticks, tickChannels, captureId, "");
+        }
 
         public Batch(String label, String player, String uuid,
                      List<String> featureNames, List<double[]> rows,
@@ -40,7 +50,7 @@ public final class UploadQueue implements Service {
                      List<double[]> context, int featureVersion,
                      List<double[]> ticks, List<String> tickChannels) {
             this(label, player, uuid, featureNames, rows, enabled, source, person,
-                    context, featureVersion, ticks, tickChannels, UUID.randomUUID());
+                    context, featureVersion, ticks, tickChannels, UUID.randomUUID(), "");
         }
 
         public Batch(String label, String player, String uuid,

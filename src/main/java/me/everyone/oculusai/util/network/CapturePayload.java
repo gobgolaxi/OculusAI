@@ -19,6 +19,7 @@ final class CapturePayload {
         body.addProperty("enabled", batch.enabled());
         body.addProperty("source", batch.source());
         body.addProperty("person", batch.person() == null ? "" : batch.person());
+        body.addProperty("subtype", batch.subtype() == null ? "" : batch.subtype());
         body.addProperty("feature_version", batch.featureVersion());
 
         if (context != null && context.size() == rows.size() && anyScored(context)) {

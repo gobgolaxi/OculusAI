@@ -40,8 +40,18 @@ public final class DatasetStore implements Service {
         return triggerCaptureMode;
     }
 
+    private static volatile String captureSubtype = "killaura";
+
     public static void setTriggerCaptureMode(boolean enabled) {
         triggerCaptureMode = enabled;
+    }
+
+    public static void setCaptureSubtype(String subtype) {
+        captureSubtype = subtype == null ? "" : subtype.trim().toLowerCase(java.util.Locale.ROOT);
+    }
+
+    public static String captureSubtype() {
+        return captureSubtype;
     }
 
     private static final int[] BOTH_SCHEMAS = {SCHEMA_OLD, SCHEMA_NEW};
@@ -290,10 +300,11 @@ public final class DatasetStore implements Service {
         List<double[]> ticks = data.recordedTicks();
         data.clearRecorded();
 
+        String sub = "cheater".equalsIgnoreCase(label) ? captureSubtype : "";
         UploadQueue.Batch batch = new UploadQueue.Batch(label, data.name(),
                 data.uuid().toString(), FeatureSchemas.names(version), sliced,
                 enabled, source, person, context, version,
-                ticks, RotationWindowCodec.CHANNELS);
+                ticks, RotationWindowCodec.CHANNELS, java.util.UUID.randomUUID(), sub);
 
         return plugin.uploads().submit(batch);
     }
@@ -329,10 +340,11 @@ public final class DatasetStore implements Service {
                         + " if you need that pool.");
                 continue;
             }
+            String sub = "cheater".equalsIgnoreCase(label) ? captureSubtype : "";
             UploadQueue.Batch batch = new UploadQueue.Batch(label, data.name(),
                     data.uuid().toString(), FeatureSchemas.names(version),
                     sliced(names, rows, version), true, "manual", person, context, version,
-                    ticks, RotationWindowCodec.CHANNELS);
+                    ticks, RotationWindowCodec.CHANNELS, java.util.UUID.randomUUID(), sub);
             sends.add(plugin.uploads().submit(batch));
         }
 

@@ -97,10 +97,14 @@ public final class Alerts implements Service {
     }
 
     public Outcome raise(PlayerData data, Check check, CheckResult result, boolean test) {
+        return raise(data, check, result, test, false);
+    }
+
+    public Outcome raise(PlayerData data, Check check, CheckResult result, boolean test, boolean enforced) {
         long now = System.currentTimeMillis();
         String key = key(data.uuid(), check.id());
 
-        int required = test || check.immediate() ? 1 : confirmations(check);
+        int required = enforced || test || check.immediate() ? 1 : confirmations(check);
         if (required > 1 && !confirmed(key, required, now)) {
             return Outcome.NONE;
         }

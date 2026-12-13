@@ -443,16 +443,25 @@ public final class CheckState {
 
     synchronized boolean updateElytraEquipment(boolean equipped, long now) {
         if (elytraEquipped != null && elytraEquipped != equipped) {
-            elytraChangeSamples = 8;
-            elytraTransitionUntilNanos = Math.max(elytraTransitionUntilNanos, now + 800_000_000L);
-            simulationDeviation = 0;
-            pendingKbTicks = 0;
-            glidingSamples = 0;
+            markElytraEquipmentChange(now);
         }
         elytraEquipped = equipped;
         if (elytraChangeSamples == 0) return now < elytraTransitionUntilNanos;
         elytraChangeSamples--;
         return true;
+    }
+
+    public synchronized void markElytraEquipmentChange(long now) {
+        elytraChangeSamples = 8;
+        elytraTransitionUntilNanos = Math.max(elytraTransitionUntilNanos, now + 800_000_000L);
+        simulationDeviation = 0;
+        pendingKbTicks = 0;
+        glidingSamples = 0;
+        clearLock();
+    }
+
+    public synchronized boolean isElytraTransition(long now) {
+        return now < elytraTransitionUntilNanos;
     }
 
     public synchronized boolean hasFireworkBoost() {

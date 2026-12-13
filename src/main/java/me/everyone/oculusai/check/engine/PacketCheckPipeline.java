@@ -482,7 +482,7 @@ public final class PacketCheckPipeline implements Service, Listener {
             plugin.sentinel().recordFlag(data.uuid(), flag.checkId(), flag.category().key(), flag.vl(), flag.buffer());
         }
         plugin.alerts().sendVerbose(data, check, detail);
-        plugin.alerts().raise(data, check, result, testMode);
+        plugin.alerts().raise(data, check, result, testMode, !testMode && (flag.cancel() || flag.setback()));
 
         if (!testMode && flag.cancel()) {
             event.setCancelled(true);
@@ -848,6 +848,23 @@ public final class PacketCheckPipeline implements Service, Listener {
     }
 
     @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
+    public void onGlidingEquipmentClick(InventoryClickEvent event) {
+        if (!(event.getWhoClicked() instanceof Player player) || !player.isGliding()) return;
+        // The chest slot in the player's crafting view is raw slot 6.
+        if (event.getView().getType() != org.bukkit.event.inventory.InventoryType.CRAFTING
+                || event.getRawSlot() != 6) return;
+        ItemStack before = player.getInventory().getChestplate();
+        if (before == null || before.getType() != Material.ELYTRA) return;
+        ItemStack previous = before.clone();
+        plugin.ticks().after(1L, () -> plugin.platform().onEntity(player, () -> {
+            PlayerData data = plugin.data().get(player);
+            if (data != null && !previous.equals(player.getInventory().getChestplate())) {
+                data.checkState().markElytraEquipmentChange(System.nanoTime());
+            }
+        }));
+    }
+
+    @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
     public void onResurrect(EntityResurrectEvent event) {
         if (!(event.getEntity() instanceof Player player)) {
             return;
@@ -884,7 +901,7 @@ public final class PacketCheckPipeline implements Service, Listener {
             plugin.sentinel().recordFlag(data.uuid(), flag.checkId(), flag.category().key(), flag.vl(), flag.buffer());
         }
         plugin.alerts().sendVerbose(data, check, detail);
-        plugin.alerts().raise(data, check, result, testMode);
+        plugin.alerts().raise(data, check, result, testMode, !testMode && (flag.cancel() || flag.setback()));
         return !testMode && flag.cancel();
     }
 

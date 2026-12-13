@@ -55,7 +55,8 @@ public final class InventoryMoveA extends PacketCheck {
         if (state.hasFreshContainerMovement(System.nanoTime()) && !state.isExemptMovement()
                 && state.onGround() && state.lastOnGround() && state.groundTicks() >= 4
                 && !env.onIce() && state.iceTicks() == 0 && !env.inWater() && !env.inLava()
-                && !env.nearStairsOrSlab() && !env.onSlime() && !player.isInsideVehicle()) {
+                && !env.nearStairsOrSlab() && !env.onSlime() && !player.isInsideVehicle() && !player.isGliding()
+                && !state.isElytraTransition(System.nanoTime())) {
             double speed = state.horizontalSpeed();
             double previous = state.lastHorizontalSpeed();
             if (speed > 0.125D && previous > 0.125D && speed >= previous - 0.012D) {

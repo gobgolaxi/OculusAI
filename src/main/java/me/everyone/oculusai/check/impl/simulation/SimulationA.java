@@ -62,7 +62,8 @@ public final class SimulationA extends PacketCheck {
 
         // Timer check (token-bucket balance: detects any game-clock acceleration >= ~1.04x)
         double timerBal = state.recordTimerPacket(frame.timestampNanos());
-        if (timerBal > TIMER_BALANCE_LIMIT_MS && !state.isExemptMovement()) {
+        if (timerBal > TIMER_BALANCE_LIMIT_MS && !state.isExemptMovement()
+                && !state.isElytraTransition(frame.timestampNanos())) {
             state.resetTimerBalance();
             state.confirmSimulationDeviation(0);
             return flagWithSetback(

@@ -153,6 +153,10 @@ public final class EntityTracker implements Service {
         }
     }
 
+    public void clearHistory(int entityId) {
+        history.remove(entityId);
+    }
+
     public void forget(int entityId) {
         tracked.remove(entityId);
         history.remove(entityId);

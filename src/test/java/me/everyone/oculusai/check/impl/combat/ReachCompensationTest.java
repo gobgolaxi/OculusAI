@@ -35,4 +35,14 @@ class ReachCompensationTest {
                     current, List.of(entry), 1000, 137), 1e-9);
         }
     }
+    @Test void onlyPairsRecentAttackerAndTargetPositionsFromTheSameMoment() {
+        var origin = new EntityTracker.Tracked(2, 0, 0, .6, 1.8, true, worldId, 960);
+        var target = new EntityTracker.Tracked(5.3, 0, 0, .6, 1.8, true, worldId, 955);
+        var unrelated = new EntityTracker.Tracked(5.3, 0, 0, .6, 1.8, true, worldId, 850);
+        var eye = new Location(world, 0, 1.62, 0);
+        assertEquals(3.0, CombatReachA.pairedDistance(eye, 1.62,
+                List.of(origin), List.of(target), 1000, 137), 1e-9);
+        assertEquals(Double.POSITIVE_INFINITY, CombatReachA.pairedDistance(eye, 1.62,
+                List.of(origin), List.of(unrelated), 1000, 137));
+    }
 }

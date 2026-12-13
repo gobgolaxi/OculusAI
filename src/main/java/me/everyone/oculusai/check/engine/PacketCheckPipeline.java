@@ -1073,6 +1073,7 @@ public final class PacketCheckPipeline implements Service, Listener {
 
     @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
     public void onTeleport(PlayerTeleportEvent event) {
+        plugin.tracker().clearHistory(event.getPlayer().getEntityId());
         // Ignore Paper's internal "moved too quickly" rubberband (cause == UNKNOWN) so cheaters cannot farm teleport exemptions
         if (event.getCause() == PlayerTeleportEvent.TeleportCause.UNKNOWN) {
             return;

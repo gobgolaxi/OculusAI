@@ -76,13 +76,19 @@ public final class CombatReachA extends PacketCheck {
         }
 
         int pingMs = safePing(attacker);
-        double dist = compensatedDistance(attacker.getEyeLocation(), victim.getBoundingBox(),
-                plugin.tracker().recent(victim.getEntityId()), System.currentTimeMillis(), pingMs);
+        long now = System.currentTimeMillis();
+        Location eye = attacker.getEyeLocation();
+        List<EntityTracker.Tracked> targetHistory = plugin.tracker().recent(victim.getEntityId());
+        double dist = compensatedDistance(eye, victim.getBoundingBox(), targetHistory, now, pingMs);
+        if (dist > BASE_REACH && !targetHistory.isEmpty()) {
+            dist = Math.min(dist, pairedDistance(eye, attacker.getEyeHeight(),
+                    plugin.tracker().recent(attacker.getEntityId()), targetHistory, now, pingMs));
+        }
         if (!Double.isFinite(dist)) {
             return null;
         }
 
-        double limit = BASE_REACH
+        double limit = baseReach(attacker)
                 + (attacker.isSprinting() ? SPRINT_SLACK : 0.0D)
                 + Math.min(MAX_PING_SLACK, Math.max(0, pingMs) * 0.0025D);
 
@@ -110,7 +116,7 @@ public final class CombatReachA extends PacketCheck {
         if (!(event.getDamager() instanceof Player attacker) || attacker.getGameMode() == GameMode.CREATIVE) {
             return;
         }
-        double limit = BASE_REACH + (attacker.isSprinting() ? SPRINT_SLACK : 0.0D)
+        double limit = baseReach(attacker) + (attacker.isSprinting() ? SPRINT_SLACK : 0.0D)
                 + Math.min(MAX_PING_SLACK, Math.max(0, safePing(attacker)) * 0.0025D);
         if (!attacker.getWorld().equals(event.getEntity().getWorld())
                 || compensatedDistance(attacker.getEyeLocation(), event.getEntity().getBoundingBox(),
@@ -136,6 +142,50 @@ public final class CombatReachA extends PacketCheck {
             distance = Math.min(distance, MeleeReach.distance(eye, box));
         }
         return distance;
+    }
+
+    static double pairedDistance(Location eye, double eyeHeight, List<EntityTracker.Tracked> attackers,
+                                 List<EntityTracker.Tracked> victims, long now, int pingMs) {
+        if (eye.getWorld() == null) return Double.POSITIVE_INFINITY;
+        var worldId = eye.getWorld().getUID();
+        long targetWindow = Math.min(350L, Math.max(0, pingMs) + 100L);
+        double best = Double.POSITIVE_INFINITY;
+        for (var origin : attackers) {
+            long age = now - origin.at();
+            if (age < 0 || age > 100L || !worldId.equals(origin.worldId())) continue;
+            Location historicalEye = new Location(eye.getWorld(), origin.x(), origin.y() + eyeHeight, origin.z());
+            for (var target : victims) {
+                long targetAge = now - target.at();
+                if (targetAge < 0 || targetAge > targetWindow
+                        || Math.abs(target.at() - origin.at()) > 30L || !worldId.equals(target.worldId())) continue;
+                double half = target.width() / 2.0D;
+                BoundingBox box = new BoundingBox(target.x() - half, target.y(), target.z() - half,
+                        target.x() + half, target.y() + target.height(), target.z() + half);
+                best = Math.min(best, MeleeReach.distance(historicalEye, box));
+            }
+        }
+        return best;
+    }
+
+    private static final class ReachAttribute {
+        private static final org.bukkit.attribute.Attribute ENTITY_RANGE = entityRangeAttribute();
+    }
+
+    private static org.bukkit.attribute.Attribute entityRangeAttribute() {
+        for (String name : List.of("ENTITY_INTERACTION_RANGE", "PLAYER_ENTITY_INTERACTION_RANGE")) {
+            try {
+                return org.bukkit.attribute.Attribute.valueOf(name);
+            } catch (IllegalArgumentException unavailable) {
+                // Older Bukkit versions do not expose this attribute.
+            }
+        }
+        return null;
+    }
+
+    private static double baseReach(Player attacker) {
+        var attribute = ReachAttribute.ENTITY_RANGE;
+        var range = attribute == null ? null : attacker.getAttribute(attribute);
+        return range == null ? BASE_REACH : Math.max(BASE_REACH, range.getValue() + 0.4D);
     }
 
     private static int safePing(Player player) {

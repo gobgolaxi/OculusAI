@@ -80,6 +80,19 @@ public final class Alerts implements Service {
         return true;
     }
 
+    public boolean hasElytraDebugViewers() {
+        return !elytraVerboseUsers.isEmpty();
+    }
+
+    public void elytraTrace(String player, String detail) {
+        String line = alertPrefix() + Msg.parse(playerName(player) + " <aqua>Elytra <gray>┃ <white>" + detail);
+        for (UUID id : elytraVerboseUsers) {
+            Player viewer = plugin.getServer().getPlayer(id);
+            if (viewer != null && viewer.isOnline() && viewer.hasPermission(PERMISSION)
+                    && !mutedAlerts.contains(id)) viewer.sendMessage(line);
+        }
+    }
+
     public void sendVerbose(PlayerData data, Check check, String detail) {
         if (verboseUsers.isEmpty() && elytraVerboseUsers.isEmpty()) {
             return;

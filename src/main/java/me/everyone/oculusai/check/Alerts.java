@@ -30,6 +30,7 @@ public final class Alerts implements Service {
     private final OculusAI plugin;
     private final Map<String, Long> lastAlert = new ConcurrentHashMap<>();
     private final Map<String, Deque<Long>> failures = new ConcurrentHashMap<>();
+    private final Set<UUID> elytraVerboseUsers = ConcurrentHashMap.newKeySet();
     private final Set<UUID> verboseUsers = ConcurrentHashMap.newKeySet();
 
     public Alerts(OculusAI plugin) {
@@ -57,6 +58,7 @@ public final class Alerts implements Service {
         lastAlert.keySet().removeIf(key -> key.startsWith(prefix));
         failures.keySet().removeIf(key -> key.startsWith(prefix));
         verboseUsers.remove(uuid);
+        elytraVerboseUsers.remove(uuid);
         lastHitNotice.remove(uuid);
     }
 
@@ -72,10 +74,23 @@ public final class Alerts implements Service {
         return verboseUsers.contains(uuid);
     }
 
+    public boolean toggleElytraVerbose(UUID uuid) {
+        if (elytraVerboseUsers.remove(uuid)) return false;
+        elytraVerboseUsers.add(uuid);
+        return true;
+    }
+
     public void sendVerbose(PlayerData data, Check check, String detail) {
-        if (verboseUsers.isEmpty()) {
+        if (verboseUsers.isEmpty() && elytraVerboseUsers.isEmpty()) {
             return;
         }
+        String flight = "";
+        if (!elytraVerboseUsers.isEmpty() && check instanceof me.everyone.oculusai.check.engine.PacketCheck) {
+            boolean transition = data.checkState().isElytraTransition(System.nanoTime());
+            if (transition) flight = "transition";
+            else if (data.player().isGliding()) flight = "gliding";
+        }
+        if (verboseUsers.isEmpty() && flight.isEmpty()) return;
         String plain = visibleDetail(check, Msg.strip(detail));
         var vl = VL_SUFFIX.matcher(plain);
         String count = vl.find() ? " <gray>×" + vl.group(1) : "";
@@ -84,11 +99,22 @@ public final class Alerts implements Service {
                 + themeGradient(displayCheck(check.id(), true)) + count
                 + (plain.isBlank() ? "" : " <dark_gray>┃ <white>" + plain.replace("<", "\\<")));
         for (UUID viewerId : verboseUsers) {
+            if (!flight.isEmpty() && elytraVerboseUsers.contains(viewerId)) continue;
             Player viewer = plugin.getServer().getPlayer(viewerId);
             if (viewer == null || !viewer.isOnline() || !viewer.hasPermission(PERMISSION) || mutedAlerts.contains(viewerId)) {
                 continue;
             }
             viewer.sendMessage(line);
+        }
+        if (!flight.isEmpty()) {
+            String debug = line + Msg.parse(" <dark_gray>┃ <aqua>Elytra: <gray>" + flight);
+            for (UUID viewerId : elytraVerboseUsers) {
+                Player viewer = plugin.getServer().getPlayer(viewerId);
+                if (viewer != null && viewer.isOnline() && viewer.hasPermission(PERMISSION)
+                        && !mutedAlerts.contains(viewerId)) {
+                    viewer.sendMessage(debug);
+                }
+            }
         }
     }
 

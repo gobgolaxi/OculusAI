@@ -136,7 +136,7 @@ public final class MlCommand extends SubCommand {
                 crystal.executeSilent(sender, rest);
             } else if (!runAim) {
                 crystal.execute(sender, rest);
-            } else {
+            } else if (sub.equals("stop")) {
                 crystal.executeStopOnlyNonEmpty(sender);
             }
         }
@@ -145,7 +145,7 @@ public final class MlCommand extends SubCommand {
                 sentinel.executeSilent(sender, rest);
             } else if (!runAim) {
                 sentinel.execute(sender, rest);
-            } else {
+            } else if (sub.equals("stop")) {
                 sentinel.executeStopOnlyNonEmpty(sender);
             }
         }

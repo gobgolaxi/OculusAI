@@ -296,14 +296,16 @@ public final class PacketCheckPipeline implements Service, Listener {
     }
 
     private void sampleEnvironment(Player player, CheckState state, boolean advanceTick) {
-        Location position = state.movementPosition(player.getWorld());
-        if (position == null) return;
         long tick = tickCounter.get();
-        EnvironmentSnapshot cached = state.environmentAt(position, tick);
+        boolean focused = plugin.mod() != null && plugin.mod().isFocused(player.getUniqueId());
+        long maxAgeTicks = focused ? 1L : 2L;
+        EnvironmentSnapshot cached = state.environmentIfCached(player.getWorld(), tick, maxAgeTicks);
         if (cached != null) {
             if (advanceTick) state.updateEnvironment(cached);
             return;
         }
+        Location position = state.movementPosition(player.getWorld());
+        if (position == null) return;
         // Folia may only inspect chunks owned by this thread. Never load a chunk
         // merely because an untrusted movement packet named its coordinates.
         for (int bx = (int) Math.floor(position.getX() - .55D) >> 4; bx <= (int) Math.floor(position.getX() + .55D) >> 4; bx++)
@@ -392,7 +394,8 @@ public final class PacketCheckPipeline implements Service, Listener {
 
         if (frame.isMovement()) {
             runCategory(event, player, data, state, frame, true);
-            state.updateMovement(frame, player.getLocation());
+            org.bukkit.World world = player.getWorld();
+            state.updateMovement(frame, world, state.isInitialized() ? null : player.getLocation());
             if (plugin.platform().owns(player)) sampleEnvironment(player, state, false);
             boolean flaggedSetback = runCategory(event, player, data, state, frame, false);
             long nowMs = System.currentTimeMillis();
@@ -412,7 +415,7 @@ public final class PacketCheckPipeline implements Service, Listener {
                 }
                 setbacks.enforceActiveLock(player, state);
             } else if (!flaggedSetback && frame.hasPosition()) {
-                state.markValidLocation(player.getLocation());
+                state.markValidWorld(world);
             }
             return;
         }

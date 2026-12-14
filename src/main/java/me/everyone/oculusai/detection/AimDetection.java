@@ -22,6 +22,7 @@ public final class AimDetection implements Service {
     private final Map<UUID, Boolean> inFlight = new ConcurrentHashMap<>();
     private TickLoop.Handle task;
     private TickLoop.Handle recordTask;
+    private long tickStep;
 
     private volatile boolean mathEnabled = true;
 
@@ -32,8 +33,7 @@ public final class AimDetection implements Service {
 
     @Override
     public void enable() {
-        long period = Math.max(2, plugin.config().windowTicks() / 2);
-        task = plugin.ticks().every(period, this::tick);
+        task = plugin.ticks().every(2L, this::tick);
         recordTask = plugin.ticks().every(RECORD_STEP_TICKS, this::tickRecord);
     }
 
@@ -67,9 +67,23 @@ public final class AimDetection implements Service {
         if (!plugin.config().analysisEnabled()) {
             return;
         }
+        long step = tickStep++;
+        long baseCycles = Math.max(1L, plugin.config().windowTicks() / 4L);
+        boolean baseDue = (step % baseCycles) == 0L;
         for (PlayerData data : plugin.data().all()) {
+            boolean focused = plugin.mod() != null && plugin.mod().isFocused(data.uuid());
+            if (!focused && !baseDue) {
+                continue;
+            }
             Player player = data.player();
-            plugin.platform().onEntity(player, () -> tickPlayer(data, player));
+            if (player == null || !player.isOnline()) {
+                continue;
+            }
+            if (plugin.platform().folia()) {
+                plugin.platform().onEntity(player, () -> tickPlayer(data, player));
+            } else {
+                tickPlayer(data, player);
+            }
         }
     }
 
@@ -90,23 +104,35 @@ public final class AimDetection implements Service {
         if (plugin.bypass().isBypassed(player) || plugin.api().excluded(player)) {
             return;
         }
-        List<RotationSample> samples = data.snapshotWindow(config.windowTicks());
-        if (samples == null || !data.inCombat(config.combatMs())) {
+        if (!data.inCombat(config.combatMs())) {
             return;
         }
         boolean stale = data.aimSamplesStale(AimTiming.STALE_MS);
-        boolean unstable = stale || AimTiming.unstable(samples);
+        if (stale) {
+            data.setAimTimingUnstable(true);
+            data.relaxAimBuffer(config.bufferLeak());
+            return;
+        }
+        List<RotationSample> samples = data.snapshotWindow(config.windowTicks());
+        if (samples == null) {
+            return;
+        }
+        boolean unstable = AimTiming.unstable(samples);
         data.setAimTimingUnstable(unstable);
         if (unstable) {
             data.relaxAimBuffer(config.bufferLeak());
         }
-        if (stale) {
-            return;
-        }
-        AimWindow window = AimWindow.collect(data, config, samples, unstable);
-        if (window != null) {
-            predict(data, window, unstable);
-        }
+        UUID combatId = unstable ? data.aimDiagnosticId() : data.beginAimCombat();
+        // Offload feature extraction, codec serialization, and HTTP build to the single dedicated worker thread
+        plugin.worker().execute(() -> {
+            if (!player.isOnline()) {
+                return;
+            }
+            AimWindow window = AimWindow.collect(data, config, samples, unstable);
+            if (window != null) {
+                predict(data, window, combatId, unstable);
+            }
+        });
     }
 
     private void tickRecord() {
@@ -118,7 +144,14 @@ public final class AimDetection implements Service {
                 continue;
             }
             Player player = data.player();
-            plugin.platform().onEntity(player, () -> recordPlayer(data, player));
+            if (player == null || !player.isOnline()) {
+                continue;
+            }
+            if (plugin.platform().folia()) {
+                plugin.platform().onEntity(player, () -> recordPlayer(data, player));
+            } else {
+                recordPlayer(data, player);
+            }
         }
     }
 
@@ -127,22 +160,26 @@ public final class AimDetection implements Service {
             return;
         }
         Config config = plugin.config();
+        if (!data.inCombat(config.combatMs()) || data.aimSamplesStale(AimTiming.STALE_MS)) {
+            return;
+        }
         List<RotationSample> samples = data.snapshotWindow(RECORD_WINDOW_TICKS);
-        if (samples == null || !data.inCombat(config.combatMs())) {
+        if (samples == null) {
             return;
         }
-        boolean stale = data.aimSamplesStale(AimTiming.STALE_MS);
-        if (stale) {
-            return;
-        }
-        boolean unstable = AimTiming.unstable(samples);
-        AimWindow window = AimWindow.collect(data, config, samples, unstable);
-        if (window != null) {
-            window.record(data);
-        }
+        plugin.worker().execute(() -> {
+            if (!player.isOnline() || !data.recording()) {
+                return;
+            }
+            boolean unstable = AimTiming.unstable(samples);
+            AimWindow window = AimWindow.collect(data, config, samples, unstable);
+            if (window != null) {
+                window.record(data);
+            }
+        });
     }
 
-    private void predict(PlayerData data, AimWindow window, boolean unstable) {
+    private void predict(PlayerData data, AimWindow window, UUID combatId, boolean unstable) {
         int epoch = data.recordedEpoch();
         int row = -1;
         UUID playerId = data.uuid();
@@ -152,7 +189,6 @@ public final class AimDetection implements Service {
 
         try {
             boolean wantsTicks = plugin.api().predictWantsTicks() || plugin.testServer().devWantsTicks(playerId);
-            UUID combatId = unstable ? data.aimDiagnosticId() : data.beginAimCombat();
             plugin.api().predict(playerId, combatId, window.features(),
                     wantsTicks ? window.ticks() : null, wantsTicks ? RotationWindowCodec.CHANNELS.size() : 0)
 

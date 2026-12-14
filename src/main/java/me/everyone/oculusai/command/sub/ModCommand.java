@@ -23,7 +23,7 @@ public final class ModCommand extends SubCommand {
 
     public ModCommand(OculusAI plugin) {
         super(plugin, "mod", List.of("m"), "oculusai.mod",
-                "/ai mod <top|spec|note>", "Moderator toolkit (suspects, spectate, notes).", false);
+                "/ai mod <top|spec|sel|note>", "Moderator toolkit (suspects, spectate, focus, notes).", false);
     }
 
     @Override
@@ -37,6 +37,7 @@ public final class ModCommand extends SubCommand {
         switch (action) {
             case "top" -> handleTop(sender, rest);
             case "spec", "watch" -> handleSpec(sender, rest);
+            case "sel", "select", "focus" -> handleSel(sender, rest);
             case "note", "notes" -> handleNote(sender, rest);
             default -> sendUsage(sender);
         }
@@ -46,6 +47,7 @@ public final class ModCommand extends SubCommand {
         reply(sender, "<white>Модерация:");
         reply(sender, "<accent>/ai mod top [N] <gray>— топ подозрительных игроков");
         reply(sender, "<accent>/ai mod spec [ник] <gray>— наблюдение (BossBar + хотбар)");
+        reply(sender, "<accent>/ai mod sel &lt;ник|list|off&gt; <gray>— выделить игрока для усиленного наблюдения");
         reply(sender, "<accent>/ai mod note &lt;ник&gt; &lt;текст&gt; <gray>— сохранить заметку");
         reply(sender, "<accent>/ai mod note list [ник] <gray>— список заметок");
     }
@@ -74,11 +76,13 @@ public final class ModCommand extends SubCommand {
             String buf = Msg.round(d.buffer(), 1) + "/" + Msg.round(maxBuf, 0);
             var sent = d.sentinelVerdict();
             String sentTag = sent != null ? " <dark_gray>| <gray>Sentinel: <white>" + sent.label() : "";
-            String line = "<gray>" + (i + 1) + ". <white><b>" + d.name() + "</b>"
+            String selTag = plugin.mod().isFocused(d.uuid()) ? " <light_purple>[SEL]" : "";
+            String line = "<gray>" + (i + 1) + ". <white><b>" + d.name() + "</b>" + selTag
                     + " <dark_gray>| <gray>Score: <accent>" + score
                     + " <dark_gray>| <gray>Buf: <yellow>" + buf
                     + sentTag
                     + " <click:run_command:'/ai mod spec " + d.name() + "'><hover:show_text:'Наблюдать'><green>[Спек]</hover></click>"
+                    + " <click:run_command:'/ai mod sel " + d.name() + "'><hover:show_text:'Выделить для точного наблюдения'><light_purple>[Выделить]</hover></click>"
                     + " <click:run_command:'/ai player " + d.name() + "'><hover:show_text:'Профиль'><aqua>[Профиль]</hover></click>";
             sendRaw(sender, line);
         }
@@ -127,6 +131,55 @@ public final class ModCommand extends SubCommand {
         plugin.mod().startSpec(mod, target);
         reply(sender, "<white>Наблюдение за <accent>" + target.getName()
                 + "<white>. Хотбар активен (ПКМ по слотам).");
+    }
+
+    private void handleSel(CommandSender sender, String[] args) {
+        if (!(sender instanceof Player mod)) {
+            replyKey(sender, "command.players-only");
+            return;
+        }
+        if (args.length == 0 || args[0].equalsIgnoreCase("list")) {
+            List<Player> selected = plugin.mod().selectedTargetsFor(mod.getUniqueId());
+            if (selected.isEmpty()) {
+                reply(sender, "<gray>У вас нет выделенных игроков. Используйте <accent>/ai mod sel &lt;ник&gt;<gray>.");
+                return;
+            }
+            reply(sender, "<white>Выделенные игроки (" + selected.size() + "):");
+            for (Player target : selected) {
+                PlayerData pd = plugin.data().get(target);
+                String score = (pd != null && pd.windowsAnalysed() > 0)
+                        ? Msg.probability(pd.displayProbability(!plugin.detection().mathEnabled()))
+                        : "—";
+                sendRaw(sender, " <light_purple>• <white>" + target.getName()
+                        + " <dark_gray>| <gray>Aim: <accent>" + score
+                        + " <click:run_command:'/ai mod spec " + target.getName() + "'><green>[Спек]</click>"
+                        + " <click:run_command:'/ai mod sel " + target.getName() + "'><red>[Снять]</click>");
+            }
+            return;
+        }
+        if (args[0].equalsIgnoreCase("off") || args[0].equalsIgnoreCase("clear") || args[0].equalsIgnoreCase("stop")) {
+            int removed = plugin.mod().clearSelection(mod.getUniqueId());
+            reply(sender, removed > 0
+                    ? "<white>Выделение снято (" + removed + ")."
+                    : "<gray>Активных выделений не было.");
+            return;
+        }
+        Player target = Bukkit.getPlayerExact(args[0]);
+        if (target == null) {
+            PlayerData byName = plugin.data().byName(args[0]);
+            target = byName != null ? byName.player() : null;
+        }
+        if (target == null || !target.isOnline()) {
+            replyKey(sender, "shared.player-offline");
+            return;
+        }
+        boolean enabled = plugin.mod().toggleSelect(mod, target);
+        if (enabled) {
+            reply(sender, "<light_purple>[SEL] <white>Игрок <accent>" + target.getName()
+                    + " <white>выделен: включены точный замер мира каждый тик, частый анализ Aim/Sentinel и live-телеметрия в чат.");
+        } else {
+            reply(sender, "<white>Выделение с игрока <accent>" + target.getName() + "<white> снято.");
+        }
     }
 
     private void handleNote(CommandSender sender, String[] args) {
@@ -201,12 +254,21 @@ public final class ModCommand extends SubCommand {
     @Override
     public List<String> complete(CommandSender sender, String[] args) {
         if (args.length == 1) {
-            return filter(List.of("top", "spec", "note"), args[0]);
+            return filter(List.of("top", "spec", "sel", "note"), args[0]);
         }
         String action = args[0].toLowerCase(Locale.ROOT);
         if (args.length == 2) {
             if (action.equals("spec")) {
                 List<String> opts = new ArrayList<>();
+                opts.add("off");
+                for (Player p : Bukkit.getOnlinePlayers()) {
+                    opts.add(p.getName());
+                }
+                return filter(opts, args[1]);
+            }
+            if (action.equals("sel") || action.equals("select") || action.equals("focus")) {
+                List<String> opts = new ArrayList<>();
+                opts.add("list");
                 opts.add("off");
                 for (Player p : Bukkit.getOnlinePlayers()) {
                     opts.add(p.getName());

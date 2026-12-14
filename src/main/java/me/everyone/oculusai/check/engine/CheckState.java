@@ -1,6 +1,8 @@
 package me.everyone.oculusai.check.engine;
 
+import java.util.UUID;
 import org.bukkit.Location;
+import org.bukkit.World;
 
 public final class CheckState {
 
@@ -107,8 +109,16 @@ public final class CheckState {
 
     private volatile EnvironmentSnapshot environment = EnvironmentSnapshot.DEFAULT;
     private Location environmentPosition;
+    private UUID environmentWorldId;
+    private int envCellX;
+    private int envCellY;
+    private int envCellZ;
     private long environmentNanos;
     private long environmentProbeTick = Long.MIN_VALUE;
+
+    public synchronized boolean isInitialized() {
+        return initialized;
+    }
 
     public synchronized Location movementPosition(org.bukkit.World world) {
         return initialized ? new Location(world, x, y, z) : null;
@@ -117,12 +127,45 @@ public final class CheckState {
     public synchronized void updateEnvironment(EnvironmentSnapshot snapshot, Location position, long nanos) {
         this.environment = snapshot;
         environmentPosition = position == null ? null : position.clone();
+        if (position != null && position.getWorld() != null) {
+            environmentWorldId = position.getWorld().getUID();
+            envCellX = (int) Math.floor(position.getX() * 4.0D);
+            envCellY = (int) Math.floor(position.getY() * 8.0D);
+            envCellZ = (int) Math.floor(position.getZ() * 4.0D);
+        } else {
+            environmentWorldId = null;
+        }
         environmentNanos = nanos;
         environmentProbeTick = Long.MIN_VALUE;
     }
 
+    synchronized EnvironmentSnapshot environmentIfCached(World world, long tick, long maxAgeTicks) {
+        if (!initialized || world == null || environmentWorldId == null
+                || !environmentWorldId.equals(world.getUID())) {
+            return null;
+        }
+        long age = tick - environmentProbeTick;
+        if (age < 0L || age >= maxAgeTicks) {
+            return null;
+        }
+        if ((int) Math.floor(this.x * 4.0D) != envCellX
+                || (int) Math.floor(this.y * 8.0D) != envCellY
+                || (int) Math.floor(this.z * 4.0D) != envCellZ) {
+            return null;
+        }
+        return environment;
+    }
+
     synchronized EnvironmentSnapshot environmentAt(Location position, long tick) {
-        return environmentProbeTick == tick && position.equals(environmentPosition) ? environment : null;
+        if (position == null || position.getWorld() == null || environmentWorldId == null) {
+            return null;
+        }
+        return environmentProbeTick == tick
+                && environmentWorldId.equals(position.getWorld().getUID())
+                && (int) Math.floor(position.getX() * 4.0D) == envCellX
+                && (int) Math.floor(position.getY() * 8.0D) == envCellY
+                && (int) Math.floor(position.getZ() * 4.0D) == envCellZ
+                ? environment : null;
     }
 
     synchronized void recordEnvironmentProbe(EnvironmentSnapshot snapshot, Location position,
@@ -179,6 +222,10 @@ public final class CheckState {
     }
 
     public synchronized void updateMovement(PacketFrame frame, Location fallbackWorld) {
+        updateMovement(frame, fallbackWorld != null ? fallbackWorld.getWorld() : null, fallbackWorld);
+    }
+
+    public synchronized void updateMovement(PacketFrame frame, World world, Location fallbackWorld) {
         consecutivePositions = previousMovementHadPosition && frame.hasPosition();
         previousMovementHadPosition = frame.hasPosition();
         if (!initialized) {
@@ -195,8 +242,9 @@ public final class CheckState {
             this.onGround = frame.onGround();
             this.lastOnGround = frame.onGround();
             this.initialized = true;
-            if (fallbackWorld != null && fallbackWorld.getWorld() != null) {
-                Location loc = new Location(fallbackWorld.getWorld(), this.x, this.y, this.z, this.yaw, this.pitch);
+            World resolvedWorld = world != null ? world : (fallbackWorld != null ? fallbackWorld.getWorld() : null);
+            if (resolvedWorld != null) {
+                Location loc = new Location(resolvedWorld, this.x, this.y, this.z, this.yaw, this.pitch);
                 this.lastSafeLocation = loc;
                 this.lastValidLocation = loc;
             }
@@ -226,12 +274,12 @@ public final class CheckState {
             this.deltaZ = this.z - this.lastZ;
         }
 
+        World activeWorld = world != null ? world : (fallbackWorld != null ? fallbackWorld.getWorld() : null);
         if (this.onGround) {
             this.groundTicks++;
             this.airTicks = 0;
-            if (!isSetbackLocked(System.currentTimeMillis())
-                    && fallbackWorld != null && fallbackWorld.getWorld() != null) {
-                this.lastSafeLocation = new Location(fallbackWorld.getWorld(), this.x, this.y, this.z, this.yaw, this.pitch);
+            if (!isSetbackLocked(System.currentTimeMillis()) && activeWorld != null) {
+                this.lastSafeLocation = new Location(activeWorld, this.x, this.y, this.z, this.yaw, this.pitch);
             }
         } else {
             this.airTicks++;
@@ -503,17 +551,22 @@ public final class CheckState {
     }
 
     public synchronized void markValidLocation(Location worldRef) {
+        markValidWorld(worldRef != null ? worldRef.getWorld() : null);
+    }
+
+    public synchronized void markValidWorld(World world) {
         if (isSetbackLocked(System.currentTimeMillis())) {
             return;
         }
-        if (worldRef != null && worldRef.getWorld() != null) {
-            this.lastValidLocation = new Location(worldRef.getWorld(), this.x, this.y, this.z, this.yaw, this.pitch);
+        if (world != null) {
+            this.lastValidLocation = new Location(world, this.x, this.y, this.z, this.yaw, this.pitch);
         }
     }
 
     public synchronized void markTeleport(Location to) {
         environmentProbeTick = Long.MIN_VALUE;
         environmentPosition = null;
+        environmentWorldId = null;
         if (pendingSetbackConfirms > 0) {
             pendingSetbackConfirms--;
             return;

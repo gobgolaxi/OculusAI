@@ -122,7 +122,7 @@ public final class SentinelTracker implements Service {
             pruneFlagsLocked(state, now);
             state.dirty = true;
         }
-        maybeScore(uuid, now, true);
+        plugin.worker().execute(() -> maybeScore(uuid, now, true));
     }
 
     public void recordAimProb(UUID uuid, double prob) {
@@ -440,13 +440,26 @@ public final class SentinelTracker implements Service {
         inFlight.remove(uuid);
     }
 
+    private record PingSample(UUID uuid, int ping) {}
+
     private void tickSecond() {
         long now = System.currentTimeMillis();
         double tps = currentTps();
-        for (Player player : plugin.getServer().getOnlinePlayers()) {
-            UUID uuid = player.getUniqueId();
-            int ping = safePing(player);
-            recordNetwork(uuid, ping, tps);
+        var online = plugin.getServer().getOnlinePlayers();
+        if (online.isEmpty()) {
+            return;
+        }
+        List<PingSample> batch = new ArrayList<>(online.size());
+        for (Player player : online) {
+            batch.add(new PingSample(player.getUniqueId(), safePing(player)));
+        }
+        plugin.worker().execute(() -> processSecondBatch(batch, now, tps));
+    }
+
+    private void processSecondBatch(List<PingSample> batch, long now, double tps) {
+        for (PingSample sample : batch) {
+            UUID uuid = sample.uuid();
+            recordNetwork(uuid, sample.ping(), tps);
 
             RecordingSession rec = recordings.get(uuid);
             if (rec != null && (now - rec.lastCaptureMs) >= RECORD_INTERVAL_MS) {
@@ -479,12 +492,15 @@ public final class SentinelTracker implements Service {
         if (state == null) {
             return;
         }
-        long minInterval = fromFlag ? PREDICT_COOLDOWN_MS : PERIODIC_PREDICT_MS;
+        boolean focused = plugin.mod() != null && plugin.mod().isFocused(uuid);
+        long minInterval = focused
+                ? 1_500L
+                : (fromFlag ? PREDICT_COOLDOWN_MS : PERIODIC_PREDICT_MS);
         synchronized (state) {
             if (now - state.lastPredictMs < minInterval) {
                 return;
             }
-            if (!fromFlag && !state.dirty && data.sentinelVerdict() != null) {
+            if (!fromFlag && !focused && !state.dirty && data.sentinelVerdict() != null) {
                 return;
             }
             state.lastPredictMs = now;
@@ -494,7 +510,7 @@ public final class SentinelTracker implements Service {
             return;
         }
         Map<String, Double> features = snapshotMap(uuid);
-        if (!fromFlag
+        if (!fromFlag && !focused
                 && data.windowsAnalysed() < 10
                 && features.getOrDefault("flags_60s", 0.0D) < 1.0D
                 && features.getOrDefault("aim_peak", 0.0D) < 0.78D) {

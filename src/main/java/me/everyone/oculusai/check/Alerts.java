@@ -78,22 +78,39 @@ public final class Alerts implements Service {
     }
 
     public void sendVerbose(PlayerData data, Check check, String detail) {
-        if (verboseUsers.isEmpty()) {
+        Set<UUID> watchers = (plugin.mod() != null && data != null)
+                ? plugin.mod().watchersOf(data.uuid())
+                : Set.of();
+        if (verboseUsers.isEmpty() && watchers.isEmpty()) {
             return;
         }
         String plain = visibleDetail(check, Msg.strip(detail));
         var vl = VL_SUFFIX.matcher(plain);
         String count = vl.find() ? " <gray>×" + vl.group(1) : "";
         if (!count.isEmpty()) plain = plain.substring(0, vl.start());
-        String line = alertPrefix() + Msg.parse(playerName(data.name()) + " <dark_gray>┃ "
+        String body = playerName(data.name()) + " <dark_gray>┃ "
                 + themeGradient(displayCheck(check.id(), true)) + count
-                + (plain.isBlank() ? "" : " <dark_gray>┃ <white>" + plain.replace("<", "\\<")));
+                + (plain.isBlank() ? "" : " <dark_gray>┃ <white>" + plain.replace("<", "\\<"));
+        var line = alertPrefix() + Msg.parse(body);
         for (UUID viewerId : verboseUsers) {
             Player viewer = plugin.getServer().getPlayer(viewerId);
             if (viewer == null || !viewer.isOnline() || !canSeeAlerts(viewer) || mutedAlerts.contains(viewerId)) {
                 continue;
             }
             viewer.sendMessage(line);
+        }
+        if (!watchers.isEmpty()) {
+            var focusLine = alertPrefix() + Msg.parse("<dark_gray>[<light_purple>SEL<dark_gray>] ") + Msg.parse(body);
+            for (UUID viewerId : watchers) {
+                if (verboseUsers.contains(viewerId)) {
+                    continue;
+                }
+                Player viewer = plugin.getServer().getPlayer(viewerId);
+                if (viewer == null || !viewer.isOnline() || !canSeeAlerts(viewer) || mutedAlerts.contains(viewerId)) {
+                    continue;
+                }
+                viewer.sendMessage(focusLine);
+            }
         }
     }
 

@@ -25,6 +25,9 @@ final class AimVerdict {
         if (unstable) {
             data.rawProbability(probability);
             data.observeAimProbability(probability, prediction.modelId());
+            if (plugin.mod() != null) {
+                plugin.mod().notifyFocusedAim(data, probability, true);
+            }
             data.scoreRecorded(epoch, row, probability, data.buffer());
             return;
         }
@@ -46,6 +49,9 @@ final class AimVerdict {
                 data.recordScale(scale);
             }
             updateBuffer(data, smoothed);
+        }
+        if (plugin.mod() != null) {
+            plugin.mod().notifyFocusedAim(data, probability, false);
         }
 
         data.scoreRecorded(epoch, row, probability, data.buffer());

@@ -1,9 +1,12 @@
 package me.everyone.oculusai.mod;
 
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.Comparator;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 import me.everyone.oculusai.OculusAI;
@@ -83,6 +86,8 @@ public final class ModService implements Service, Listener {
 
     private final OculusAI plugin;
     private final Map<UUID, SpecSession> sessions = new ConcurrentHashMap<>();
+    private final Map<UUID, Set<UUID>> focusWatchers = new ConcurrentHashMap<>();
+    private final Map<UUID, Long> lastFocusLogMs = new ConcurrentHashMap<>();
     private TickLoop.Handle barTask;
 
     public ModService(OculusAI plugin) {
@@ -112,7 +117,113 @@ public final class ModService implements Service, Listener {
                 }
             }
         }
+        sessions.clear();
+        focusWatchers.clear();
+        lastFocusLogMs.clear();
         HandlerList.unregisterAll(this);
+    }
+
+    public boolean isFocused(UUID targetId) {
+        if (targetId == null) {
+            return false;
+        }
+        Set<UUID> watchers = focusWatchers.get(targetId);
+        return watchers != null && !watchers.isEmpty();
+    }
+
+    public Set<UUID> watchersOf(UUID targetId) {
+        if (targetId == null) {
+            return Set.of();
+        }
+        Set<UUID> watchers = focusWatchers.get(targetId);
+        return watchers == null || watchers.isEmpty() ? Set.of() : Collections.unmodifiableSet(watchers);
+    }
+
+    public boolean toggleSelect(Player mod, Player target) {
+        if (mod == null || target == null) {
+            return false;
+        }
+        UUID modId = mod.getUniqueId();
+        UUID targetId = target.getUniqueId();
+        Set<UUID> watchers = focusWatchers.computeIfAbsent(targetId, ignored -> ConcurrentHashMap.newKeySet());
+        if (watchers.remove(modId)) {
+            if (watchers.isEmpty()) {
+                focusWatchers.remove(targetId, watchers);
+            }
+            return false;
+        }
+        watchers.add(modId);
+        return true;
+    }
+
+    public int clearSelection(UUID modId) {
+        if (modId == null) {
+            return 0;
+        }
+        int cleared = 0;
+        for (Map.Entry<UUID, Set<UUID>> entry : focusWatchers.entrySet()) {
+            Set<UUID> watchers = entry.getValue();
+            if (watchers.remove(modId)) {
+                cleared++;
+                if (watchers.isEmpty()) {
+                    focusWatchers.remove(entry.getKey(), watchers);
+                }
+            }
+        }
+        return cleared;
+    }
+
+    public List<Player> selectedTargetsFor(UUID modId) {
+        if (modId == null) {
+            return List.of();
+        }
+        List<Player> out = new ArrayList<>();
+        for (Map.Entry<UUID, Set<UUID>> entry : focusWatchers.entrySet()) {
+            if (entry.getValue().contains(modId)) {
+                Player target = Bukkit.getPlayer(entry.getKey());
+                if (target != null && target.isOnline()) {
+                    out.add(target);
+                }
+            }
+        }
+        return out;
+    }
+
+    public void notifyFocusedAim(PlayerData data, double probability, boolean unstable) {
+        if (data == null || !isFocused(data.uuid())) {
+            return;
+        }
+        long now = System.currentTimeMillis();
+        Long prev = lastFocusLogMs.get(data.uuid());
+        if (prev != null && now - prev < 450L) {
+            return;
+        }
+        lastFocusLogMs.put(data.uuid(), now);
+        Set<UUID> watchers = focusWatchers.get(data.uuid());
+        if (watchers == null || watchers.isEmpty()) {
+            return;
+        }
+        String pct = String.format("%.1f%%", Math.max(0.0D, Math.min(1.0D, probability)) * 100.0D);
+        String buf = String.format("%.1f/%.0f", data.buffer(), Math.max(1.0D, plugin.config().bufferMax()));
+        String tag = unstable ? " <gray>(unstable)" : "";
+        var sentinel = data.sentinelVerdict();
+        String sentStr = sentinel != null
+                ? String.format(" <dark_gray>| <gray>Sentinel: <light_purple>%s %.0f%%",
+                        sentinel.label(), sentinel.probability() * 100.0D)
+                : "";
+        var msg = plugin.config().prefix() + Msg.parse(
+                "<dark_gray>[<light_purple>SEL<dark_gray>] <white>" + data.name()
+                        + " <dark_gray>┃ <gray>Aim: <accent>" + pct
+                        + " <dark_gray>| <gray>Buf: <yellow>" + buf
+                        + sentStr + tag);
+        for (UUID watcherId : new HashSet<>(watchers)) {
+            Player watcher = Bukkit.getPlayer(watcherId);
+            if (watcher == null || !watcher.isOnline()) {
+                watchers.remove(watcherId);
+                continue;
+            }
+            watcher.sendMessage(msg);
+        }
     }
 
     public boolean isSpectating(UUID modId) {
@@ -277,12 +388,13 @@ public final class ModService implements Service, Listener {
         } catch (Throwable ignored) {
         }
 
+        String focusTag = isFocused(target.getUniqueId()) ? "§d[SEL] " : "";
         String probStr = (data != null && data.windowsAnalysed() > 0)
                 ? String.format("%.0f%%", prob * 100.0)
                 : "—";
         String title = String.format(
-                "§f%s §8| §7Score: §b%s §8| §7Buf: §e%.1f/%.0f §8| §7Sentinel: §d%s §8| §7Ping: §f%dms",
-                target.getName(), probStr, buf, maxBuf, sentLabel, ping
+                "%s§f%s §8| §7Score: §b%s §8| §7Buf: §e%.1f/%.0f §8| §7Sentinel: §d%s §8| §7Ping: §f%dms",
+                focusTag, target.getName(), probStr, buf, maxBuf, sentLabel, ping
         );
         session.bossBar.setTitle(title);
         session.bossBar.setProgress(Math.max(0.0, Math.min(1.0, buf / maxBuf)));
@@ -426,8 +538,12 @@ public final class ModService implements Service, Listener {
     @EventHandler
     public void onQuit(PlayerQuitEvent event) {
         Player left = event.getPlayer();
-        if (isSpectating(left.getUniqueId())) {
+        UUID leftId = left.getUniqueId();
+        if (isSpectating(leftId)) {
             stopSpec(left, false);
         }
+        focusWatchers.remove(leftId);
+        lastFocusLogMs.remove(leftId);
+        clearSelection(leftId);
     }
 }

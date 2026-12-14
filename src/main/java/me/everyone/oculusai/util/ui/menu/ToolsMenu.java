@@ -4,6 +4,7 @@ import java.util.List;
 import java.util.Map;
 import me.everyone.oculusai.OculusAI;
 import me.everyone.oculusai.npc.NpcOptions;
+import me.everyone.oculusai.util.core.Msg;
 import me.everyone.oculusai.util.ui.gui.Menu;
 import org.bukkit.ChatColor;
 import org.bukkit.Material;
@@ -11,9 +12,10 @@ import org.bukkit.entity.Player;
 
 public final class ToolsMenu extends Menu {
 
-    private static final int SLOT_DUMMY = 11;
-    private static final int SLOT_DATASETS = 13;
-    private static final int SLOT_RELOAD = 15;
+    private static final int SLOT_DUMMY = 10;
+    private static final int SLOT_PLAYER_NPCS = 12;
+    private static final int SLOT_DATASETS = 14;
+    private static final int SLOT_RELOAD = 16;
     private static final int SLOT_BACK = 22;
 
     public ToolsMenu(OculusAI plugin, Player viewer) {
@@ -61,6 +63,22 @@ public final class ToolsMenu extends Menu {
                             spawned > 0 ? "npc.spawned"
                                     : plugin.npcs().supported() ? "npc.full" : "npc.unsupported",
                             Map.of("value", Integer.toString(spawned))));
+                });
+
+        button(SLOT_PLAYER_NPCS, item(canNpc || viewer.hasPermission("oculusai.admin") ? Material.PLAYER_HEAD : Material.BARRIER,
+                        heading("NPC игрокам"),
+                        List.of(
+                                Msg.parse("<white>Заспавнить/убрать NPC"),
+                                Msg.parse("<white>конкретному игроку онлайн"),
+                                plugin.lang().text("dashboard.dummy.count",
+                                        Map.of("value", Integer.toString(plugin.npcs().count()))))),
+                () -> {
+                    if (!(viewer.hasPermission("oculusai.npc") || viewer.hasPermission("oculusai.admin"))) {
+                        viewer.sendMessage(plugin.config().prefix()
+                                + plugin.lang().text("shared.no-permission"));
+                        return;
+                    }
+                    new NpcPlayersMenu(plugin, viewer).open();
                 });
 
         boolean canData = viewer.hasPermission("oculusai.data");

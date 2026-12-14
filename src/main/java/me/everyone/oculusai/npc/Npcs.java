@@ -48,7 +48,8 @@ import org.bukkit.util.Vector;
 
 public final class Npcs implements Service, Listener {
 
-    private static final int MAX_NPCS = 5;
+    private static final int MAX_NPCS = 24;
+    private static final int MAX_PER_OWNER = 3;
     private static final int VIEW_DISTANCE_SQUARED = 64 * 64;
     private static final int TARGET_RANGE_SQUARED = 48 * 48;
 
@@ -59,7 +60,7 @@ public final class Npcs implements Service, Listener {
     private static final double REACH = 3.05D;
     private static final long ATTACK_COOLDOWN_TICKS = 11L;
     private static final long HURT_COOLDOWN_TICKS = 10L;
-    private static final double ATTACK_DAMAGE = 2.0D;
+    private static final double ATTACK_DAMAGE = 0.0D;
     private static final double HIT_DAMAGE = 6.0D;
     private static final double KNOCKBACK = 0.36D;
     private static final double STEP_HEIGHT = 1.05D;
@@ -69,6 +70,7 @@ public final class Npcs implements Service, Listener {
 
     private final OculusAI plugin;
     private final Map<UUID, Npc> npcs = new ConcurrentHashMap<>();
+    private final java.util.Set<UUID> zeroDamageTargets = ConcurrentHashMap.newKeySet();
     private final AtomicInteger ids = new AtomicInteger(ENTITY_ID_BASE);
     private final AtomicInteger names = new AtomicInteger();
 
@@ -139,11 +141,13 @@ public final class Npcs implements Service, Listener {
     }
 
     public int spawn(Player owner, int count, NpcOptions options) {
-        if (!supported()) {
+        if (!supported() || owner == null || !owner.isOnline()) {
             return 0;
         }
         long active = npcs.values().stream().filter(npc -> npc.owner() != null).count();
-        int allowed = Math.min(Math.max(1, count), MAX_NPCS - (int) active);
+        int owned = ownedCount(owner.getUniqueId());
+        int allowed = Math.min(Math.max(1, count),
+                Math.min(MAX_NPCS - (int) active, MAX_PER_OWNER - owned));
         if (allowed <= 0) {
             return 0;
         }
@@ -184,22 +188,35 @@ public final class Npcs implements Service, Listener {
     }
 
     public boolean hasOwned(UUID owner) {
+        return ownedCount(owner) > 0;
+    }
+
+    public int ownedCount(UUID owner) {
+        if (owner == null) {
+            return 0;
+        }
+        int total = 0;
         for (Npc npc : npcs.values()) {
             if (owner.equals(npc.owner())) {
-                return true;
+                total++;
             }
         }
-        return false;
+        return total;
     }
 
     public void clearOwned(UUID owner) {
-        plugin.platform().onGlobal(() -> {
-            for (Npc npc : npcs.values()) {
+        Runnable task = () -> {
+            for (Npc npc : new ArrayList<>(npcs.values())) {
                 if (owner.equals(npc.owner())) {
                     remove(npc.uuid());
                 }
             }
-        });
+        };
+        if (plugin.platform().folia()) {
+            plugin.platform().onGlobal(task);
+        } else {
+            task.run();
+        }
     }
 
     private WrappedGameProfile profileFor(Player owner, UUID uuid, String name) {
@@ -576,9 +593,13 @@ public final class Npcs implements Service, Listener {
             } else {
                 target.playSound(attackSpot, Sound.ENTITY_PLAYER_ATTACK_STRONG, SoundCategory.PLAYERS, 1.0F, 1.0F);
             }
-            double health = target.getHealth() + target.getAbsorptionAmount();
-            target.damage(critical ? ATTACK_DAMAGE * 1.5D : ATTACK_DAMAGE);
-            if (!target.isDead() && target.getHealth() + target.getAbsorptionAmount() < health) {
+            zeroDamageTargets.add(target.getUniqueId());
+            try {
+                target.damage(0.01D);
+            } finally {
+                zeroDamageTargets.remove(target.getUniqueId());
+            }
+            if (!target.isDead()) {
                 Vector push = current.toVector().subtract(attackSpot.toVector()).setY(0);
                 if (push.lengthSquared() > 1.0e-4D) {
                     target.setVelocity(target.getVelocity().multiply(0.5D)
@@ -640,6 +661,13 @@ public final class Npcs implements Service, Listener {
                 }
             }
         });
+    }
+
+    @EventHandler(priority = EventPriority.HIGHEST, ignoreCancelled = true)
+    public void onNpcZeroDamage(org.bukkit.event.entity.EntityDamageEvent event) {
+        if (zeroDamageTargets.contains(event.getEntity().getUniqueId())) {
+            event.setDamage(0.0D);
+        }
     }
 
     @EventHandler(priority = EventPriority.MONITOR)
@@ -766,11 +794,6 @@ public final class Npcs implements Service, Listener {
 
         Location impact = npc.location().add(0, 1, 0);
         plugin.platform().onEntity(attacker, () -> {
-            if (attacker.isSprinting() || sprinting) {
-                Vector vel = attacker.getVelocity();
-                attacker.setVelocity(new Vector(vel.getX() * 0.6D, vel.getY(), vel.getZ() * 0.6D));
-                attacker.setSprinting(false);
-            }
             if (critical) {
                 playCriticalSound(attacker, attacker.getLocation());
                 attacker.spawnParticle(Particle.CRIT, impact, 12, 0.3D, 0.35D, 0.3D);

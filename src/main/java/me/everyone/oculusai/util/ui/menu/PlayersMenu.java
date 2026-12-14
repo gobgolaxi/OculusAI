@@ -7,6 +7,7 @@ import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
 import me.everyone.oculusai.OculusAI;
+import me.everyone.oculusai.npc.NpcOptions;
 import me.everyone.oculusai.util.player.PlayerData;
 import me.everyone.oculusai.util.core.Msg;
 import org.bukkit.Material;
@@ -74,8 +75,11 @@ public final class PlayersMenu extends Menu {
             lore.add("");
             lore.add(plugin.lang().text("players.only-fighting"));
         }
+        int npcCount = plugin.npcs().ownedCount(data.uuid());
+        lore.add(Msg.parse("<white>NPC: <accent>" + npcCount));
         lore.add("");
         lore.add(plugin.lang().text("players.click"));
+        lore.add(Msg.parse("<gray>ПКМ: <white>" + (npcCount > 0 ? "убрать NPC" : "заспавнить NPC")));
         return lore;
     }
 
@@ -89,6 +93,29 @@ public final class PlayersMenu extends Menu {
         int index = gridIndex(slot);
         if (index >= 0 && index < shown.size()) {
             PlayerData target = shown.get(index);
+            if (event.getClick().isRightClick()) {
+                if (!(viewer.hasPermission("oculusai.npc") || viewer.hasPermission("oculusai.admin"))) {
+                    viewer.sendMessage(plugin.config().prefix() + plugin.lang().text("shared.no-permission"));
+                    return;
+                }
+                Player targetPlayer = target.player();
+                if (targetPlayer == null || !targetPlayer.isOnline()) {
+                    refresh();
+                    return;
+                }
+                if (plugin.npcs().ownedCount(target.uuid()) > 0) {
+                    plugin.npcs().clearOwned(target.uuid());
+                    viewer.sendMessage(plugin.config().prefix()
+                            + Msg.parse("<white>NPC для <accent>" + target.name() + "<white> убран."));
+                } else {
+                    int spawned = plugin.npcs().spawn(targetPlayer, 1, NpcOptions.DEFAULT);
+                    viewer.sendMessage(plugin.config().prefix() + (spawned > 0
+                            ? Msg.parse("<white>Заспавнен NPC для <accent>" + target.name() + "<white>.")
+                            : plugin.lang().text("npc.full")));
+                }
+                refresh();
+                return;
+            }
             plugin.displays().watch(viewer, target);
             viewer.closeInventory();
             viewer.sendMessage(plugin.config().prefix()

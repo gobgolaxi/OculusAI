@@ -47,6 +47,9 @@ final class AnalysisExclusions {
     }
 
     private boolean inWorldGuardRegion(Player player, String wanted) {
+        if (org.bukkit.Bukkit.getPluginManager().getPlugin("WorldGuard") == null) {
+            return false;
+        }
         try {
             Object worldGuard = Class.forName("com.sk89q.worldguard.WorldGuard")
                     .getMethod("getInstance").invoke(null);
@@ -71,7 +74,7 @@ final class AnalysisExclusions {
                     return true;
                 }
             }
-        } catch (ReflectiveOperationException | LinkageError ignored) {
+        } catch (Throwable ignored) {
         }
         return false;
     }

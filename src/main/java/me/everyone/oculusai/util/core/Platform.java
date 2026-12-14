@@ -30,9 +30,10 @@ public final class Platform {
 
     private static boolean detect() {
         try {
-            Class.forName("io.papermc.paper.threadedregions.RegionizedServer");
+            Class.forName("io.papermc.paper.threadedregions.RegionizedServer", false,
+                    Bukkit.getServer().getClass().getClassLoader());
             return true;
-        } catch (ClassNotFoundException absent) {
+        } catch (Throwable absent) {
             return false;
         }
     }

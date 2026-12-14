@@ -88,6 +88,9 @@ public final class Commands implements Service, CommandExecutor, TabCompleter {
 
     @Override
     public boolean onCommand(CommandSender sender, Command command, String label, String[] args) {
+        if (!plugin.isEnabled()) {
+            return true;
+        }
         boolean hasCommand = allowed(sender, "oculusai.command");
         boolean hasMenu = allowed(sender, "oculusai.menu");
         if (args.length == 0) {

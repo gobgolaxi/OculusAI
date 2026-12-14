@@ -48,18 +48,20 @@ public final class PlayerListener implements Listener {
     }
 
     private String clientVersion(Player player) {
-        try {
-            Class<?> via = Class.forName("com.viaversion.viaversion.api.Via");
-            Object api = via.getMethod("getAPI").invoke(null);
-            int protocol = (int) Class.forName("com.viaversion.viaversion.api.ViaAPI")
-                    .getMethod("getPlayerVersion", java.util.UUID.class).invoke(api, player.getUniqueId());
-            Class<?> versions = Class.forName("com.viaversion.viaversion.api.protocol.version.ProtocolVersion");
-            Object version = versions.getMethod("getProtocol", int.class).invoke(null, protocol);
-            return versions.getMethod("getName").invoke(version).toString().replaceAll("[^0-9A-Za-z ._/-]", "");
-        } catch (ReflectiveOperationException | LinkageError unavailable) {
-            int protocol = com.comphenix.protocol.ProtocolLibrary.getProtocolManager().getProtocolVersion(player);
-            return "протокол " + protocol;
+        if (org.bukkit.Bukkit.getPluginManager().getPlugin("ViaVersion") != null) {
+            try {
+                Class<?> via = Class.forName("com.viaversion.viaversion.api.Via");
+                Object api = via.getMethod("getAPI").invoke(null);
+                int protocol = (int) Class.forName("com.viaversion.viaversion.api.ViaAPI")
+                        .getMethod("getPlayerVersion", java.util.UUID.class).invoke(api, player.getUniqueId());
+                Class<?> versions = Class.forName("com.viaversion.viaversion.api.protocol.version.ProtocolVersion");
+                Object version = versions.getMethod("getProtocol", int.class).invoke(null, protocol);
+                return versions.getMethod("getName").invoke(version).toString().replaceAll("[^0-9A-Za-z ._/-]", "");
+            } catch (Throwable ignored) {
+            }
         }
+        int protocol = com.comphenix.protocol.ProtocolLibrary.getProtocolManager().getProtocolVersion(player);
+        return "протокол " + protocol;
     }
 
     @EventHandler(priority = EventPriority.MONITOR)

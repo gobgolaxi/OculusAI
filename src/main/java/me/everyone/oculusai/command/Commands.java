@@ -131,6 +131,18 @@ public final class Commands implements Service, CommandExecutor, TabCompleter {
             return true;
         }
 
+        String sub = args[0].toLowerCase(Locale.ROOT);
+        if (sub.equals("data") || sub.equals("dataset")) {
+            MlCommand ml = findMl();
+            if (ml != null) {
+                if (!ml.hasDatasetAccess(sender)) {
+                    ml.execute(sender, new String[0]);
+                    return true;
+                }
+                ml.executeDataCommand(sender, Arrays.copyOfRange(args, 1, args.length));
+                return true;
+            }
+        }
         subCommand.execute(sender, Arrays.copyOfRange(args, 1, args.length));
         return true;
     }
@@ -167,7 +179,22 @@ public final class Commands implements Service, CommandExecutor, TabCompleter {
                 || (subCommand.permission() != null && !allowed(sender, subCommand.permission()))) {
             return List.of();
         }
+        if (args[0].equalsIgnoreCase("data") || args[0].equalsIgnoreCase("dataset")) {
+            MlCommand ml = findMl();
+            if (ml != null) {
+                return ml.completeDataCommand(sender, Arrays.copyOfRange(args, 1, args.length));
+            }
+        }
         return subCommand.complete(sender, Arrays.copyOfRange(args, 1, args.length));
+    }
+
+    private MlCommand findMl() {
+        for (SubCommand sc : subCommands) {
+            if (sc instanceof MlCommand ml) {
+                return ml;
+            }
+        }
+        return null;
     }
 
     private SubCommand find(String input) {

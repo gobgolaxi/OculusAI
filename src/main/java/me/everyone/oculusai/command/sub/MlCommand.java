@@ -70,50 +70,85 @@ public final class MlCommand extends SubCommand {
             return;
         }
         if (action.equals("datatype")) {
-            if (rest.length == 1) {
-                String candidate = rest[0].toLowerCase(Locale.ROOT);
-                if (!TYPES.contains(candidate) && !candidate.equals("all") && !candidate.equals("aim") && !candidate.equals("trigger")) {
-                    reply(sender, "<white>Usage: <accent>/ai ml datatype killaura|aimassist|triggerbot|sentinel|crystal");
-                    return;
-                }
-                type = normalizeType(candidate);
-                plugin.getConfig().set("ml.datatype", type);
-                plugin.saveConfig();
-                applyCaptureType(type);
-            } else if (rest.length != 0) {
-                reply(sender, "<white>Usage: <accent>/ai ml datatype killaura|aimassist|triggerbot|sentinel|crystal");
-                return;
-            }
-            reply(sender, "<white>Dataset type: <accent>" + type);
+            handleDatatype(sender, rest);
             return;
         }
         if (action.equals("data")) {
-            String selected = type;
-            if (rest.length == 0) {
-                reply(sender, "<white>Usage: <accent>/ai ml data add|collect|stop|rem|list");
-                return;
-            }
-            if ((selected.equals("crystal") || selected.equals("sentinel"))
-                    && rest[0].equalsIgnoreCase("delete")) {
-                reply(sender, "<white>Deleting stored sessions is available in the dashboard.");
-                return;
-            }
-            boolean runAim = selected.equals("killaura") || selected.equals("aimassist") || selected.equals("triggerbot");
-            boolean runCrystal = selected.equals("crystal") || selected.equals("killaura");
-            boolean runSentinel = selected.equals("sentinel") || selected.equals("killaura");
-            applyCaptureType(selected);
-            if (runAim) {
-                aim.execute(sender, rest);
-            }
-            if (runCrystal && !rest[0].equalsIgnoreCase("delete")) {
-                crystal.execute(sender, rest);
-            }
-            if (runSentinel && !rest[0].equalsIgnoreCase("delete")) {
-                sentinel.execute(sender, rest);
-            }
+            executeDataCommand(sender, rest);
+            return;
+        }
+        if (isDataAction(action)) {
+            executeDataCommand(sender, args);
             return;
         }
         reply(sender, "<white>Usage: <accent>/ai ml data|datatype" + (canChangeModel(sender) ? "|change" : ""));
+    }
+
+    public boolean hasDatasetAccess(CommandSender sender) {
+        return hasDatasetPermission(sender);
+    }
+
+    private void handleDatatype(CommandSender sender, String[] rest) {
+        if (rest.length == 1) {
+            String candidate = rest[0].toLowerCase(Locale.ROOT);
+            if (!TYPES.contains(candidate) && !candidate.equals("all") && !candidate.equals("aim") && !candidate.equals("trigger")) {
+                reply(sender, "<white>Usage: <accent>/ai ml datatype killaura|aimassist|triggerbot|sentinel|crystal");
+                return;
+            }
+            type = normalizeType(candidate);
+            plugin.getConfig().set("ml.datatype", type);
+            plugin.saveConfig();
+            applyCaptureType(type);
+        } else if (rest.length != 0) {
+            reply(sender, "<white>Usage: <accent>/ai ml datatype killaura|aimassist|triggerbot|sentinel|crystal");
+            return;
+        }
+        reply(sender, "<white>Dataset type: <accent>" + type);
+    }
+
+    public void executeDataCommand(CommandSender sender, String[] rest) {
+        if (rest.length == 0) {
+            reply(sender, "<white>Usage: <accent>/ai data add|collect|stop|rem|list|datatype");
+            return;
+        }
+        String sub = rest[0].toLowerCase(Locale.ROOT);
+        if (sub.equals("datatype")) {
+            handleDatatype(sender, Arrays.copyOfRange(rest, 1, rest.length));
+            return;
+        }
+        String selected = type;
+        if ((selected.equals("crystal") || selected.equals("sentinel")) && sub.equals("delete")) {
+            reply(sender, "<white>Deleting stored sessions is available in the dashboard.");
+            return;
+        }
+        boolean runAim = selected.equals("killaura") || selected.equals("aimassist") || selected.equals("triggerbot");
+        boolean runCrystal = selected.equals("crystal") || selected.equals("killaura");
+        boolean runSentinel = selected.equals("sentinel") || selected.equals("killaura");
+        applyCaptureType(selected);
+        if (runAim) {
+            aim.execute(sender, rest);
+        }
+        // When recording all (killaura), mirror crystal & sentinel quietly without repeating full status spam.
+        boolean quietExtra = runAim && (sub.equals("add") || sub.equals("rem") || sub.equals("remove")
+                || sub.equals("collect") || sub.equals("start") || sub.equals("list"));
+        if (runCrystal && !sub.equals("delete")) {
+            if (quietExtra) {
+                crystal.executeSilent(sender, rest);
+            } else if (!runAim) {
+                crystal.execute(sender, rest);
+            } else {
+                crystal.executeStopOnlyNonEmpty(sender);
+            }
+        }
+        if (runSentinel && !sub.equals("delete")) {
+            if (quietExtra) {
+                sentinel.executeSilent(sender, rest);
+            } else if (!runAim) {
+                sentinel.execute(sender, rest);
+            } else {
+                sentinel.executeStopOnlyNonEmpty(sender);
+            }
+        }
     }
 
     private boolean hasDatasetPermission(CommandSender sender) {
@@ -187,22 +222,43 @@ public final class MlCommand extends SubCommand {
         if (action.equals("datatype")) {
             return args.length == 2 ? filter(TYPES, args[1]) : List.of();
         }
-        if (!action.equals("data")) {
+        if (action.equals("data")) {
+            return completeDataCommand(sender, Arrays.copyOfRange(args, 1, args.length));
+        }
+        return List.of();
+    }
+
+    public List<String> completeDataCommand(CommandSender sender, String[] rest) {
+        if (!hasDatasetPermission(sender)) {
             return List.of();
         }
+        if (rest.length == 0) {
+            return List.of("add", "rem", "collect", "stop", "list", "delete", "datatype");
+        }
+        if (rest.length == 2 && rest[0].equalsIgnoreCase("datatype")) {
+            return filter(TYPES, rest[1]);
+        }
         String mode = type;
-        String[] rest = Arrays.copyOfRange(args, 1, args.length);
         Set<String> choices = new LinkedHashSet<>();
-        if (mode.equals("aim") || mode.equals("trigger") || mode.equals("all")) {
+        if (mode.equals("killaura") || mode.equals("aimassist") || mode.equals("triggerbot")) {
             choices.addAll(aim.complete(sender, rest));
         }
-        if (mode.equals("crystal") || mode.equals("all")) {
+        if (mode.equals("crystal") || mode.equals("killaura")) {
             choices.addAll(crystal.complete(sender, rest));
         }
-        if (mode.equals("sentinel") || mode.equals("all")) {
+        if (mode.equals("sentinel") || mode.equals("killaura")) {
             choices.addAll(sentinel.complete(sender, rest));
         }
+        if (rest.length == 1 && "datatype".startsWith(rest[0].toLowerCase(Locale.ROOT))) {
+            choices.add("datatype");
+        }
         return List.copyOf(choices);
+    }
+
+    private static boolean isDataAction(String action) {
+        return action.equals("add") || action.equals("rem") || action.equals("remove")
+                || action.equals("collect") || action.equals("start") || action.equals("stop")
+                || action.equals("list") || action.equals("delete");
     }
 
     private static List<String> filter(List<String> options, String typed) {

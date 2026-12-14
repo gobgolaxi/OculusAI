@@ -25,7 +25,50 @@ public final class CrystalDataCommand extends SubCommand {
         return plugin.crystalData();
     }
 
-    @Override
+    public void executeSilent(CommandSender sender, String[] args) {
+        if (args.length == 0) {
+            return;
+        }
+        String action = args[0].toLowerCase(Locale.ROOT);
+        switch (action) {
+            case "add" -> {
+                if (args.length >= 3 && (args[1].equalsIgnoreCase("cheater") || args[1].equalsIgnoreCase("legit"))) {
+                    PlayerData data = plugin.data().byName(args[2]);
+                    if (data != null) {
+                        dataset().enrol(data, args[1].toLowerCase(Locale.ROOT));
+                    }
+                }
+            }
+            case "rem", "remove" -> {
+                if (args.length >= 2) {
+                    CrystalDataset.Entry entry = dataset().byName(args[1]);
+                    if (entry != null) {
+                        dataset().unenrol(entry.uuid());
+                    }
+                }
+            }
+            case "collect", "start" -> {
+                if (!dataset().roster().isEmpty()) {
+                    dataset().start();
+                }
+            }
+            default -> {}
+        }
+    }
+
+    public void executeStopOnlyNonEmpty(CommandSender sender) {
+        if (!dataset().serviceAccepts()) {
+            return;
+        }
+        Map<String, CompletableFuture<Integer>> results = dataset().stop();
+        if (results.isEmpty()) {
+            return;
+        }
+        results.forEach((name, future) -> future.thenAccept(stored -> plugin.mainThread().run(() ->
+                reply(sender, stored == null
+                        ? "<accent>[Crystal] " + name + "<white>: save failed."
+                        : "<accent>[Crystal] " + name + "<white>: <accent>" + stored + "<white> windows."))));
+    }
     public void execute(CommandSender sender, String[] args) {
         String action = args.length == 0 ? "" : args[0].toLowerCase(Locale.ROOT);
         switch (action) {

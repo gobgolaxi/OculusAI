@@ -184,9 +184,6 @@ public final class DatasetStore implements Service {
             if (line.charAt(line.length() - 1) == ',') {
                 line.setLength(line.length() - 1);
             }
-            if (total == 0) {
-                line.append(" — windows are only taken while they fight");
-            }
             starter.sendMessage(plugin.config().prefix()
                     + Msg.parse(plugin.theme().resolveAccent(line.toString())));
         });

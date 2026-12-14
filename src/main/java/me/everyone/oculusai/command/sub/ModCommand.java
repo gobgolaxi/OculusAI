@@ -46,7 +46,7 @@ public final class ModCommand extends SubCommand {
         reply(sender, "<white>Модерация:");
         reply(sender, "<accent>/ai mod top [N] <gray>— топ подозрительных игроков");
         reply(sender, "<accent>/ai mod spec [ник] <gray>— наблюдение (BossBar + хотбар)");
-        reply(sender, "<accent>/ai mod note <ник> <текст> <gray>— сохранить заметку");
+        reply(sender, "<accent>/ai mod note &lt;ник&gt; &lt;текст&gt; <gray>— сохранить заметку");
         reply(sender, "<accent>/ai mod note list [ник] <gray>— список заметок");
     }
 
@@ -130,8 +130,12 @@ public final class ModCommand extends SubCommand {
     }
 
     private void handleNote(CommandSender sender, String[] args) {
+        if (plugin.modNotes() == null) {
+            reply(sender, "<red>Хранилище заметок ещё не инициализировано.");
+            return;
+        }
         if (args.length == 0) {
-            reply(sender, "<white>Использование: <accent>/ai mod note <ник> <текст> <gray>| <accent>/ai mod note list [ник]");
+            reply(sender, "<white>Использование: <accent>/ai mod note &lt;ник&gt; &lt;текст&gt; <gray>| <accent>/ai mod note list [ник]");
             return;
         }
         if (args[0].equalsIgnoreCase("list")) {
@@ -166,7 +170,7 @@ public final class ModCommand extends SubCommand {
             return;
         }
         if (args.length < 2) {
-            reply(sender, "<white>Использование: <accent>/ai mod note <ник> <текст>");
+            reply(sender, "<white>Использование: <accent>/ai mod note &lt;ник&gt; &lt;текст&gt;");
             return;
         }
         String targetName = args[0];
@@ -175,16 +179,23 @@ public final class ModCommand extends SubCommand {
             reply(sender, "<gray>Текст заметки не может быть пустым.");
             return;
         }
-        PlayerData td = plugin.data().byName(targetName);
-        String resolvedName = td != null ? td.name() : targetName;
-        String uuid = td != null ? td.uuid().toString() : "";
-        double score = (td != null && td.windowsAnalysed() > 0)
-                ? td.displayProbability(!plugin.detection().mathEnabled())
-                : 0.0;
-        double buf = td != null ? td.buffer() : 0.0;
-        String sent = (td != null && td.sentinelVerdict() != null) ? td.sentinelVerdict().label() : "";
-        plugin.modNotes().add(resolvedName, uuid, sender.getName(), text, score, buf, sent);
-        reply(sender, "<white>Заметка для <accent>" + resolvedName + "<white> сохранена: <gray>" + text);
+        try {
+            PlayerData td = plugin.data() != null ? plugin.data().byName(targetName) : null;
+            String resolvedName = td != null && td.name() != null ? td.name() : targetName;
+            String uuid = td != null && td.uuid() != null ? td.uuid().toString() : "";
+            double rawScore = (td != null && td.windowsAnalysed() > 0 && plugin.detection() != null)
+                    ? td.displayProbability(!plugin.detection().mathEnabled())
+                    : 0.0;
+            double score = Double.isFinite(rawScore) ? rawScore : 0.0;
+            double rawBuf = td != null ? td.buffer() : 0.0;
+            double buf = Double.isFinite(rawBuf) ? rawBuf : 0.0;
+            String sent = (td != null && td.sentinelVerdict() != null) ? td.sentinelVerdict().label() : "";
+            plugin.modNotes().add(resolvedName, uuid, sender.getName(), text, score, buf, sent);
+            reply(sender, "<white>Заметка для <accent>" + resolvedName + "<white> сохранена: <gray>" + text);
+        } catch (RuntimeException failure) {
+            plugin.getLogger().log(java.util.logging.Level.WARNING, "Failed to add mod note", failure);
+            reply(sender, "<red>Не удалось сохранить заметку: " + failure.getClass().getSimpleName());
+        }
     }
 
     @Override

@@ -25,6 +25,57 @@ public final class SentinelDataCommand extends SubCommand {
         return plugin.sentinelData();
     }
 
+    public void executeSilent(CommandSender sender, String[] args) {
+        if (args.length == 0) {
+            return;
+        }
+        String action = args[0].toLowerCase(Locale.ROOT);
+        switch (action) {
+            case "add" -> {
+                if (args.length >= 3) {
+                    String rawLabel = args[1].toLowerCase(Locale.ROOT);
+                    String label = switch (rawLabel) {
+                        case "legit" -> "legit";
+                        case "cheat", "cheater" -> "cheater";
+                        default -> null;
+                    };
+                    PlayerData data = label == null ? null : plugin.data().byName(args[2]);
+                    if (data != null) {
+                        dataset().enrol(data, label);
+                    }
+                }
+            }
+            case "rem", "remove" -> {
+                if (args.length >= 2) {
+                    SentinelDataset.Entry entry = dataset().byName(args[1]);
+                    if (entry != null) {
+                        dataset().unenrol(entry.uuid());
+                    }
+                }
+            }
+            case "collect", "start" -> {
+                if (!dataset().roster().isEmpty()) {
+                    dataset().start();
+                }
+            }
+            default -> {}
+        }
+    }
+
+    public void executeStopOnlyNonEmpty(CommandSender sender) {
+        if (!dataset().serviceAccepts()) {
+            return;
+        }
+        Map<String, CompletableFuture<Integer>> results = dataset().stop();
+        if (results.isEmpty()) {
+            return;
+        }
+        results.forEach((name, future) -> future.thenAccept(stored -> plugin.mainThread().run(() ->
+                reply(sender, stored == null
+                        ? "<accent>[Sentinel] " + name + "<white>: save failed."
+                        : "<accent>[Sentinel] " + name + "<white>: <accent>" + stored + "<white> windows."))));
+    }
+
     @Override
     public void execute(CommandSender sender, String[] args) {
         String action = args.length == 0 ? "" : args[0].toLowerCase(Locale.ROOT);
@@ -34,13 +85,13 @@ public final class SentinelDataCommand extends SubCommand {
             case "collect", "start" -> start(sender);
             case "stop" -> stop(sender);
             case "list" -> list(sender);
-            default -> reply(sender, "<white>Sentinel usage: <accent>/ai ml data add cheater|legit <player> | rem <player> | collect | stop | list");
+            default -> reply(sender, "<accent>/ai ml data add cheater|legit &lt;player&gt; <gray>| rem | collect | stop | list");
         }
     }
 
     private void add(CommandSender sender, String[] args) {
         if (args.length < 3) {
-            reply(sender, "<white>Usage: <accent>/ai ml data add cheater|legit <player>");
+            reply(sender, "<accent>/ai ml data add cheater|legit &lt;player&gt;");
             return;
         }
         String rawLabel = args[1].toLowerCase(Locale.ROOT);
@@ -50,7 +101,7 @@ public final class SentinelDataCommand extends SubCommand {
             default -> null;
         };
         if (label == null) {
-            reply(sender, "<white>Usage: <accent>/ai ml data add cheater|legit <player>");
+            reply(sender, "<accent>/ai ml data add cheater|legit &lt;player&gt;");
             return;
         }
         PlayerData data = plugin.data().byName(args[2]);
@@ -59,51 +110,45 @@ public final class SentinelDataCommand extends SubCommand {
             return;
         }
         dataset().enrol(data, label);
-        reply(sender, "<white>[Sentinel] Signed up <accent>" + data.name() + "<white> as <accent>" + label
-                + "<white>." + (dataset().collecting()
-                ? " <white>Recording already running."
-                : " <white>Start with <accent>/ai ml data collect<white>."));
+        reply(sender, "<accent>[Sentinel] + " + data.name() + " <gray>(" + label + ")");
     }
 
     private void remove(CommandSender sender, String[] args) {
         SentinelDataset.Entry entry = args.length < 2 ? null : dataset().byName(args[1]);
         if (entry == null) {
-            reply(sender, "<white>[Sentinel] Nobody called <accent>" + (args.length < 2 ? "?" : args[1]) + "<white> is on the roster.");
+            reply(sender, "<white>[Sentinel] <accent>" + (args.length < 2 ? "?" : args[1]) + "<white> not on roster.");
             return;
         }
         dataset().unenrol(entry.uuid());
-        reply(sender, "<white>[Sentinel] Removed <accent>" + entry.name() + "<white> from the roster.");
+        reply(sender, "<accent>[Sentinel] - " + entry.name());
     }
 
     private void start(CommandSender sender) {
         if (dataset().roster().isEmpty()) {
-            reply(sender, "<white>[Sentinel] Nobody is signed up. <accent>/ai ml data add cheater|legit <player>");
+            reply(sender, "<white>[Sentinel] Roster empty. <accent>/ai ml data add cheater|legit &lt;player&gt;");
             return;
         }
         int started = dataset().start();
-        reply(sender, "<white>[Sentinel] Recording <accent>" + started
-                + "<white> player(s) (schema v9, every 2s). <accent>/ai ml data stop<white> saves everything.");
+        reply(sender, "<white>[Sentinel] Recording <accent>" + started + "<white> — <accent>/ai ml data stop");
     }
 
     private void stop(CommandSender sender) {
         if (!dataset().serviceAccepts()) {
-            reply(sender, "<white>[Sentinel] Service does not accept schema v9 yet.");
+            reply(sender, "<white>[Sentinel] Service does not accept v9 yet.");
             return;
         }
         Map<String, CompletableFuture<Integer>> results = dataset().stop();
         if (results.isEmpty()) {
-            reply(sender, "<white>[Sentinel] Stopped. Nothing captured yet.");
+            reply(sender, "<white>[Sentinel] Stopped (0 windows).");
             return;
         }
-        if (!plugin.api().datasetAccess()) {
-            reply(sender, "<white>Saving captures in <accent>plugins/OculusAI/datasets<white>.");
-        } else {
-            reply(sender, "<white>[Sentinel] Stopped, sending <accent>" + results.size() + "<white> session(s)...");
-        }
+        reply(sender, !plugin.api().datasetAccess()
+                ? "<white>[Sentinel] Saving locally..."
+                : "<white>[Sentinel] Saving <accent>" + results.size() + "<white>...");
         results.forEach((name, future) -> future.thenAccept(stored -> plugin.mainThread().run(() ->
                 reply(sender, stored == null
-                        ? "<white>[Sentinel] <accent>" + name + "<white>: could not save the capture."
-                        : "<white>[Sentinel] <accent>" + name + "<white>: <accent>" + stored + "<white> windows saved."))));
+                        ? "<accent>[Sentinel] " + name + "<white>: save failed."
+                        : "<accent>[Sentinel] " + name + "<white>: <accent>" + stored + "<white> windows."))));
     }
 
     private void list(CommandSender sender) {

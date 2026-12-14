@@ -2,9 +2,10 @@ package me.everyone.oculusai.util.storage;
 
 import com.google.gson.Gson;
 import com.google.gson.GsonBuilder;
-import com.google.gson.reflect.TypeToken;
+import com.google.gson.JsonArray;
+import com.google.gson.JsonElement;
+import com.google.gson.JsonObject;
 import java.io.IOException;
-import java.lang.reflect.Type;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -21,7 +22,6 @@ import me.everyone.oculusai.util.core.Service;
 public final class ModNotesStore implements Service {
 
     private static final Gson GSON = new GsonBuilder().setPrettyPrinting().create();
-    private static final Type LIST_TYPE = new TypeToken<List<NoteEntry>>() {}.getType();
     private static final int MAX_NOTES = 2000;
 
     public record NoteEntry(
@@ -41,8 +41,12 @@ public final class ModNotesStore implements Service {
     private final List<NoteEntry> notes = new ArrayList<>();
 
     public ModNotesStore(OculusAI plugin) {
+        this(plugin, plugin.getDataFolder().toPath().resolve("mod-notes.json"));
+    }
+
+    ModNotesStore(OculusAI plugin, Path file) {
         this.plugin = plugin;
-        this.file = plugin.getDataFolder().toPath().resolve("mod-notes.json");
+        this.file = file;
     }
 
     @Override
@@ -60,13 +64,13 @@ public final class ModNotesStore implements Service {
         String id = UUID.randomUUID().toString().substring(0, 8);
         NoteEntry entry = new NoteEntry(
                 id,
-                target,
+                target == null ? "" : target,
                 targetUuid == null ? "" : targetUuid,
-                author,
-                text.trim(),
+                author == null ? "CONSOLE" : author,
+                text == null ? "" : text.trim(),
                 System.currentTimeMillis(),
-                score,
-                buffer,
+                Double.isFinite(score) ? score : 0.0D,
+                Double.isFinite(buffer) ? buffer : 0.0D,
                 sentinel == null ? "" : sentinel
         );
         notes.add(0, entry);
@@ -127,29 +131,97 @@ public final class ModNotesStore implements Service {
         }
         try {
             String raw = Files.readString(file, StandardCharsets.UTF_8);
-            List<NoteEntry> loaded = GSON.fromJson(raw, LIST_TYPE);
-            if (loaded != null) {
-                notes.addAll(loaded);
+            if (raw.isBlank()) {
+                return;
+            }
+            JsonElement parsed = GSON.fromJson(raw, JsonElement.class);
+            if (parsed == null || !parsed.isJsonArray()) {
+                return;
+            }
+            for (JsonElement el : parsed.getAsJsonArray()) {
+                if (!el.isJsonObject()) {
+                    continue;
+                }
+                JsonObject obj = el.getAsJsonObject();
+                notes.add(new NoteEntry(
+                        str(obj, "id"),
+                        str(obj, "target"),
+                        str(obj, "targetUuid"),
+                        str(obj, "author"),
+                        str(obj, "text"),
+                        lng(obj, "createdAt"),
+                        dbl(obj, "score"),
+                        dbl(obj, "buffer"),
+                        str(obj, "sentinel")
+                ));
             }
         } catch (Exception failure) {
-            plugin.getLogger().log(Level.WARNING, "Failed to load mod-notes.json", failure);
+            if (plugin != null) {
+                plugin.getLogger().log(Level.WARNING, "Failed to load mod-notes.json", failure);
+            }
         }
     }
 
     private synchronized void save() {
+        JsonArray arr = new JsonArray();
+        for (NoteEntry e : notes) {
+            JsonObject obj = new JsonObject();
+            obj.addProperty("id", e.id());
+            obj.addProperty("target", e.target());
+            obj.addProperty("targetUuid", e.targetUuid());
+            obj.addProperty("author", e.author());
+            obj.addProperty("text", e.text());
+            obj.addProperty("createdAt", e.createdAt());
+            obj.addProperty("score", Double.isFinite(e.score()) ? e.score() : 0.0D);
+            obj.addProperty("buffer", Double.isFinite(e.buffer()) ? e.buffer() : 0.0D);
+            obj.addProperty("sentinel", e.sentinel());
+            arr.add(obj);
+        }
+        String json = GSON.toJson(arr);
         try {
-            Files.createDirectories(file.getParent());
+            Path parent = file.getParent();
+            if (parent != null) {
+                Files.createDirectories(parent);
+            }
             Path tmp = file.resolveSibling(file.getFileName() + ".tmp");
-            Files.writeString(tmp, GSON.toJson(notes, LIST_TYPE), StandardCharsets.UTF_8);
+            Files.writeString(tmp, json, StandardCharsets.UTF_8);
             Files.move(tmp, file, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE);
         } catch (IOException atomicFallback) {
             try {
                 Path tmp = file.resolveSibling(file.getFileName() + ".tmp");
-                Files.writeString(tmp, GSON.toJson(notes, LIST_TYPE), StandardCharsets.UTF_8);
+                Files.writeString(tmp, json, StandardCharsets.UTF_8);
                 Files.move(tmp, file, StandardCopyOption.REPLACE_EXISTING);
             } catch (IOException failure) {
-                plugin.getLogger().log(Level.WARNING, "Failed to save mod-notes.json", failure);
+                if (plugin != null) {
+                    plugin.getLogger().log(Level.WARNING, "Failed to save mod-notes.json", failure);
+                }
             }
+        }
+    }
+
+    private static String str(JsonObject obj, String key) {
+        JsonElement el = obj.get(key);
+        return el != null && !el.isJsonNull() ? el.getAsString() : "";
+    }
+
+    private static long lng(JsonObject obj, String key) {
+        JsonElement el = obj.get(key);
+        if (el == null || el.isJsonNull()) return 0L;
+        try {
+            return el.getAsLong();
+        } catch (Exception ignored) {
+            return 0L;
+        }
+    }
+
+    private static double dbl(JsonObject obj, String key) {
+        JsonElement el = obj.get(key);
+        if (el == null || el.isJsonNull()) return 0.0D;
+        try {
+            double v = el.getAsDouble();
+            return Double.isFinite(v) ? v : 0.0D;
+        } catch (Exception ignored) {
+            return 0.0D;
         }
     }
 }

@@ -52,10 +52,7 @@ public final class DataCommand extends SubCommand {
 
         String label = args[1].toLowerCase(Locale.ROOT);
         plugin.datasets().enrol(data, label);
-        reply(sender, "<white>Signed up <accent>" + data.name() + "<white> as <accent>" + label
-                + "<white>." + (plugin.datasets().collecting()
-                ? " <white>Recording already running, they joined it."
-                : " <white>Start with <accent>/ai ml data collect<white>."));
+        reply(sender, "<accent>+ " + data.name() + " <gray>(" + label + ")");
     }
 
     private void remove(CommandSender sender, String[] args) {
@@ -69,8 +66,8 @@ public final class DataCommand extends SubCommand {
             return;
         }
         reply(sender, plugin.datasets().unenrol(entry.uuid())
-                ? "<white>Removed <accent>" + entry.name() + "<white> from the roster."
-                : "<white>They were not on it.");
+                ? "<accent>- " + entry.name()
+                : "<white>Not on roster.");
     }
 
     private void start(CommandSender sender, String[] args) {
@@ -88,34 +85,26 @@ public final class DataCommand extends SubCommand {
         }
         plugin.datasets().setSchema(schema);
         int started = plugin.datasets().start(sender);
-        int resolved = plugin.datasets().effectiveSchema();
         String shown = schema == DatasetStore.SCHEMA_AUTO
-                ? DatasetStore.schemaName(resolved) + " (auto)"
+                ? DatasetStore.schemaName(plugin.datasets().effectiveSchema())
                 : DatasetStore.schemaName(schema);
-        reply(sender, "<white>Recording <accent>" + started + "<white> player(s) as <accent>"
-                + shown
-                + "<white>. Windows are only taken while they fight - "
-                + "<accent>/ai ml data stop<white> saves everything.");
-        if (schema == DatasetStore.SCHEMA_BOTH) {
-            reply(sender, "<white>  One capture, two sessions: <accent>old<white> trains"
-                    + " the column models, <accent>new<white> the trajectory one.");
-        }
+        reply(sender, "<white>Recording <accent>" + started + "<white> (" + shown + ") — <accent>/ai ml data stop");
     }
 
     private void stop(CommandSender sender) {
         Map<String, CompletableFuture<Integer>> results = plugin.datasets().stop();
         if (results.isEmpty()) {
-            reply(sender, "<white>Stopped. Nothing captured - windows are only taken"
-                    + " while the players are actually fighting.");
+            reply(sender, "<white>Stopped (0 windows).");
             return;
         }
 
         boolean local = !plugin.api().datasetAccess();
-        if (local) reply(sender, "<white>Saving captures in <accent>plugins/OculusAI/datasets<white>.");
-        else reply(sender, "<white>Stopped, sending <accent>" + results.size() + "<white> session(s)...");
+        reply(sender, local
+                ? "<white>Saving to <accent>plugins/OculusAI/datasets<white>..."
+                : "<white>Saving <accent>" + results.size() + "<white> session(s)...");
         results.forEach((name, future) -> future.thenAccept(stored -> plugin.mainThread().run(() -> reply(sender, stored == null
-                ? "<accent>" + name + "<white>: could not save the capture."
-                : "<accent>" + name + "<white>: <accent>" + stored + "<white> windows saved."))));
+                ? "<accent>" + name + "<white>: save failed."
+                : "<accent>" + name + "<white>: <accent>" + stored + "<white> windows."))));
     }
 
     private void list(CommandSender sender) {
@@ -204,19 +193,9 @@ public final class DataCommand extends SubCommand {
     }
 
     private void usage(CommandSender sender) {
-        reply(sender, "<accent>1. <white>Sign the cast up:");
-        reply(sender, "   <accent>/ai ml data add cheater &lt;player&gt;");
-        reply(sender, "   <accent>/ai ml data add legit &lt;player&gt;");
-        reply(sender, "<accent>2. <white>Run it: <accent>/ai ml data collect <white>... they fight ... <accent>/ai ml data stop");
-        reply(sender, "   <white>Stopping saves each capture to the service or the local datasets folder.");
-        reply(sender, "   <white>By default one capture becomes two sessions, one per schema:");
-        reply(sender, "   <accent>old<white> is the window columns, which the column models read;");
-        reply(sender, "   <accent>new<white> is those plus the raw ticks, which the trajectory model reads.");
-        reply(sender, "   <white>Name one - <accent>/ai ml data collect old<white> - only to record just it.");
-        reply(sender, "   <white>Two or three short sessions per player beats one long one.");
-        reply(sender, "<white>Also: <accent>list<white>, <accent>rem &lt;player&gt;<white> (off the roster),");
-        reply(sender, "<white><accent>delete cheater|legit &lt;player&gt;<white> (drop stored data).");
-        reply(sender, "<white>Train the model in <accent>/oai dashboard<white>.");
+        reply(sender, "<accent>/ai ml data add cheater|legit &lt;player&gt;");
+        reply(sender, "<accent>/ai ml data collect [both|old|new|auto] <gray>| <accent>stop <gray>| <accent>rem &lt;player&gt; <gray>| <accent>list");
+        reply(sender, "<accent>/ai ml datatype killaura|aimassist|triggerbot|sentinel|crystal");
     }
 
     @Override

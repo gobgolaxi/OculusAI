@@ -1,5 +1,16 @@
 package me.everyone.oculusai.mod;
 
+import com.comphenix.protocol.PacketType;
+import com.comphenix.protocol.ProtocolLibrary;
+import com.comphenix.protocol.events.ListenerPriority;
+import com.comphenix.protocol.events.PacketAdapter;
+import com.comphenix.protocol.events.PacketContainer;
+import com.comphenix.protocol.events.PacketEvent;
+import com.comphenix.protocol.events.PacketListener;
+import com.comphenix.protocol.wrappers.WrappedDataValue;
+import com.comphenix.protocol.wrappers.WrappedDataWatcher;
+import com.comphenix.protocol.wrappers.WrappedWatchableObject;
+import java.lang.reflect.Type;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Comparator;
@@ -84,10 +95,18 @@ public final class ModService implements Service, Listener {
         }
     }
 
+    public record PvpHotspot(Location center, String worldName, List<Player> players,
+                             Player mostSuspicious, double maxScore, double maxBuffer, double peakRank) {}
+
+    private static final double PVP_CLUSTER_RADIUS_SQ = 28.0D * 28.0D;
+    private static final long PVP_ACTIVE_WINDOW_MS = 15_000L;
+
     private final OculusAI plugin;
     private final Map<UUID, SpecSession> sessions = new ConcurrentHashMap<>();
     private final Map<UUID, Set<UUID>> focusWatchers = new ConcurrentHashMap<>();
+    private final Map<Integer, UUID> focusedEntities = new ConcurrentHashMap<>();
     private final Map<UUID, Long> lastFocusLogMs = new ConcurrentHashMap<>();
+    private PacketListener glowListener;
     private TickLoop.Handle barTask;
 
     public ModService(OculusAI plugin) {
@@ -98,13 +117,42 @@ public final class ModService implements Service, Listener {
     public void enable() {
         plugin.getServer().getPluginManager().registerEvents(this, plugin);
         barTask = plugin.ticks().every(10L, this::updateBars);
+        try {
+            glowListener = new PacketAdapter(plugin, ListenerPriority.HIGHEST, PacketType.Play.Server.ENTITY_METADATA) {
+                @Override
+                public void onPacketSending(PacketEvent event) {
+                    applyGlowToMetadataPacket(event);
+                }
+            };
+            ProtocolLibrary.getProtocolManager().addPacketListener(glowListener);
+        } catch (Throwable ignored) {
+            glowListener = null;
+        }
     }
 
     @Override
     public void disable() {
+        if (glowListener != null) {
+            try {
+                ProtocolLibrary.getProtocolManager().removePacketListener(glowListener);
+            } catch (Throwable ignored) {
+            }
+            glowListener = null;
+        }
         if (barTask != null) {
             barTask.cancel();
             barTask = null;
+        }
+        for (Map.Entry<UUID, Set<UUID>> entry : focusWatchers.entrySet()) {
+            Player target = Bukkit.getPlayer(entry.getKey());
+            if (target != null && target.isOnline()) {
+                for (UUID watcherId : entry.getValue()) {
+                    Player watcher = Bukkit.getPlayer(watcherId);
+                    if (watcher != null && watcher.isOnline()) {
+                        sendGlowPacket(watcher, target, false);
+                    }
+                }
+            }
         }
         for (UUID modId : new ArrayList<>(sessions.keySet())) {
             Player mod = Bukkit.getPlayer(modId);
@@ -119,6 +167,7 @@ public final class ModService implements Service, Listener {
         }
         sessions.clear();
         focusWatchers.clear();
+        focusedEntities.clear();
         lastFocusLogMs.clear();
         HandlerList.unregisterAll(this);
     }
@@ -149,28 +198,207 @@ public final class ModService implements Service, Listener {
         if (watchers.remove(modId)) {
             if (watchers.isEmpty()) {
                 focusWatchers.remove(targetId, watchers);
+                focusedEntities.remove(target.getEntityId());
             }
+            sendGlowPacket(mod, target, false);
             return false;
         }
         watchers.add(modId);
+        focusedEntities.put(target.getEntityId(), targetId);
+        sendGlowPacket(mod, target, true);
         return true;
+    }
+
+    public boolean selectTarget(Player mod, Player target) {
+        if (mod == null || target == null) {
+            return false;
+        }
+        UUID modId = mod.getUniqueId();
+        UUID targetId = target.getUniqueId();
+        Set<UUID> watchers = focusWatchers.computeIfAbsent(targetId, ignored -> ConcurrentHashMap.newKeySet());
+        boolean added = watchers.add(modId);
+        focusedEntities.put(target.getEntityId(), targetId);
+        sendGlowPacket(mod, target, true);
+        return added;
     }
 
     public int clearSelection(UUID modId) {
         if (modId == null) {
             return 0;
         }
+        Player mod = Bukkit.getPlayer(modId);
         int cleared = 0;
         for (Map.Entry<UUID, Set<UUID>> entry : focusWatchers.entrySet()) {
             Set<UUID> watchers = entry.getValue();
             if (watchers.remove(modId)) {
                 cleared++;
+                Player target = Bukkit.getPlayer(entry.getKey());
+                if (mod != null && mod.isOnline() && target != null && target.isOnline()) {
+                    sendGlowPacket(mod, target, false);
+                }
                 if (watchers.isEmpty()) {
                     focusWatchers.remove(entry.getKey(), watchers);
+                    if (target != null) {
+                        focusedEntities.remove(target.getEntityId());
+                    }
                 }
             }
         }
         return cleared;
+    }
+
+    public List<PvpHotspot> activePvpHotspots(UUID excludeViewer) {
+        long now = System.currentTimeMillis();
+        List<PlayerData> fighters = new ArrayList<>();
+        for (PlayerData data : plugin.data().all()) {
+            Player p = data.player();
+            if (p == null || !p.isOnline() || isSpectating(p.getUniqueId())) {
+                continue;
+            }
+            if (excludeViewer != null && excludeViewer.equals(p.getUniqueId())) {
+                continue;
+            }
+            if (data.inCombat(now, PVP_ACTIVE_WINDOW_MS)) {
+                fighters.add(data);
+            }
+        }
+        if (fighters.isEmpty()) {
+            return List.of();
+        }
+        boolean[] visited = new boolean[fighters.size()];
+        List<PvpHotspot> zones = new ArrayList<>();
+        for (int i = 0; i < fighters.size(); i++) {
+            if (visited[i]) {
+                continue;
+            }
+            visited[i] = true;
+            List<PlayerData> cluster = new ArrayList<>();
+            cluster.add(fighters.get(i));
+            for (int q = 0; q < cluster.size(); q++) {
+                Location anchor = cluster.get(q).player().getLocation();
+                for (int j = 0; j < fighters.size(); j++) {
+                    if (visited[j]) {
+                        continue;
+                    }
+                    Location other = fighters.get(j).player().getLocation();
+                    if (anchor.getWorld() != null && anchor.getWorld().equals(other.getWorld())
+                            && anchor.distanceSquared(other) <= PVP_CLUSTER_RADIUS_SQ) {
+                        visited[j] = true;
+                        cluster.add(fighters.get(j));
+                    }
+                }
+            }
+            double sumX = 0.0D, maxY = Double.NEGATIVE_INFINITY, sumZ = 0.0D;
+            PlayerData top = cluster.get(0);
+            double topRank = Double.NEGATIVE_INFINITY;
+            double maxScore = 0.0D;
+            double maxBuf = 0.0D;
+            List<Player> members = new ArrayList<>(cluster.size());
+            for (PlayerData d : cluster) {
+                Player mp = d.player();
+                members.add(mp);
+                Location l = mp.getLocation();
+                sumX += l.getX();
+                if (l.getY() > maxY) {
+                    maxY = l.getY();
+                }
+                sumZ += l.getZ();
+                double rank = suspicionRank(d);
+                if (rank > topRank) {
+                    topRank = rank;
+                    top = d;
+                }
+                if (d.windowsAnalysed() > 0) {
+                    maxScore = Math.max(maxScore, d.displayProbability(!plugin.detection().mathEnabled()));
+                }
+                maxBuf = Math.max(maxBuf, d.buffer());
+            }
+            Location center = new Location(top.player().getWorld(),
+                    sumX / cluster.size(), maxY, sumZ / cluster.size());
+            zones.add(new PvpHotspot(center, top.player().getWorld().getName(),
+                    members, top.player(), maxScore, maxBuf, topRank));
+        }
+        zones.sort(Comparator.comparingInt((PvpHotspot h) -> h.players().size())
+                .thenComparingDouble(PvpHotspot::peakRank)
+                .reversed());
+        return zones;
+    }
+
+    private void applyGlowToMetadataPacket(PacketEvent event) {
+        if (event.isCancelled() || focusedEntities.isEmpty()) {
+            return;
+        }
+        Player viewer = event.getPlayer();
+        if (viewer == null) {
+            return;
+        }
+        Integer entityId = event.getPacket().getIntegers().readSafely(0);
+        if (entityId == null) {
+            return;
+        }
+        UUID targetId = focusedEntities.get(entityId);
+        if (targetId == null || !watchersOf(targetId).contains(viewer.getUniqueId())) {
+            return;
+        }
+        PacketContainer copy = event.getPacket().deepClone();
+        boolean touched = false;
+        if (copy.getDataValueCollectionModifier().size() > 0) {
+            List<WrappedDataValue> values = copy.getDataValueCollectionModifier().readSafely(0);
+            if (values != null) {
+                for (WrappedDataValue dv : values) {
+                    if (dv != null && dv.getIndex() == 0 && dv.getValue() instanceof Byte flags) {
+                        dv.setValue((byte) (flags | 0x40));
+                        touched = true;
+                        break;
+                    }
+                }
+            }
+        } else if (copy.getWatchableCollectionModifier().size() > 0) {
+            List<WrappedWatchableObject> objects = copy.getWatchableCollectionModifier().readSafely(0);
+            if (objects != null) {
+                for (WrappedWatchableObject obj : objects) {
+                    if (obj != null && obj.getIndex() == 0 && obj.getValue() instanceof Byte flags) {
+                        obj.setValue((byte) (flags | 0x40));
+                        touched = true;
+                        break;
+                    }
+                }
+            }
+        }
+        if (touched) {
+            event.setPacket(copy);
+        }
+    }
+
+    private void sendGlowPacket(Player viewer, Player target, boolean glowing) {
+        if (viewer == null || target == null || !viewer.isOnline() || !target.isOnline()) {
+            return;
+        }
+        byte flags = 0;
+        if (target.getFireTicks() > 0) flags |= 0x01;
+        if (target.isSneaking()) flags |= 0x02;
+        if (target.isSprinting()) flags |= 0x08;
+        if (target.isSwimming()) flags |= 0x10;
+        if (target.isInvisible()) flags |= 0x20;
+        if (glowing || target.isGlowing()) flags |= 0x40;
+        if (target.isGliding()) flags |= (byte) 0x80;
+        try {
+            PacketContainer packet = ProtocolLibrary.getProtocolManager()
+                    .createPacket(PacketType.Play.Server.ENTITY_METADATA, true);
+            packet.getIntegers().write(0, target.getEntityId());
+            if (packet.getDataValueCollectionModifier().size() > 0) {
+                packet.getDataValueCollectionModifier().write(0, List.of(
+                        new WrappedDataValue(0, WrappedDataWatcher.Registry.get((Type) Byte.class), flags)));
+            } else {
+                packet.getWatchableCollectionModifier().write(0, List.of(
+                        new WrappedWatchableObject(
+                                new WrappedDataWatcher.WrappedDataWatcherObject(
+                                        0, WrappedDataWatcher.Registry.get((Type) Byte.class)),
+                                flags)));
+            }
+            ProtocolLibrary.getProtocolManager().sendServerPacket(viewer, packet, false);
+        } catch (Throwable ignored) {
+        }
     }
 
     public List<Player> selectedTargetsFor(UUID modId) {
@@ -364,6 +592,18 @@ public final class ModService implements Service, Listener {
             }
             updateBar(mod, entry.getValue());
         }
+        for (Map.Entry<UUID, Set<UUID>> entry : focusWatchers.entrySet()) {
+            Player target = Bukkit.getPlayer(entry.getKey());
+            if (target == null || !target.isOnline()) {
+                continue;
+            }
+            for (UUID modId : entry.getValue()) {
+                Player mod = Bukkit.getPlayer(modId);
+                if (mod != null && mod.isOnline() && mod.getWorld().equals(target.getWorld())) {
+                    sendGlowPacket(mod, target, true);
+                }
+            }
+        }
     }
 
     private void updateBar(Player mod, SpecSession session) {
@@ -543,6 +783,7 @@ public final class ModService implements Service, Listener {
             stopSpec(left, false);
         }
         focusWatchers.remove(leftId);
+        focusedEntities.remove(left.getEntityId());
         lastFocusLogMs.remove(leftId);
         clearSelection(leftId);
     }

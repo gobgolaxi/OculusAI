@@ -23,7 +23,7 @@ public final class ModCommand extends SubCommand {
 
     public ModCommand(OculusAI plugin) {
         super(plugin, "mod", List.of("m"), "oculusai.mod",
-                "/ai mod <top|spec|sel|note>", "Moderator toolkit (suspects, spectate, focus, notes).", false);
+                "/ai mod <top|spec|sel|pvps|note>", "Moderator toolkit (suspects, spectate, focus, pvps, notes).", false);
     }
 
     @Override
@@ -38,6 +38,8 @@ public final class ModCommand extends SubCommand {
             case "top" -> handleTop(sender, rest);
             case "spec", "watch" -> handleSpec(sender, rest);
             case "sel", "select", "focus" -> handleSel(sender, rest);
+            case "pvps", "pvp", "fights" -> handlePvps(sender);
+            case "pvptp" -> handlePvpTp(sender, rest);
             case "note", "notes" -> handleNote(sender, rest);
             default -> sendUsage(sender);
         }
@@ -47,7 +49,8 @@ public final class ModCommand extends SubCommand {
         reply(sender, "<white>Модерация:");
         reply(sender, "<accent>/ai mod top [N] <gray>— топ подозрительных игроков");
         reply(sender, "<accent>/ai mod spec [ник] <gray>— наблюдение (BossBar + хотбар)");
-        reply(sender, "<accent>/ai mod sel &lt;ник|list|off&gt; <gray>— выделить игрока для усиленного наблюдения");
+        reply(sender, "<accent>/ai mod sel &lt;ник|list|off&gt; <gray>— выделить игрока (Glow + live-телеметрия)");
+        reply(sender, "<accent>/ai mod pvps <gray>— активные PvP-зоны и телепорт к схваткам");
         reply(sender, "<accent>/ai mod note &lt;ник&gt; &lt;текст&gt; <gray>— сохранить заметку");
         reply(sender, "<accent>/ai mod note list [ник] <gray>— список заметок");
     }
@@ -176,10 +179,73 @@ public final class ModCommand extends SubCommand {
         boolean enabled = plugin.mod().toggleSelect(mod, target);
         if (enabled) {
             reply(sender, "<light_purple>[SEL] <white>Игрок <accent>" + target.getName()
-                    + " <white>выделен: включены точный замер мира каждый тик, частый анализ Aim/Sentinel и live-телеметрия в чат.");
+                    + " <white>выделен: свечение (Glow), точный замер мира каждый тик, частый анализ Aim/Sentinel и live-телеметрия.");
         } else {
             reply(sender, "<white>Выделение с игрока <accent>" + target.getName() + "<white> снято.");
         }
+    }
+
+    private void handlePvps(CommandSender sender) {
+        var exclude = sender instanceof Player p ? p.getUniqueId() : null;
+        var hotspots = plugin.mod().activePvpHotspots(exclude);
+        if (hotspots.isEmpty()) {
+            reply(sender, "<gray>Сейчас активных PvP-схваток не обнаружено.");
+            return;
+        }
+        reply(sender, "<white>Активные PvP-зоны сейчас (<accent>" + hotspots.size() + "<white>):");
+        int limit = Math.min(10, hotspots.size());
+        for (int i = 0; i < limit; i++) {
+            var spot = hotspots.get(i);
+            Player suspect = spot.mostSuspicious();
+            StringBuilder names = new StringBuilder();
+            int shownNames = Math.min(4, spot.players().size());
+            for (int j = 0; j < shownNames; j++) {
+                if (j > 0) names.append(", ");
+                names.append(spot.players().get(j).getName());
+            }
+            if (spot.players().size() > shownNames) {
+                names.append(" +").append(spot.players().size() - shownNames);
+            }
+            String coords = (int) Math.round(spot.center().getX()) + ", "
+                    + (int) Math.round(spot.center().getY()) + ", "
+                    + (int) Math.round(spot.center().getZ());
+            String scoreStr = spot.maxScore() > 0.0D
+                    ? String.format("%.0f%%", spot.maxScore() * 100.0D)
+                    : "—";
+            String line = "<gray>" + (i + 1) + ". <white><b>" + spot.players().size() + " чел.</b>"
+                    + " <dark_gray>| <gray>" + spot.worldName() + " <accent>(" + coords + ")"
+                    + " <dark_gray>| <gray>Пик: <white>" + suspect.getName()
+                    + " <dark_gray>(<accent>" + scoreStr + "<dark_gray>)"
+                    + " <gray>[" + names + "]"
+                    + "  <click:run_command:'/ai mod pvptp " + suspect.getName() + "'>"
+                    + "<hover:show_text:'Телепортироваться к PvP и выделить " + suspect.getName() + " (Glow)'>"
+                    + "<green><b>[Teleport]</b></hover></click>";
+            sendRaw(sender, line);
+        }
+    }
+
+    private void handlePvpTp(CommandSender sender, String[] args) {
+        if (!(sender instanceof Player mod)) {
+            replyKey(sender, "command.players-only");
+            return;
+        }
+        if (args.length == 0) {
+            reply(sender, "<gray>Укажите игрока: <accent>/ai mod pvptp <ник>");
+            return;
+        }
+        Player target = Bukkit.getPlayerExact(args[0]);
+        if (target == null || !target.isOnline()) {
+            replyKey(sender, "shared.player-offline");
+            return;
+        }
+        plugin.mod().selectTarget(mod, target);
+        if (plugin.mod().isSpectating(mod.getUniqueId())) {
+            plugin.mod().startSpec(mod, target);
+        } else {
+            plugin.platform().teleport(mod, target.getLocation(), null);
+        }
+        reply(sender, "<light_purple>[SEL] <white>Телепорт к PvP-схватке. Самый подозрительный игрок <accent>"
+                + target.getName() + " <white>выделен (Glow + live-телеметрия).");
     }
 
     private void handleNote(CommandSender sender, String[] args) {
@@ -254,7 +320,7 @@ public final class ModCommand extends SubCommand {
     @Override
     public List<String> complete(CommandSender sender, String[] args) {
         if (args.length == 1) {
-            return filter(List.of("top", "spec", "sel", "note"), args[0]);
+            return filter(List.of("top", "spec", "sel", "pvps", "note"), args[0]);
         }
         String action = args[0].toLowerCase(Locale.ROOT);
         if (args.length == 2) {

@@ -7,6 +7,8 @@ import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 import me.everyone.oculusai.OculusAI;
+import me.everyone.oculusai.check.engine.CheckCategory;
+import me.everyone.oculusai.check.engine.PacketCheck;
 import me.everyone.oculusai.util.core.Service;
 import me.everyone.oculusai.util.player.PlayerData;
 import me.everyone.oculusai.util.core.Msg;
@@ -35,7 +37,16 @@ public final class Alerts implements Service {
     private final OculusAI plugin;
     private final Map<String, Long> lastAlert = new ConcurrentHashMap<>();
     private final Map<String, Deque<Long>> failures = new ConcurrentHashMap<>();
-    private final Set<UUID> verboseUsers = ConcurrentHashMap.newKeySet();
+    public enum VerboseScope { ALL, MOVEMENT, ELYTRA }
+
+    private record VerboseFilter(VerboseScope scope, UUID target) {
+        boolean matches(VerboseScope eventScope, UUID player) {
+            return (scope == VerboseScope.ALL || scope == eventScope)
+                    && (target == null || target.equals(player));
+        }
+    }
+
+    private final Map<UUID, VerboseFilter> verboseUsers = new ConcurrentHashMap<>();
 
     public Alerts(OculusAI plugin) {
         this.plugin = plugin;
@@ -43,6 +54,7 @@ public final class Alerts implements Service {
 
     @Override
     public void disable() {
+        verboseUsers.clear();
         clear();
     }
 
@@ -65,16 +77,13 @@ public final class Alerts implements Service {
         lastHitNotice.remove(uuid);
     }
 
-    public boolean toggleVerbose(UUID uuid) {
-        if (verboseUsers.remove(uuid)) {
-            return false;
-        }
-        verboseUsers.add(uuid);
-        return true;
+    public boolean toggleVerbose(UUID viewer, VerboseScope scope, UUID target) {
+        var requested = new VerboseFilter(scope, target);
+        return verboseUsers.compute(viewer, (id, current) -> requested.equals(current) ? null : requested) != null;
     }
 
-    public boolean isVerbose(UUID uuid) {
-        return verboseUsers.contains(uuid);
+    public void stopVerbose(UUID viewer) {
+        verboseUsers.remove(viewer);
     }
 
     public void sendVerbose(PlayerData data, Check check, String detail) {
@@ -84,6 +93,10 @@ public final class Alerts implements Service {
         if (verboseUsers.isEmpty() && watchers.isEmpty()) {
             return;
         }
+        VerboseScope scope = VerboseScope.ALL;
+        if (check instanceof PacketCheck packet && packet.category() == CheckCategory.SIMULATION) {
+            scope = detail.startsWith("ctx=elytra ") ? VerboseScope.ELYTRA : VerboseScope.MOVEMENT;
+        }
         String plain = visibleDetail(check, Msg.strip(detail));
         var vl = VL_SUFFIX.matcher(plain);
         String count = vl.find() ? " <gray>×" + vl.group(1) : "";
@@ -92,7 +105,11 @@ public final class Alerts implements Service {
                 + themeGradient(displayCheck(check.id(), true)) + count
                 + (plain.isBlank() ? "" : " <dark_gray>┃ <white>" + plain.replace("<", "\\<"));
         var line = alertPrefix() + Msg.parse(body);
-        for (UUID viewerId : verboseUsers) {
+        for (var subscription : verboseUsers.entrySet()) {
+            if (!subscription.getValue().matches(scope, data.uuid())) {
+                continue;
+            }
+            UUID viewerId = subscription.getKey();
             Player viewer = plugin.getServer().getPlayer(viewerId);
             if (viewer == null || !viewer.isOnline() || !canSeeAlerts(viewer) || mutedAlerts.contains(viewerId)) {
                 continue;
@@ -102,7 +119,8 @@ public final class Alerts implements Service {
         if (!watchers.isEmpty()) {
             var focusLine = alertPrefix() + Msg.parse("<dark_gray>[<light_purple>SEL<dark_gray>] ") + Msg.parse(body);
             for (UUID viewerId : watchers) {
-                if (verboseUsers.contains(viewerId)) {
+                var subscription = verboseUsers.get(viewerId);
+                if (subscription != null && subscription.matches(scope, data.uuid())) {
                     continue;
                 }
                 Player viewer = plugin.getServer().getPlayer(viewerId);

@@ -81,7 +81,7 @@ public final class Commands implements Service, CommandExecutor, TabCompleter {
         return subCommands;
     }
 
-    private static boolean allowed(CommandSender sender, String permission) {
+    public static boolean allowed(CommandSender sender, String permission) {
         return sender instanceof ConsoleCommandSender
                 || sender.isOp()
                 || sender.hasPermission("oculusai.admin")

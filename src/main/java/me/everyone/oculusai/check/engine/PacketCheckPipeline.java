@@ -527,7 +527,6 @@ public final class PacketCheckPipeline implements Service, Listener {
         if (plugin.sentinel() != null) {
             plugin.sentinel().recordFlag(data.uuid(), flag.checkId(), flag.category().key(), flag.vl(), flag.buffer());
         }
-        plugin.alerts().sendVerbose(data, check, detail);
         plugin.alerts().raise(data, check, result, testMode,
                 !testMode && (flag.cancel() || flag.setback() || flag.instantKick()));
 
@@ -956,7 +955,6 @@ public final class PacketCheckPipeline implements Service, Listener {
         if (plugin.sentinel() != null) {
             plugin.sentinel().recordFlag(data.uuid(), flag.checkId(), flag.category().key(), flag.vl(), flag.buffer());
         }
-        plugin.alerts().sendVerbose(data, check, detail);
         plugin.alerts().raise(data, check, result, testMode,
                 !testMode && (flag.cancel() || flag.setback() || flag.instantKick()));
         if (!testMode && flag.instantKick()) {
@@ -1164,7 +1162,6 @@ public final class PacketCheckPipeline implements Service, Listener {
         }
         int vl = violations.incrementVl(driver.getUniqueId(), simCheck.id());
         String detail = res.detail() + " [VL " + vl + "/" + simCheck.defaultMaxVl() + "]";
-        plugin.alerts().sendVerbose(data, simCheck, detail);
         plugin.alerts().raise(data, simCheck, CheckResult.fail(detail), false);
         vehicles.applySetback(vehicle, res);
     }

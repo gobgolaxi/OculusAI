@@ -9,6 +9,7 @@ import java.util.concurrent.ConcurrentHashMap;
 import me.everyone.oculusai.OculusAI;
 import me.everyone.oculusai.check.engine.CheckCategory;
 import me.everyone.oculusai.check.engine.PacketCheck;
+import me.everyone.oculusai.command.Commands;
 import me.everyone.oculusai.util.core.Service;
 import me.everyone.oculusai.util.player.PlayerData;
 import me.everyone.oculusai.util.core.Msg;
@@ -30,7 +31,7 @@ public final class Alerts implements Service {
     private static final String MOD_PERMISSION = "oculusai.mod";
 
     private static boolean canSeeAlerts(Player player) {
-        return player.hasPermission(PERMISSION) || player.hasPermission(MOD_PERMISSION);
+        return Commands.allowed(player, PERMISSION) || player.hasPermission(MOD_PERMISSION);
     }
     private static final long CONFIRM_WINDOW_MS = 5000L;
 
@@ -86,7 +87,7 @@ public final class Alerts implements Service {
         verboseUsers.remove(viewer);
     }
 
-    public void sendVerbose(PlayerData data, Check check, String detail) {
+    private void sendVerbose(PlayerData data, Check check, String detail) {
         Set<UUID> watchers = (plugin.mod() != null && data != null)
                 ? plugin.mod().watchersOf(data.uuid())
                 : Set.of();
@@ -111,7 +112,7 @@ public final class Alerts implements Service {
             }
             UUID viewerId = subscription.getKey();
             Player viewer = plugin.getServer().getPlayer(viewerId);
-            if (viewer == null || !viewer.isOnline() || !canSeeAlerts(viewer) || mutedAlerts.contains(viewerId)) {
+            if (viewer == null || !viewer.isOnline() || !canSeeAlerts(viewer)) {
                 continue;
             }
             viewer.sendMessage(line);
@@ -141,6 +142,7 @@ public final class Alerts implements Service {
     }
 
     public Outcome raise(PlayerData data, Check check, CheckResult result, boolean test, boolean enforced) {
+        sendVerbose(data, check, result.detail());
         long now = System.currentTimeMillis();
         String key = key(data.uuid(), check.id());
 

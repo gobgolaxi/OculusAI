@@ -88,7 +88,7 @@ public final class DataCommand extends SubCommand {
         String shown = schema == DatasetStore.SCHEMA_AUTO
                 ? DatasetStore.schemaName(plugin.datasets().effectiveSchema())
                 : DatasetStore.schemaName(schema);
-        reply(sender, "<white>Recording <accent>" + started + "<white> (" + shown + ") — <accent>/ai ml data stop");
+        reply(sender, "<white>Recording <accent>" + started + "<white> (" + shown + ") â€” <accent>/ai ml data stop");
     }
 
     private void stop(CommandSender sender) {
@@ -195,7 +195,7 @@ public final class DataCommand extends SubCommand {
     private void usage(CommandSender sender) {
         reply(sender, "<accent>/ai ml data add cheater|legit &lt;player&gt;");
         reply(sender, "<accent>/ai ml data collect [both|old|new|auto] <gray>| <accent>stop <gray>| <accent>rem &lt;player&gt; <gray>| <accent>list");
-        reply(sender, "<accent>/ai ml datatype killaura|aimassist|triggerbot|sentinel|crystal");
+        reply(sender, "<accent>/ai ml datatype -|killaura|aimassist|triggerbot|sentinel|crystal");
     }
 
     @Override

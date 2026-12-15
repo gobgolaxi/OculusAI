@@ -12,7 +12,8 @@ import org.bukkit.command.CommandSender;
 import org.bukkit.command.ConsoleCommandSender;
 
 public final class MlCommand extends SubCommand {
-    private static final List<String> TYPES = List.of("killaura", "aimassist", "triggerbot", "sentinel", "crystal");
+    private static final String NO_SUBTYPE = "-";
+    private static final List<String> TYPES = List.of(NO_SUBTYPE, "killaura", "aimassist", "triggerbot", "sentinel", "crystal");
     private final DataCommand aim;
     private final CrystalDataCommand crystal;
     private final SentinelDataCommand sentinel;
@@ -44,7 +45,7 @@ public final class MlCommand extends SubCommand {
     private void applyCaptureType(String selected) {
         me.everyone.oculusai.util.storage.DatasetStore.setTriggerCaptureMode(
                 selected.equals("triggerbot") || selected.equals("killaura"));
-        me.everyone.oculusai.util.storage.DatasetStore.setCaptureSubtype(selected);
+        me.everyone.oculusai.util.storage.DatasetStore.setCaptureSubtype(NO_SUBTYPE.equals(selected) ? "" : selected);
     }
 
     @Override
@@ -52,7 +53,7 @@ public final class MlCommand extends SubCommand {
         if (args.length == 0) {
             if (hasDatasetPermission(sender)) {
                 reply(sender, "<white>Usage: <accent>/ai ml data add|collect|stop|rem|list");
-                reply(sender, "<white>Dataset: <accent>/ai ml datatype killaura|aimassist|triggerbot|sentinel|crystal");
+                reply(sender, "<white>Dataset: <accent>/ai ml datatype -|killaura|aimassist|triggerbot|sentinel|crystal");
             }
             if (canChangeModel(sender)) {
                 reply(sender, "<white>Model: <accent>/ai ml change [model]");
@@ -92,7 +93,7 @@ public final class MlCommand extends SubCommand {
         if (rest.length == 1) {
             String candidate = rest[0].toLowerCase(Locale.ROOT);
             if (!TYPES.contains(candidate) && !candidate.equals("all") && !candidate.equals("aim") && !candidate.equals("trigger")) {
-                reply(sender, "<white>Usage: <accent>/ai ml datatype killaura|aimassist|triggerbot|sentinel|crystal");
+                reply(sender, "<white>Usage: <accent>/ai ml datatype -|killaura|aimassist|triggerbot|sentinel|crystal");
                 return;
             }
             type = normalizeType(candidate);
@@ -100,7 +101,7 @@ public final class MlCommand extends SubCommand {
             plugin.saveConfig();
             applyCaptureType(type);
         } else if (rest.length != 0) {
-            reply(sender, "<white>Usage: <accent>/ai ml datatype killaura|aimassist|triggerbot|sentinel|crystal");
+            reply(sender, "<white>Usage: <accent>/ai ml datatype -|killaura|aimassist|triggerbot|sentinel|crystal");
             return;
         }
         reply(sender, "<white>Dataset type: <accent>" + type);
@@ -121,7 +122,7 @@ public final class MlCommand extends SubCommand {
             reply(sender, "<white>Deleting stored sessions is available in the dashboard.");
             return;
         }
-        boolean runAim = selected.equals("killaura") || selected.equals("aimassist") || selected.equals("triggerbot");
+        boolean runAim = recordsAim(selected);
         boolean runCrystal = selected.equals("crystal") || selected.equals("killaura");
         boolean runSentinel = selected.equals("sentinel") || selected.equals("killaura");
         applyCaptureType(selected);
@@ -149,6 +150,11 @@ public final class MlCommand extends SubCommand {
                 sentinel.executeStopOnlyNonEmpty(sender);
             }
         }
+    }
+
+    private static boolean recordsAim(String mode) {
+        return NO_SUBTYPE.equals(mode) || mode.equals("killaura")
+                || mode.equals("aimassist") || mode.equals("triggerbot");
     }
 
     private boolean hasDatasetPermission(CommandSender sender) {
@@ -192,10 +198,10 @@ public final class MlCommand extends SubCommand {
             }
         }
         String active = choices.stream().filter(choice -> choice.id().equals(plugin.api().activeModelChoice()))
-                .map(ModelChoice::command).findFirst().orElse("—");
+                .map(ModelChoice::command).findFirst().orElse("â€”");
         String available = String.join(", ", choices.stream().map(ModelChoice::command).toList());
         reply(sender, "<white>Active: <accent>" + active + "<white>. Allowed: <accent>"
-                + (available.isEmpty() ? "—" : available));
+                + (available.isEmpty() ? "â€”" : available));
     }
 
     @Override
@@ -240,7 +246,7 @@ public final class MlCommand extends SubCommand {
         }
         String mode = type;
         Set<String> choices = new LinkedHashSet<>();
-        if (mode.equals("killaura") || mode.equals("aimassist") || mode.equals("triggerbot")) {
+        if (recordsAim(mode)) {
             choices.addAll(aim.complete(sender, rest));
         }
         if (mode.equals("crystal") || mode.equals("killaura")) {

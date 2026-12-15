@@ -13,6 +13,7 @@ import me.everyone.oculusai.command.sub.BypassCommand;
 import me.everyone.oculusai.command.sub.ConnectCommand;
 import me.everyone.oculusai.command.sub.MlCommand;
 import me.everyone.oculusai.command.sub.HistoryCommand;
+import me.everyone.oculusai.command.sub.HelpCommand;
 import me.everyone.oculusai.command.sub.MenuCommand;
 import me.everyone.oculusai.command.sub.ModCommand;
 import me.everyone.oculusai.command.sub.MonitorCommand;
@@ -46,6 +47,7 @@ public final class Commands implements Service, CommandExecutor, TabCompleter {
     public void enable() {
         subCommands.clear();
         subCommands.add(new MenuCommand(plugin));
+        subCommands.add(new HelpCommand(plugin, this));
         subCommands.add(new AboutCommand(plugin));
         subCommands.add(new HistoryCommand(plugin));
         subCommands.add(new ProbCommand(plugin));
@@ -86,46 +88,32 @@ public final class Commands implements Service, CommandExecutor, TabCompleter {
                 || sender.hasPermission(permission);
     }
 
+    public boolean canUse(CommandSender sender, SubCommand subCommand) {
+        boolean hasCommand = allowed(sender, "oculusai.command");
+        if (subCommand instanceof MenuCommand) {
+            return hasCommand || allowed(sender, "oculusai.menu");
+        }
+        if (subCommand instanceof MlCommand ml) {
+            return ml.hasDatasetAccess(sender) || allowed(sender, "oculusai.admin");
+        }
+        if (subCommand.permission() != null) {
+            return allowed(sender, subCommand.permission());
+        }
+        return hasCommand || allowed(sender, "oculusai.mod");
+    }
+
     @Override
     public boolean onCommand(CommandSender sender, Command command, String label, String[] args) {
         if (!plugin.isEnabled()) {
             return true;
         }
-        boolean hasCommand = allowed(sender, "oculusai.command");
-        boolean hasMenu = allowed(sender, "oculusai.menu");
-        if (args.length == 0) {
-            if (!hasCommand && !hasMenu) {
-                sender.sendMessage(plugin.config().prefix() + plugin.lang().text("command.no-permission"));
-                return true;
-            }
-            SubCommand menu = find("menu");
-            if (menu.permission() != null && !allowed(sender, menu.permission())) {
-                sender.sendMessage(plugin.config().prefix() + plugin.lang().text("command.no-permission"));
-                return true;
-            }
-            if (menu.playerOnly() && !(sender instanceof Player)) {
-                sender.sendMessage(plugin.config().prefix() + plugin.lang().text("command.players-only"));
-                return true;
-            }
-            menu.execute(sender, new String[0]);
-            return true;
-        }
-
-        SubCommand subCommand = find(args[0]);
-        if (!hasCommand
-                && !allowed(sender, "oculusai.mod")
-                && !(subCommand instanceof MlCommand)
-                && !(subCommand instanceof SentinelCommand && allowed(sender, "oculusai.data"))
-                && !(subCommand instanceof MenuCommand && hasMenu)) {
-            sender.sendMessage(plugin.config().prefix() + plugin.lang().text("command.no-permission"));
-            return true;
-        }
+        SubCommand subCommand = find(args.length == 0 ? "menu" : args[0]);
         if (subCommand == null) {
             sender.sendMessage(plugin.config().prefix() + plugin.lang().text("command.unknown",
                     Map.of("label", label)));
             return true;
         }
-        if (subCommand.permission() != null && !allowed(sender, subCommand.permission())) {
+        if (!canUse(sender, subCommand)) {
             sender.sendMessage(plugin.config().prefix() + plugin.lang().text("command.no-permission"));
             return true;
         }
@@ -134,6 +122,10 @@ public final class Commands implements Service, CommandExecutor, TabCompleter {
             return true;
         }
 
+        if (args.length == 0) {
+            subCommand.execute(sender, new String[0]);
+            return true;
+        }
         String sub = args[0].toLowerCase(Locale.ROOT);
         if (sub.equals("data") || sub.equals("dataset")) {
             MlCommand ml = findMl();
@@ -152,19 +144,11 @@ public final class Commands implements Service, CommandExecutor, TabCompleter {
 
     @Override
     public List<String> onTabComplete(CommandSender sender, Command command, String label, String[] args) {
-        boolean fullAccess = allowed(sender, "oculusai.command");
-        boolean hasMenu = allowed(sender, "oculusai.menu");
         if (args.length <= 1) {
             String partial = args.length == 0 ? "" : args[0].toLowerCase(Locale.ROOT);
             List<String> names = new ArrayList<>();
             for (SubCommand subCommand : subCommands) {
-                if (!fullAccess
-                        && !(subCommand instanceof MlCommand)
-                        && !(subCommand instanceof SentinelCommand && allowed(sender, "oculusai.data"))
-                        && !(subCommand instanceof MenuCommand && hasMenu)) {
-                    continue;
-                }
-                if (subCommand.permission() != null && !allowed(sender, subCommand.permission())) {
+                if (!canUse(sender, subCommand)) {
                     continue;
                 }
                 if (subCommand.name().startsWith(partial)) {
@@ -175,11 +159,7 @@ public final class Commands implements Service, CommandExecutor, TabCompleter {
         }
 
         SubCommand subCommand = find(args[0]);
-        if (subCommand == null
-                || (!fullAccess && !(subCommand instanceof MlCommand)
-                    && !(subCommand instanceof SentinelCommand && allowed(sender, "oculusai.data"))
-                    && !(subCommand instanceof MenuCommand && hasMenu))
-                || (subCommand.permission() != null && !allowed(sender, subCommand.permission()))) {
+        if (subCommand == null || !canUse(sender, subCommand)) {
             return List.of();
         }
         if (args[0].equalsIgnoreCase("data") || args[0].equalsIgnoreCase("dataset")) {

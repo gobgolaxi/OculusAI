@@ -24,7 +24,7 @@ public final class HelpCommand extends SubCommand {
                 "version", plugin.getDescription().getVersion(),
                 "status", plugin.lang().text(plugin.api().reachable() ? "help.status.up" : "help.status.down"))));
         for (SubCommand command : commands.subCommands()) {
-            if (command.permission() != null && !sender.hasPermission(command.permission())) {
+            if (!commands.canUse(sender, command)) {
                 continue;
             }
             sender.sendMessage(Msg.parse(accented("<accent>" + command.usageText()

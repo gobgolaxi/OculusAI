@@ -11,8 +11,24 @@ public record FlagContext(
         boolean cancel,
         SetbackMode setbackMode,
         double predictedDy,
-        boolean experimental
+        boolean experimental,
+        boolean instantKick
 ) {
+    public FlagContext(
+            String checkId,
+            CheckCategory category,
+            String displayName,
+            int vl,
+            int maxVl,
+            double buffer,
+            String detail,
+            boolean cancel,
+            SetbackMode setbackMode,
+            double predictedDy,
+            boolean experimental
+    ) {
+        this(checkId, category, displayName, vl, maxVl, buffer, detail, cancel, setbackMode, predictedDy, experimental, false);
+    }
     public enum SetbackMode {
         NONE,
         HORIZONTAL,

@@ -22,7 +22,7 @@ public final class BadPacketsA extends PacketCheck {
 
     @Override
     public int defaultMaxVl() {
-        return 3;
+        return 1;
     }
 
     @Override
@@ -37,13 +37,12 @@ public final class BadPacketsA extends PacketCheck {
             return null;
         }
         float pitch = frame.pitch();
-        if (!Float.isFinite(pitch) || Math.abs(pitch) > 90.0F) {
-            return flagImmediate(
+        float yaw = frame.yaw();
+        if (!Float.isFinite(pitch) || !Float.isFinite(yaw) || Math.abs(pitch) > 90.01F) {
+            return flagInstantKick(
                     data,
                     tracker,
-                    String.format(Locale.US, "pitch=%.2f", pitch),
-                    true,
-                    false
+                    String.format(Locale.US, "pitch=%.2f yaw=%.2f", pitch, yaw)
             );
         }
         return null;

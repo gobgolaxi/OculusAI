@@ -68,9 +68,21 @@ public final class CheckState {
     private int simulationDeviation;
 
     private int teleportExemptTicks;
+    private volatile boolean instantKickPending;
+    private long serverTeleportGraceUntilMs;
     private int velocityExemptTicks;
     private int pluginMotionExemptTicks;
     private int joinExemptTicks = 60;
+
+    // Vertical packet-clip (Mace) tracking
+    private boolean verticalSpikeActive;
+    private double verticalSpikeStartY;
+    private double verticalSpikePeakY;
+    private double verticalSpikeLastDy;
+    private int verticalSpikePackets;
+    private int verticalSpikeAbnormalUp;
+    private long verticalSpikeStartMs;
+
     private int fireworkBoostTicks;
     private int glidingSamples;
     private Boolean elytraEquipped;
@@ -462,6 +474,7 @@ public final class CheckState {
 
     public synchronized void markFireworkBoost() {
         fireworkBoostTicks = 60;
+        resetVerticalSpike();
     }
 
     /** Warm up glide entry and preserve momentum during the exit transition. */
@@ -536,6 +549,7 @@ public final class CheckState {
         this.velocityExemptTicks = Math.max(this.velocityExemptTicks, ticks);
         this.pendingKbTicks = 0;
         this.timerBalanceMs = Math.min(0.0D, this.timerBalanceMs);
+        resetVerticalSpike();
     }
 
     public synchronized boolean isPluginMotionExempt() {
@@ -563,7 +577,72 @@ public final class CheckState {
         }
     }
 
+    public synchronized void markServerTeleport() {
+        serverTeleportGraceUntilMs = Math.max(serverTeleportGraceUntilMs, System.currentTimeMillis() + 2_000L);
+        resetVerticalSpike();
+    }
+
+    public synchronized void consumeServerTeleport() {
+        serverTeleportGraceUntilMs = Math.max(serverTeleportGraceUntilMs, System.currentTimeMillis() + 600L);
+        resetVerticalSpike();
+    }
+
+    public synchronized boolean isServerTeleportGrace(long nowMs) {
+        return nowMs < serverTeleportGraceUntilMs;
+    }
+
+    public synchronized void resetVerticalSpike() {
+        verticalSpikeActive = false;
+        verticalSpikePackets = 0;
+        verticalSpikeAbnormalUp = 0;
+        verticalSpikeLastDy = 0.0D;
+        verticalSpikeStartMs = 0L;
+    }
+
+    public synchronized VerticalSpikeSnapshot recordVerticalStep(double fromY, double toY, long nowMs) {
+        double dy = toY - fromY;
+        if (verticalSpikeActive && (nowMs - verticalSpikeStartMs > 1_500L || verticalSpikePackets > 18)) {
+            resetVerticalSpike();
+        }
+        if (!verticalSpikeActive) {
+            if (dy >= 0.90D) {
+                verticalSpikeActive = true;
+                verticalSpikeStartY = fromY;
+                verticalSpikePeakY = toY;
+                verticalSpikeLastDy = dy;
+                verticalSpikePackets = 1;
+                verticalSpikeAbnormalUp = 1;
+                verticalSpikeStartMs = nowMs;
+            } else {
+                return VerticalSpikeSnapshot.NONE;
+            }
+        } else {
+            verticalSpikePackets++;
+            if (toY > verticalSpikePeakY) {
+                verticalSpikePeakY = toY;
+            }
+            // Under vanilla gravity, consecutive upward dy must decay by at least ~0.078/tick.
+            // Count only gravity-defying upward steps so legit Wind Charge/launcher arcs never trigger.
+            if (dy >= 0.90D && dy > verticalSpikeLastDy - 0.04D) {
+                verticalSpikeAbnormalUp++;
+            }
+            verticalSpikeLastDy = dy;
+        }
+        double upGain = verticalSpikePeakY - verticalSpikeStartY;
+        double downDrop = verticalSpikePeakY - toY;
+        return new VerticalSpikeSnapshot(upGain, downDrop, verticalSpikePackets, verticalSpikeAbnormalUp);
+    }
+
+    public record VerticalSpikeSnapshot(double upGain, double downDrop, int packets, int abnormalUpPackets) {
+        public static final VerticalSpikeSnapshot NONE = new VerticalSpikeSnapshot(0.0D, 0.0D, 0, 0);
+    }
+
+    public boolean isInstantKickPending() { return instantKickPending; }
+
+    public void markInstantKickPending() { instantKickPending = true; }
+
     public synchronized void markTeleport(Location to) {
+        resetVerticalSpike();
         environmentProbeTick = Long.MIN_VALUE;
         environmentPosition = null;
         environmentWorldId = null;
@@ -697,9 +776,11 @@ public final class CheckState {
         this.velocityExemptTicks = Math.max(this.velocityExemptTicks, 20);
         this.timerBalanceMs = Math.min(0.0D, this.timerBalanceMs);
         this.pendingKbTicks = 0;
+        resetVerticalSpike();
     }
 
     public synchronized void markVelocity(double vx, double vy, double vz) {
+        resetVerticalSpike();
         this.velocityExemptTicks = Math.max(this.velocityExemptTicks, 18);
         this.velocityHorizontal = Math.hypot(vx, vz);
         this.velocityVertical = vy;

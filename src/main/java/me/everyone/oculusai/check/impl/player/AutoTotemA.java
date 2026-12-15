@@ -24,6 +24,16 @@ public final class AutoTotemA extends PacketCheck {
     }
 
     @Override
+    public boolean enabled() {
+        return false;
+    }
+
+    @Override
+    public boolean defaultEnabled() {
+        return false;
+    }
+
+    @Override
     public double defaultBufferThreshold() {
         return 1.5D;
     }

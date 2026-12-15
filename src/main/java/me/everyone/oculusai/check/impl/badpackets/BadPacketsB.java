@@ -26,7 +26,7 @@ public final class BadPacketsB extends PacketCheck {
 
     @Override
     public int defaultMaxVl() {
-        return 5;
+        return 1;
     }
 
     @Override
@@ -41,11 +41,10 @@ public final class BadPacketsB extends PacketCheck {
             return null;
         }
         int slot = frame.intValue();
-        state.lastHeldSlot(slot);
-
         if (slot < 0 || slot > 8) {
-            return flagImmediate(data, tracker, "slot=" + slot + " (out of range)", true, false);
+            return flagInstantKick(data, tracker, "slot=" + slot + " (out of range)");
         }
+        state.lastHeldSlot(slot);
         // Inventory corrections and protocol translators may repeat a valid slot.
         reward(data, tracker);
         return null;

@@ -155,7 +155,30 @@ public abstract class PacketCheck implements Check {
                 cancel,
                 setback ? FlagContext.SetbackMode.HORIZONTAL : FlagContext.SetbackMode.NONE,
                 0.0D,
-                experimental()
+                experimental(),
+                false
+        );
+    }
+
+    protected final FlagContext flagInstantKick(
+            PlayerData data,
+            ViolationTracker tracker,
+            String detail
+    ) {
+        int vl = tracker.incrementVl(data.uuid(), id);
+        return new FlagContext(
+                id,
+                category,
+                displayName(),
+                vl,
+                1,
+                defaultBufferThreshold(),
+                detail,
+                true,
+                FlagContext.SetbackMode.NONE,
+                0.0D,
+                false,
+                true
         );
     }
 

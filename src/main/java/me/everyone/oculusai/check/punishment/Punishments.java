@@ -22,8 +22,11 @@ import org.bukkit.inventory.PlayerInventory;
 
 public final class Punishments implements Service {
 
+    private static final long INSTANT_KICK_DEDUPE_MS = 3_000L;
+
     private final OculusAI plugin;
     private final Map<UUID, Long> lastPunished = new ConcurrentHashMap<>();
+    private final Map<UUID, Long> lastInstantKick = new ConcurrentHashMap<>();
     private final Set<UUID> held = ConcurrentHashMap.newKeySet();
 
     public Punishments(OculusAI plugin) {
@@ -33,6 +36,7 @@ public final class Punishments implements Service {
     @Override
     public void disable() {
         lastPunished.clear();
+        lastInstantKick.clear();
         held.clear();
     }
 
@@ -107,8 +111,44 @@ public final class Punishments implements Service {
         return true;
     }
 
+    public boolean instantKick(PlayerData data, String checkId, String detail) {
+        if (data == null) {
+            return false;
+        }
+        Player player = data.player();
+        if (player == null
+                || !player.isOnline()
+                || !plugin.config().analysisEnabled()
+                || plugin.bypass().isBypassed(player)) {
+            return false;
+        }
+        long now = System.currentTimeMillis();
+        Long previous = lastInstantKick.get(data.uuid());
+        if (previous != null && now - previous < INSTANT_KICK_DEDUPE_MS) {
+            return false;
+        }
+        lastInstantKick.put(data.uuid(), now);
+
+        plugin.history().note(data.uuid(), data.name(), "kick-" + checkId, detail);
+        plugin.getLogger().info("Instant-kicked " + data.name() + " for " + checkId + ": " + detail);
+
+        Map<String, String> placeholders = Map.of(
+                "player", data.name(),
+                "check", checkId,
+                "reason", detail);
+        String kickMessage = reason(placeholders);
+        plugin.platform().onEntity(player, () -> {
+            if (player.isOnline()) {
+                kick(player, kickMessage);
+                plugin.alerts().suppression(data, "kick", checkId);
+            }
+        });
+        return true;
+    }
+
     public void forget(UUID uuid) {
         lastPunished.remove(uuid);
+        lastInstantKick.remove(uuid);
         held.remove(uuid);
     }
 

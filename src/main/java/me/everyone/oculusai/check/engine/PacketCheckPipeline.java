@@ -23,6 +23,8 @@ import me.everyone.oculusai.check.impl.badpackets.BadPacketsC;
 import me.everyone.oculusai.check.impl.badpackets.BadPacketsD;
 import me.everyone.oculusai.check.impl.badpackets.BadPacketsE;
 import me.everyone.oculusai.check.impl.badpackets.BadPacketsF;
+import me.everyone.oculusai.check.impl.badpackets.BadPacketsG;
+import me.everyone.oculusai.check.impl.badpackets.BadPacketsH;
 import me.everyone.oculusai.check.impl.combat.CombatAngleA;
 import me.everyone.oculusai.check.impl.combat.CombatCriticalsA;
 import me.everyone.oculusai.check.impl.combat.CombatReachA;
@@ -65,10 +67,12 @@ import org.bukkit.event.inventory.InventoryClickEvent;
 import org.bukkit.event.inventory.InventoryCloseEvent;
 import org.bukkit.event.inventory.InventoryOpenEvent;
 import org.bukkit.event.inventory.InventoryType;
+import org.bukkit.event.player.PlayerChangedWorldEvent;
 import org.bukkit.event.player.PlayerInteractEvent;
 import org.bukkit.event.player.PlayerItemConsumeEvent;
 import org.bukkit.event.player.PlayerMoveEvent;
 import org.bukkit.event.player.PlayerQuitEvent;
+import org.bukkit.event.player.PlayerRespawnEvent;
 import org.bukkit.event.player.PlayerSwapHandItemsEvent;
 import org.bukkit.event.player.PlayerTeleportEvent;
 import org.bukkit.event.player.PlayerVelocityEvent;
@@ -94,6 +98,7 @@ public final class PacketCheckPipeline implements Service, Listener {
     private TickLoop.Handle tickTask;
     private BadPacketsE badPacketsE;
     private BadPacketsF badPacketsF;
+    private BadPacketsH badPacketsH;
     private CombatWallA combatWallA;
     private CombatReachA combatReachA;
     private CombatHitboxA combatHitboxA;
@@ -141,6 +146,7 @@ public final class PacketCheckPipeline implements Service, Listener {
         addIfSupported(types, PacketType.Play.Client.BLOCK_PLACE);
         addIfSupported(types, PacketType.Play.Client.KEEP_ALIVE);
         addIfSupported(types, PacketType.Play.Server.ENTITY_VELOCITY);
+        addIfSupported(types, PacketType.Play.Server.POSITION);
         for (PacketType useType : UseActions.types()) {
             addIfSupported(types, useType);
         }
@@ -159,7 +165,22 @@ public final class PacketCheckPipeline implements Service, Listener {
             @Override
             public void onPacketSending(PacketEvent event) {
                 try {
-                    if (event.isCancelled() || event.getPacketType() != PacketType.Play.Server.ENTITY_VELOCITY) {
+                    if (event.isCancelled()) {
+                        return;
+                    }
+                    PacketType type = event.getPacketType();
+                    if (type == PacketType.Play.Server.POSITION) {
+                        Player player = event.getPlayer();
+                        if (player == null) {
+                            return;
+                        }
+                        PlayerData data = PacketCheckPipeline.this.plugin.data().get(player);
+                        if (data != null) {
+                            data.checkState().markServerTeleport();
+                        }
+                        return;
+                    }
+                    if (type != PacketType.Play.Server.ENTITY_VELOCITY) {
                         return;
                     }
                     Player player = event.getPlayer();
@@ -221,6 +242,9 @@ public final class PacketCheckPipeline implements Service, Listener {
         checks.add(badPacketsE);
         badPacketsF = new BadPacketsF(plugin);
         checks.add(badPacketsF);
+        checks.add(new BadPacketsG(plugin));
+        badPacketsH = new BadPacketsH(plugin);
+        checks.add(badPacketsH);
         // PacketOrder
         checks.add(new PacketOrderA(plugin));
         checks.add(new PacketOrderB(plugin));
@@ -373,6 +397,10 @@ public final class PacketCheckPipeline implements Service, Listener {
         }
 
         CheckState state = data.checkState();
+        if (state.isInstantKickPending()) {
+            event.setCancelled(true);
+            return;
+        }
         PacketFrame frame = decode(event.getPacketType(), event.getPacket(), tickCounter.get());
         if (frame == null) {
             return;
@@ -385,6 +413,7 @@ public final class PacketCheckPipeline implements Service, Listener {
 
         if (frame.kind() == PacketFrame.Kind.TELEPORT_ACCEPT) {
             state.consumeTeleportConfirm();
+            state.consumeServerTeleport();
             return;
         }
 
@@ -393,11 +422,22 @@ public final class PacketCheckPipeline implements Service, Listener {
         }
 
         if (frame.isMovement()) {
+            if (badPacketsH != null && badPacketsH.enabled()) {
+                FlagContext preFlag = badPacketsH.checkPreMovement(player, data, state, frame, violations);
+                if (preFlag != null) {
+                    applyFlag(event, player, data, state, frame, badPacketsH, preFlag);
+                    return;
+                }
+            }
             runCategory(event, player, data, state, frame, true);
+            if (event.isCancelled()) {
+                return;
+            }
             org.bukkit.World world = player.getWorld();
             state.updateMovement(frame, world, state.isInitialized() ? null : player.getLocation());
             if (plugin.platform().owns(player)) sampleEnvironment(player, state, false);
             boolean flaggedSetback = runCategory(event, player, data, state, frame, false);
+            if (event.isCancelled()) return;
             long nowMs = System.currentTimeMillis();
             if (state.isSetbackLocked(nowMs)) {
                 // Cancel ALL position packets while locked for 0.5s and keep snapping back to anchor
@@ -421,6 +461,7 @@ public final class PacketCheckPipeline implements Service, Listener {
         }
 
         for (PacketCheck check : allChecksArr) {
+            if (event.isCancelled()) break;
             if (check.enabled()) {
                 dispatchOne(event, player, data, state, frame, check);
             }
@@ -438,6 +479,7 @@ public final class PacketCheckPipeline implements Service, Listener {
         boolean setbackTriggered = false;
         PacketCheck[] target = packetOrderOnly ? orderChecksArr : nonOrderChecksArr;
         for (PacketCheck check : target) {
+            if (event.isCancelled()) break;
             if (!check.enabled()) {
                 continue;
             }
@@ -467,7 +509,18 @@ public final class PacketCheckPipeline implements Service, Listener {
         if (flag == null) {
             return false;
         }
+        return applyFlag(event, player, data, state, frame, check, flag);
+    }
 
+    private boolean applyFlag(
+            PacketEvent event,
+            Player player,
+            PlayerData data,
+            CheckState state,
+            PacketFrame frame,
+            PacketCheck check,
+            FlagContext flag
+    ) {
         boolean testMode = flag.experimental() && plugin.config().checkTestMode();
         String detail = flag.detail() + " [VL " + flag.vl() + "/" + flag.maxVl() + "]";
         CheckResult result = flag.cancel() ? CheckResult.cancel(detail) : CheckResult.fail(detail);
@@ -475,10 +528,16 @@ public final class PacketCheckPipeline implements Service, Listener {
             plugin.sentinel().recordFlag(data.uuid(), flag.checkId(), flag.category().key(), flag.vl(), flag.buffer());
         }
         plugin.alerts().sendVerbose(data, check, detail);
-        plugin.alerts().raise(data, check, result, testMode, !testMode && (flag.cancel() || flag.setback()));
+        plugin.alerts().raise(data, check, result, testMode,
+                !testMode && (flag.cancel() || flag.setback() || flag.instantKick()));
 
-        if (!testMode && flag.cancel()) {
+        if (!testMode && (flag.cancel() || flag.instantKick())) {
             event.setCancelled(true);
+        }
+        if (!testMode && flag.instantKick()) {
+            data.checkState().markInstantKickPending();
+            plugin.punishments().instantKick(data, flag.checkId(), flag.detail());
+            return false;
         }
         if (!testMode && flag.setback()) {
             if (frame.hasPosition()) {
@@ -898,7 +957,13 @@ public final class PacketCheckPipeline implements Service, Listener {
             plugin.sentinel().recordFlag(data.uuid(), flag.checkId(), flag.category().key(), flag.vl(), flag.buffer());
         }
         plugin.alerts().sendVerbose(data, check, detail);
-        plugin.alerts().raise(data, check, result, testMode, !testMode && (flag.cancel() || flag.setback()));
+        plugin.alerts().raise(data, check, result, testMode,
+                !testMode && (flag.cancel() || flag.setback() || flag.instantKick()));
+        if (!testMode && flag.instantKick()) {
+            data.checkState().markInstantKickPending();
+            plugin.punishments().instantKick(data, flag.checkId(), flag.detail());
+            return true;
+        }
         return !testMode && flag.cancel();
     }
 
@@ -913,13 +978,32 @@ public final class PacketCheckPipeline implements Service, Listener {
     @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
     public void onTeleport(PlayerTeleportEvent event) {
         plugin.tracker().clearHistory(event.getPlayer().getEntityId());
+        PlayerData data = plugin.data().get(event.getPlayer());
+        if (data != null) {
+            data.checkState().markServerTeleport();
+        }
         // Ignore Paper's internal "moved too quickly" rubberband (cause == UNKNOWN) so cheaters cannot farm teleport exemptions
         if (event.getCause() == PlayerTeleportEvent.TeleportCause.UNKNOWN) {
             return;
         }
-        PlayerData data = plugin.data().get(event.getPlayer());
         if (data != null) {
             data.checkState().markTeleport(event.getTo());
+        }
+    }
+
+    @EventHandler(priority = EventPriority.MONITOR)
+    public void onRespawn(PlayerRespawnEvent event) {
+        PlayerData data = plugin.data().get(event.getPlayer());
+        if (data != null) {
+            data.checkState().markServerTeleport();
+        }
+    }
+
+    @EventHandler(priority = EventPriority.MONITOR)
+    public void onWorldChange(PlayerChangedWorldEvent event) {
+        PlayerData data = plugin.data().get(event.getPlayer());
+        if (data != null) {
+            data.checkState().markServerTeleport();
         }
     }
 
@@ -938,6 +1022,10 @@ public final class PacketCheckPipeline implements Service, Listener {
         }
         PlayerData data = plugin.data().get(attacker);
         if (data == null) {
+            return;
+        }
+        if (data.checkState().isInstantKickPending()) {
+            event.setCancelled(true);
             return;
         }
         // Sweep victims were not individually targeted by the attack packet.
@@ -1041,6 +1129,7 @@ public final class PacketCheckPipeline implements Service, Listener {
         }
 
         for (PacketCheck check : badPacketChecksArr) {
+            if (event.isCancelled()) break;
             if (!check.enabled()) {
                 continue;
             }

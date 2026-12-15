@@ -21,7 +21,7 @@ public final class BadPacketsC extends PacketCheck {
 
     @Override
     public int defaultMaxVl() {
-        return 3;
+        return 1;
     }
 
     @Override
@@ -36,7 +36,7 @@ public final class BadPacketsC extends PacketCheck {
             return null;
         }
         if (frame.intValue() == data.entityId()) {
-            return flagImmediate(data, tracker, "self target id=" + frame.intValue(), true, false);
+            return flagInstantKick(data, tracker, "self target id=" + frame.intValue());
         }
         return null;
     }

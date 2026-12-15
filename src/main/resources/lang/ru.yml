@@ -379,6 +379,9 @@ kickanim:
   wither: "Визер"
   random: "Случайная"
 checks-menu:
+  motion-disable: "Disable motion flags"
+  motion-enable: "Enable motion flags"
+  motion-hint: "<gray>Переключает флаги и коррекции движения для всех игроков."
   title: "Проверки"
   header: "<white>Проверки"
   registered: "<white>Зарегистрировано: <accent>%value%"

@@ -308,7 +308,9 @@ public final class PacketCheckPipeline implements Service, Listener {
                     samplePlayerTick(player, state);
                 }
             }
-            if (state.isSetbackLocked(now)) {
+            if (!plugin.config().motionFlagsEnabled()) {
+                state.clearLock();
+            } else if (state.isSetbackLocked(now)) {
                 setbacks.enforceActiveLock(player, state);
             }
         }
@@ -422,6 +424,21 @@ public final class PacketCheckPipeline implements Service, Listener {
         }
 
         if (frame.isMovement()) {
+            if (!plugin.config().motionFlagsEnabled()) {
+                state.clearLock();
+                state.resetVerticalSpike();
+                state.resetTimerBalance();
+                state.confirmSimulationDeviation(0);
+                if (safeToTrack(frame)) {
+                    // Combat checks still use the player's last position and rotation.
+                    World world = player.getWorld();
+                    state.updateMovement(frame, world, state.isInitialized() ? null : player.getLocation());
+                    if (frame.hasPosition()) {
+                        state.markValidWorld(world);
+                    }
+                }
+                return;
+            }
             if (badPacketsH != null && badPacketsH.enabled()) {
                 FlagContext preFlag = badPacketsH.checkPreMovement(player, data, state, frame, violations);
                 if (preFlag != null) {
@@ -548,6 +565,12 @@ public final class PacketCheckPipeline implements Service, Listener {
         return false;
     }
 
+    private static boolean safeToTrack(PacketFrame frame) {
+        return (!frame.hasPosition() || (Math.abs(frame.x()) <= 3.0E7
+                && Math.abs(frame.y()) <= 2.0E7 && Math.abs(frame.z()) <= 3.0E7))
+                && (!frame.hasRotation() || (Float.isFinite(frame.yaw()) && Float.isFinite(frame.pitch())));
+    }
+
     private PacketFrame decode(PacketType type, PacketContainer packet, long tick) {
         if (type == PacketType.Play.Client.POSITION) {
             double x = packet.getDoubles().read(0);
@@ -643,6 +666,7 @@ public final class PacketCheckPipeline implements Service, Listener {
 
     @EventHandler(priority = EventPriority.HIGHEST, ignoreCancelled = true)
     public void onPlayerMove(PlayerMoveEvent event) {
+        if (!plugin.config().motionFlagsEnabled()) return;
         Player player = event.getPlayer();
         if (player == null || !plugin.config().analysisEnabled() || !plugin.config().checksEnabled()
                 || plugin.bypass().isBypassed(player)) {
@@ -1140,7 +1164,8 @@ public final class PacketCheckPipeline implements Service, Listener {
 
     @EventHandler(priority = EventPriority.HIGHEST)
     public void onVehicleMove(VehicleMoveEvent event) {
-        if (!plugin.config().analysisEnabled() || !plugin.config().checksEnabled()) {
+        if (!plugin.config().motionFlagsEnabled() || !plugin.config().analysisEnabled()
+                || !plugin.config().checksEnabled()) {
             return;
         }
         Vehicle vehicle = event.getVehicle();

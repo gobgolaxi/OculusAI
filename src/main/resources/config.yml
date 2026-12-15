@@ -98,6 +98,7 @@ resource-pack:
   prompt: "<gray>Логотип OculusAI для скорборда"
 
 checks:
+  motion-flags: true
   enabled: true
   test-mode: true
   alert-cooldown-ms: 5000

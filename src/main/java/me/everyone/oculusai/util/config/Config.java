@@ -88,6 +88,7 @@ public final class Config implements Service {
     private boolean analysisEnabled = true;
     private boolean probabilityPercent = false;
     private boolean checksEnabled = true;
+    private volatile boolean motionFlagsEnabled = true;
     private boolean checkTestMode = true;
     private long checkAlertCooldownMs = 5000L;
     private int checkConfirmations = 2;
@@ -224,6 +225,7 @@ public final class Config implements Service {
         testServerModelRefreshSeconds = Math.max(5, config.getInt("test-server.model-refresh-seconds", 30));
 
         checksEnabled = config.getBoolean("checks.enabled", true);
+        motionFlagsEnabled = config.getBoolean("checks.motion-flags", true);
         checkTestMode = config.getBoolean("checks.test-mode", true);
         checkAlertCooldownMs = Math.max(0L, config.getLong("checks.alert-cooldown-ms", 5000L));
         checkConfirmations = Math.max(1, config.getInt("checks.confirmations", 2));
@@ -547,6 +549,10 @@ public final class Config implements Service {
 
     public boolean probabilityPercent() {
         return probabilityPercent;
+    }
+
+    public boolean motionFlagsEnabled() {
+        return motionFlagsEnabled;
     }
 
     public boolean checksEnabled() {

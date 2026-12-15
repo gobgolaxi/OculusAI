@@ -23,7 +23,7 @@ public final class SetbackController {
     }
 
     public void onFlag(Player player, CheckState state, FlagContext flag) {
-        if (player == null || !player.isOnline() || flag == null || !flag.setback()) {
+        if (!plugin.config().motionFlagsEnabled() || player == null || !player.isOnline() || flag == null || !flag.setback()) {
             return;
         }
         Location anchor = state.lastValidLocation();
@@ -38,7 +38,7 @@ public final class SetbackController {
     }
 
     public void enforceActiveLock(Player player, CheckState state) {
-        if (player == null || !player.isOnline()) {
+        if (!plugin.config().motionFlagsEnabled() || player == null || !player.isOnline()) {
             return;
         }
         long now = System.currentTimeMillis();
@@ -64,7 +64,8 @@ public final class SetbackController {
             target.setYaw(state.yaw());
             target.setPitch(state.pitch());
             plugin.platform().onEntity(player, () -> {
-                if (!player.isOnline() || !state.isSetbackLocked(System.currentTimeMillis())
+                if (!plugin.config().motionFlagsEnabled() || !player.isOnline()
+                        || !state.isSetbackLocked(System.currentTimeMillis())
                         || state.activeLockMode() != mode || state.isElytraTransition(System.nanoTime())) {
                     return;
                 }
@@ -87,7 +88,8 @@ public final class SetbackController {
             final double fallStep = nextFallDy;
 
             plugin.platform().onEntity(player, () -> {
-                if (!player.isOnline() || !state.isSetbackLocked(System.currentTimeMillis())
+                if (!plugin.config().motionFlagsEnabled() || !player.isOnline()
+                        || !state.isSetbackLocked(System.currentTimeMillis())
                         || state.activeLockMode() != mode || state.isElytraTransition(System.nanoTime())) {
                     return;
                 }

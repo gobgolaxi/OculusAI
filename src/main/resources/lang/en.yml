@@ -381,6 +381,9 @@ kickanim:
   wither: "Wither"
   random: "Random"
 checks-menu:
+  motion-disable: "Disable motion flags"
+  motion-enable: "Enable motion flags"
+  motion-hint: "<gray>Toggle movement flags and corrections for all players."
   title: "Checks"
   header: "<white>Checks"
   registered: "<white>Registered: <accent>%value%"

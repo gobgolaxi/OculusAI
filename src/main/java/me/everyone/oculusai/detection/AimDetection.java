@@ -113,7 +113,7 @@ public final class AimDetection implements Service {
             data.relaxAimBuffer(config.bufferLeak());
             return;
         }
-        List<RotationSample> samples = data.snapshotWindow(config.windowTicks());
+        List<RotationSample> samples = data.snapshotWindow(plugin.api().predictWindowTicks(config.windowTicks()));
         if (samples == null) {
             return;
         }

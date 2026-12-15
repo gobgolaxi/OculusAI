@@ -50,6 +50,7 @@ public final class ApiClient implements Service {
     private final AnalysisExclusions exclusions = new AnalysisExclusions();
     private volatile Set<Integer> serviceSchemas = Set.of();
     private volatile Boolean predictWantsTicks;
+    private volatile int predictWindowTicks;
     private volatile boolean crystalModel;
     private volatile boolean sentinelModel;
     private volatile boolean hitsModel;
@@ -142,6 +143,16 @@ public final class ApiClient implements Service {
 
     public boolean excluded(Player player) {
         return exclusions.matches(player);
+    }
+
+    public int predictWindowTicks(int fallback) {
+        int ticks = predictWindowTicks;
+        return ticks >= 3 && ticks <= 64 ? ticks : fallback;
+    }
+
+    private void updatePredictionWindow(JsonObject response) {
+        predictWindowTicks = response.has("predict_window_ticks")
+                ? response.get("predict_window_ticks").getAsInt() : 0;
     }
 
     public boolean predictWantsTicks() {
@@ -370,6 +381,7 @@ public final class ApiClient implements Service {
             } else {
                 serviceModel = choice.id();
             }
+            updatePredictionWindow(response);
             predictWantsTicks = response.get("predict_wants_ticks").getAsBoolean();
             plugin.mainThread().run(() -> plugin.testServer().refreshScoreboards());
             return true;
@@ -421,6 +433,7 @@ public final class ApiClient implements Service {
             }
             modelDemoted = response.has("model_demoted")
                     && response.get("model_demoted").getAsBoolean();
+            updatePredictionWindow(response);
             predictWantsTicks = response.has("predict_wants_ticks")
                     && response.get("predict_wants_ticks").getAsBoolean();
             crystalModel = response.has("crystal_model")

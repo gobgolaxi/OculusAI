@@ -117,7 +117,13 @@ public final class AimDetection implements Service {
         if (samples == null) {
             return;
         }
-        boolean unstable = AimTiming.unstable(samples);
+        AimTiming timing = AimTiming.inspect(samples);
+        // A short hitch at the hit spoils only this observation. Do not feed it into
+        // recurrent state, reset previous evidence or restart warmup for minor jitter.
+        if (timing.diagnosticOnly() && !timing.severe()) {
+            return;
+        }
+        boolean unstable = timing.severe();
         data.setAimTimingUnstable(unstable);
         if (unstable) {
             data.relaxAimBuffer(config.bufferLeak());
@@ -171,8 +177,9 @@ public final class AimDetection implements Service {
             if (!player.isOnline() || !data.recording()) {
                 return;
             }
-            boolean unstable = AimTiming.unstable(samples);
-            AimWindow window = AimWindow.collect(data, config, samples, unstable);
+            // Keep labelled examples even when their timing makes them unsuitable for a verdict.
+            boolean diagnostic = AimTiming.inspect(samples).diagnosticOnly();
+            AimWindow window = AimWindow.collect(data, config, samples, diagnostic);
             if (window != null) {
                 window.record(data);
             }

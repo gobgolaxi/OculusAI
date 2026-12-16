@@ -3,6 +3,9 @@ package me.everyone.oculusai.util.network;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
 import java.util.List;
+import me.everyone.oculusai.detection.AimTiming;
+import me.everyone.oculusai.detection.FeatureSchemas;
+import me.everyone.oculusai.detection.RotationWindowCodec;
 
 final class CapturePayload {
 
@@ -54,10 +57,33 @@ final class CapturePayload {
             JsonArray channels = new JsonArray();
             batch.tickChannels().forEach(channels::add);
             body.add("tick_channels", channels);
+            if (FeatureSchemas.known(batch.featureVersion())
+                    && RotationWindowCodec.CHANNELS.equals(batch.tickChannels())) {
+                addTiming(body, ticks);
+            }
         }
 
         body.addProperty("capture_id", batch.captureId().toString());
         return body;
+    }
+
+    // Optional side data: preserve the trained column order and all 16 raw tick channels.
+    private static void addTiming(JsonObject body, List<double[]> ticks) {
+        JsonArray timing = new JsonArray();
+        for (double[] flat : ticks) {
+            AimTiming profile = AimTiming.fromTicks(flat);
+            if (profile == null) {
+                return; // A legacy/incomplete batch must never acquire misaligned labels.
+            }
+            JsonObject row = new JsonObject();
+            row.addProperty("max_gap_ms", profile.maxGapMs());
+            row.addProperty("stalls", profile.stalls());
+            row.addProperty("catchups", profile.catchups());
+            row.addProperty("near_attack", profile.nearAttack());
+            row.addProperty("diagnostic_only", profile.diagnosticOnly());
+            timing.add(row);
+        }
+        body.add("aim_timing", timing);
     }
 
     private static JsonArray column(List<double[]> context, int index) {

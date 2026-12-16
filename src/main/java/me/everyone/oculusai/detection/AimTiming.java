@@ -1,29 +1,74 @@
 package me.everyone.oculusai.detection;
 
 import java.util.List;
+import java.util.function.IntPredicate;
+import java.util.function.IntToLongFunction;
 
-final class AimTiming {
+/** Arrival timing, not a ping estimate or a judgement about the player. */
+public record AimTiming(long maxGapMs, int stalls, int catchups, boolean nearAttack, boolean severe) {
     static final long STALE_MS = 400L;
-    private static final long LONG_GAP_MS = 350L;
-    private static final long BURST_GAP_MS = 200L;
+    private static final long STALL_MS = 240L;
+    private static final long CATCHUP_MS = 140L;
     private static final long BUNCHED_MS = 10L;
 
-    private AimTiming() {}
-
     static boolean unstable(List<RotationSample> window) {
-        for (int i = 1; i < window.size(); i++) {
-            long gap = window.get(i).sinceLastMs();
-            if (gap >= LONG_GAP_MS) {
-                return true;
+        return inspect(window).disturbed();
+    }
+
+    static AimTiming inspect(List<RotationSample> window) {
+        return inspect(window.size(), i -> window.get(i).sinceLastMs(), i -> window.get(i).attacked());
+    }
+
+    /** The same classification for local files and restored uploads, including older captures. */
+    public static AimTiming fromTicks(double[] flat) {
+        int stride = RotationWindowCodec.CHANNELS.size();
+        int elapsed = RotationWindowCodec.CHANNELS.indexOf("since_last_ms");
+        int attack = RotationWindowCodec.CHANNELS.indexOf("attacked");
+        if (flat.length < stride * 2 || flat.length % stride != 0) {
+            return null;
+        }
+        return inspect(flat.length / stride, i -> (long) flat[i * stride + elapsed],
+                i -> flat[i * stride + attack] > 0.5D);
+    }
+
+    private static AimTiming inspect(int size, IntToLongFunction gapAt, IntPredicate attackAt) {
+        long maxGap = 0L;
+        int stalls = 0;
+        int catchups = 0;
+        boolean nearAttack = false;
+        boolean severe = false;
+        // The first interval began outside this window; don't carry a hitch into a fresh fight.
+        for (int i = 1; i < size; i++) {
+            long gap = gapAt.applyAsLong(i);
+            maxGap = Math.max(maxGap, gap);
+            if (gap < CATCHUP_MS) {
+                continue;
             }
-            if (gap >= BURST_GAP_MS) {
-                for (int j = i + 1; j <= i + 2 && j < window.size(); j++) {
-                    if (window.get(j).sinceLastMs() <= BUNCHED_MS) {
-                        return true;
-                    }
-                }
+            boolean catchup = (i + 1 < size && gapAt.applyAsLong(i + 1) <= BUNCHED_MS)
+                    || (i + 2 < size && gapAt.applyAsLong(i + 2) <= BUNCHED_MS);
+            if (!catchup && gap < STALL_MS) {
+                continue;
+            }
+            if (gap >= STALL_MS) {
+                stalls++;
+            }
+            if (catchup) {
+                catchups++;
+            }
+            // Only the original severe timing failures should restart the model warmup.
+            severe |= gap >= 350L || (gap >= 200L && catchup);
+            for (int k = Math.max(0, i - 2); k <= i + 2 && k < size; k++) {
+                nearAttack |= attackAt.test(k);
             }
         }
-        return false;
+        return new AimTiming(maxGap, stalls, catchups, nearAttack, severe);
+    }
+
+    boolean disturbed() {
+        return stalls > 0 || catchups > 0;
+    }
+
+    public boolean diagnosticOnly() {
+        return severe || nearAttack;
     }
 }

@@ -23,8 +23,8 @@ final class AimVerdict {
         }
         double probability = prediction.probability();
         if (unstable) {
-            data.rawProbability(probability);
-            data.observeAimProbability(probability, prediction.modelId());
+            // Focused diagnostics are not evidence. In particular, do not overwrite
+            // the last trustworthy probability consumed by mitigation and history.
             if (plugin.mod() != null) {
                 plugin.mod().notifyFocusedAim(data, probability, true);
             }

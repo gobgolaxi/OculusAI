@@ -6,6 +6,7 @@ import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
+import me.everyone.oculusai.detection.RotationWindowCodec;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -33,6 +34,7 @@ class CapturePayloadTest {
         assertTrue(buffers.get(0).isJsonNull());
         assertEquals(7.5, buffers.get(1).getAsDouble(), 1e-9);
         assertEquals("[[-1.0],[2.0]]", payload.getAsJsonArray("ticks").toString());
+        assertFalse(payload.has("aim_timing"));
         assertEquals("[\"aim_error\"]", payload.getAsJsonArray("tick_channels").toString());
     }
 
@@ -86,6 +88,40 @@ class CapturePayloadTest {
         try (var files = Files.list(path.getParent())) {
             assertEquals(1, files.count());
         }
+    }
+
+    @Test
+    void timingStaysAlignedAcrossBothSchemasWithoutRelabellingOrChangingTickWidth() {
+        for (int schema : List.of(6, 7)) {
+            var batch = new UploadQueue.Batch("cheater", "player", "uuid", List.of("scale"),
+                    List.of(new double[]{1.0}, new double[]{2.0}), true, "plugin", null, List.of(),
+                    schema, List.of(timed(50, 50), timed(241, 5)), RotationWindowCodec.CHANNELS);
+            JsonObject payload = CapturePayload.encode(batch);
+            assertEquals("cheater", payload.get("label").getAsString());
+            assertEquals(16, payload.getAsJsonArray("tick_channels").size());
+            assertEquals(48, payload.getAsJsonArray("ticks").get(0).getAsJsonArray().size());
+            assertEquals(1, payload.getAsJsonArray("feature_names").size());
+            var timing = payload.getAsJsonArray("aim_timing");
+            assertEquals(2, timing.size());
+            var clean = timing.get(0).getAsJsonObject();
+            assertEquals(50, clean.get("max_gap_ms").getAsInt());
+            assertFalse(clean.get("diagnostic_only").getAsBoolean());
+            var lag = timing.get(1).getAsJsonObject();
+            assertEquals(241, lag.get("max_gap_ms").getAsInt());
+            assertEquals(1, lag.get("stalls").getAsInt());
+            assertEquals(1, lag.get("catchups").getAsInt());
+            assertTrue(lag.get("near_attack").getAsBoolean());
+            assertTrue(lag.get("diagnostic_only").getAsBoolean());
+        }
+    }
+
+    private double[] timed(int gap, int following) {
+        double[] flat = new double[16 * 3];
+        flat[15] = 1000;
+        flat[16 + 15] = gap;
+        flat[32 + 15] = following;
+        flat[32 + 2] = 1;
+        return flat;
     }
 
     private UploadQueue.Batch batch(List<double[]> context, List<double[]> ticks) {

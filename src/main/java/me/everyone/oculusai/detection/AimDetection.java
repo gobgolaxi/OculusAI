@@ -109,18 +109,21 @@ public final class AimDetection implements Service {
         }
         boolean stale = data.aimSamplesStale(AimTiming.STALE_MS);
         if (stale) {
+            data.noteAimStage("stale rotation samples");
             data.setAimTimingUnstable(true);
             data.relaxAimBuffer(config.bufferLeak());
             return;
         }
         List<RotationSample> samples = data.snapshotWindow(plugin.api().predictWindowTicks(config.windowTicks()));
         if (samples == null) {
+            data.noteAimStage("not enough rotation samples");
             return;
         }
         AimTiming timing = AimTiming.inspect(samples);
         // A short hitch at the hit spoils only this observation. Do not feed it into
         // recurrent state, reset previous evidence or restart warmup for minor jitter.
         if (timing.diagnosticOnly() && !timing.severe()) {
+            data.noteAimStage("lag near a hit");
             return;
         }
         boolean unstable = timing.severe();
@@ -137,6 +140,8 @@ public final class AimDetection implements Service {
             AimWindow window = AimWindow.collect(data, config, samples, unstable);
             if (window != null) {
                 predict(data, window, combatId, unstable);
+            } else {
+                data.noteAimStage("window rejected: attacks, movement of aim, or features");
             }
         });
     }
@@ -190,11 +195,16 @@ public final class AimDetection implements Service {
         int epoch = data.recordedEpoch();
         int row = -1;
         UUID playerId = data.uuid();
-        if (!plugin.api().reachable() || inFlight.putIfAbsent(playerId, Boolean.TRUE) != null) {
+        if (!plugin.api().reachable()) {
+            data.noteAimStage("API is not ready");
+            return;
+        }
+        if (inFlight.putIfAbsent(playerId, Boolean.TRUE) != null) {
             return;
         }
 
         try {
+            data.noteAimStage("request sent");
             boolean wantsTicks = plugin.api().predictWantsTicks() || plugin.testServer().devWantsTicks(playerId);
             plugin.api().predict(playerId, combatId, window.features(),
                     wantsTicks ? window.ticks() : null, wantsTicks ? RotationWindowCodec.CHANNELS.size() : 0)
@@ -202,18 +212,23 @@ public final class AimDetection implements Service {
                     .orTimeout(Math.max(3000L, plugin.config().apiTimeoutMs() + 1000L), TimeUnit.MILLISECONDS)
                     .thenAccept(prediction -> {
                         if (prediction != null && !Double.isNaN(prediction.probability())) {
+                            data.noteAimStage("prediction received");
                             plugin.platform().onEntity(data.player(),
                                     () -> verdict.apply(data, combatId, prediction, window.scale(), epoch, row, unstable));
+                        } else {
+                            data.noteAimStage("prediction unavailable");
                         }
                     })
                     .whenComplete((ignored, failure) -> {
                         inFlight.remove(playerId);
                         if (failure != null) {
+                            data.noteAimStage("request timed out or failed");
                             plugin.getLogger().log(java.util.logging.Level.WARNING,
                                     "Aim request failed; the next combat window will be retried", failure);
                         }
                     });
         } catch (RuntimeException failure) {
+            data.noteAimStage("request could not start");
             inFlight.remove(playerId);
             plugin.getLogger().log(java.util.logging.Level.WARNING,
                     "Could not start aim request; the next combat window will be retried", failure);

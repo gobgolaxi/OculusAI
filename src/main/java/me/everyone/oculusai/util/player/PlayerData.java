@@ -61,6 +61,22 @@ public final class PlayerData {
     private volatile UUID aimDiagnosticId;
     private volatile String aimModelId = "";
     private volatile int windowsAnalysed;
+    public record AimDiagnostic(long at, String stage) {}
+    private volatile AimDiagnostic aimDiagnostic;
+
+    public void noteAimStage(String stage) {
+        aimDiagnostic = new AimDiagnostic(System.currentTimeMillis(), stage);
+    }
+
+    public AimDiagnostic aimDiagnostic() {
+        return aimDiagnostic;
+    }
+
+    public int aimSampleCount() {
+        synchronized (window) {
+            return window.size();
+        }
+    }
     private volatile int collectingTicks;
 
     private volatile boolean recording;

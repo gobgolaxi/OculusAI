@@ -9,6 +9,7 @@ import java.util.Map;
 import me.everyone.oculusai.OculusAI;
 import me.everyone.oculusai.command.SubCommand;
 import me.everyone.oculusai.command.sub.AboutCommand;
+import me.everyone.oculusai.command.sub.DiagnoseCommand;
 import me.everyone.oculusai.command.sub.BypassCommand;
 import me.everyone.oculusai.command.sub.ConnectCommand;
 import me.everyone.oculusai.command.sub.MlCommand;
@@ -49,6 +50,7 @@ public final class Commands implements Service, CommandExecutor, TabCompleter {
         subCommands.add(new MenuCommand(plugin));
         subCommands.add(new HelpCommand(plugin, this));
         subCommands.add(new AboutCommand(plugin));
+        subCommands.add(new DiagnoseCommand(plugin));
         subCommands.add(new HistoryCommand(plugin));
         subCommands.add(new ProbCommand(plugin));
         subCommands.add(new VerboseCommand(plugin));

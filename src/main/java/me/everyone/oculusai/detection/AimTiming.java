@@ -6,7 +6,7 @@ import java.util.function.IntToLongFunction;
 
 /** Arrival timing, not a ping estimate or a judgement about the player. */
 public record AimTiming(long maxGapMs, int stalls, int catchups, boolean nearAttack, boolean severe) {
-    static final long STALE_MS = 400L;
+    public static final long STALE_MS = 400L;
     private static final long STALL_MS = 240L;
     private static final long CATCHUP_MS = 140L;
     private static final long BUNCHED_MS = 10L;

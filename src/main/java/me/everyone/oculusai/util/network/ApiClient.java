@@ -51,6 +51,11 @@ public final class ApiClient implements Service {
     private volatile Set<Integer> serviceSchemas = Set.of();
     private volatile Boolean predictWantsTicks;
     private volatile int predictWindowTicks;
+    private volatile int lastAimHttpStatus;
+
+    public int lastAimHttpStatus() {
+        return lastAimHttpStatus;
+    }
     private volatile boolean crystalModel;
     private volatile boolean sentinelModel;
     private volatile boolean hitsModel;
@@ -709,6 +714,9 @@ public final class ApiClient implements Service {
                 .orTimeout(request.timeout().orElse(Duration.ofMillis(plugin.config().apiTimeoutMs())).toMillis()
                         + 1000L, TimeUnit.MILLISECONDS)
                 .thenApply(response -> {
+                    if (inference) {
+                        lastAimHttpStatus = response.statusCode();
+                    }
                     if (inference && !legacyReadiness && response.statusCode() >= 500) {
                         recordInferenceAvailability(false);
                     }

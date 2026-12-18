@@ -97,7 +97,7 @@ public final class PlayerListener implements Listener {
         cleanup(event.getPlayer(), false);
     }
 
-    @EventHandler(priority = EventPriority.MONITOR)
+    @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
     public void onKick(PlayerKickEvent event) {
         cleanup(event.getPlayer(), true);
     }

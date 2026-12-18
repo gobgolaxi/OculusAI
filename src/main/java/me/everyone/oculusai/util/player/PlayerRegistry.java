@@ -1,6 +1,7 @@
 package me.everyone.oculusai.util.player;
 
 import me.everyone.oculusai.util.core.Service;
+import me.everyone.oculusai.util.core.TickLoop;
 import java.util.Collection;
 import java.util.Collections;
 import java.util.Map;
@@ -14,6 +15,7 @@ import org.bukkit.entity.Player;
 public final class PlayerRegistry implements Service {
 
     private final OculusAI plugin;
+    private volatile TickLoop.Handle onlineSync;
     private final Map<UUID, PlayerData> players = new ConcurrentHashMap<>();
 
     private final Collection<PlayerData> view = Collections.unmodifiableCollection(players.values());
@@ -25,13 +27,35 @@ public final class PlayerRegistry implements Service {
     @Override
     public void enable() {
         plugin.getServer().getPluginManager().registerEvents(new PlayerListener(plugin), plugin);
+        onlineSync = plugin.ticks().every(1L, 20L, this::reconcileOnlinePlayers);
+    }
+
+    private void reconcileOnlinePlayers() {
         for (Player player : plugin.getServer().getOnlinePlayers()) {
-            add(player);
+            PlayerData data = get(player);
+            if (data != null && data.player() == player) {
+                continue;
+            }
+            plugin.platform().onEntity(player, () -> {
+                if (onlineSync == null || !player.isOnline()) {
+                    return;
+                }
+                PlayerData current = get(player);
+                if (current == null || current.player() != player) {
+                    add(player);
+                    plugin.tracker().follow(player);
+                    plugin.replays().follow(player);
+                }
+            });
         }
     }
 
     @Override
     public void disable() {
+        if (onlineSync != null) {
+            onlineSync.cancel();
+            onlineSync = null;
+        }
         players.clear();
     }
 
@@ -66,8 +90,20 @@ public final class PlayerRegistry implements Service {
     }
 
     public PlayerData byName(String name) {
-        Player player = plugin.getServer().getPlayerExact(name);
-        return player == null ? null : get(player);
+        String nickname = name.startsWith("@") ? name.substring(1) : name;
+        Player player = plugin.getServer().getPlayerExact(nickname);
+        if (player == null) {
+            for (Player online : plugin.getServer().getOnlinePlayers()) {
+                if (online.getName().equalsIgnoreCase(nickname)) {
+                    player = online;
+                    break;
+                }
+            }
+        }
+        if (player == null || !player.isOnline()) {
+            return null;
+        }
+        return get(player);
     }
 
     public Collection<PlayerData> all() {

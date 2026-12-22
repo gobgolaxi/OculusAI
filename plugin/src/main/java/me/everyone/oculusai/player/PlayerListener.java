@@ -132,9 +132,6 @@ public final class PlayerListener implements Listener {
         plugin.punishments().forget(player.getUniqueId());
         plugin.checks().forget(player.getUniqueId());
         plugin.mitigation().forget(player.getUniqueId());
-        if (plugin.sentinel() != null) {
-            plugin.sentinel().forget(player.getUniqueId());
-        }
         if (leaving != null) {
             leaving.resetBuffer();
         }

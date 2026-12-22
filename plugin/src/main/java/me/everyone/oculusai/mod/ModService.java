@@ -399,16 +399,11 @@ public final class ModService implements Service, Listener {
         String pct = String.format("%.1f%%", Math.max(0.0D, Math.min(1.0D, probability)) * 100.0D);
         String buf = String.format("%.1f/%.0f", data.buffer(), Math.max(1.0D, plugin.config().bufferMax()));
         String tag = unstable ? " <gray>(unstable)" : "";
-        var sentinel = data.sentinelVerdict();
-        String sentStr = sentinel != null
-                ? String.format(" <dark_gray>| <gray>Sentinel: <light_purple>%s %.0f%%",
-                        sentinel.label(), sentinel.probability() * 100.0D)
-                : "";
         var msg = plugin.config().prefix() + Msg.parse(
                 "<dark_gray>[<light_purple>SEL<dark_gray>] <white>" + data.name()
                         + " <dark_gray>┃ <gray>Aim: <accent>" + pct
                         + " <dark_gray>| <gray>Buf: <yellow>" + buf
-                        + sentStr + tag);
+                        + tag);
         for (UUID watcherId : new HashSet<>(watchers)) {
             Player watcher = Bukkit.getPlayer(watcherId);
             if (watcher == null || !watcher.isOnline()) {
@@ -445,9 +440,7 @@ public final class ModService implements Service, Listener {
     public double suspicionRank(PlayerData data) {
         double buf = data.buffer();
         double prob = data.windowsAnalysed() > 0 ? data.displayProbability(!plugin.detection().mathEnabled()) : 0.0;
-        var sentinel = data.sentinelVerdict();
-        double sentProb = sentinel != null ? sentinel.probability() : 0.0;
-        return buf * 10.0 + sentProb * 50.0 + prob * 20.0;
+        return buf * 10.0 + prob * 20.0;
     }
 
     public void startSpec(Player mod, Player target) {
@@ -585,8 +578,6 @@ public final class ModService implements Service, Listener {
         double prob = (data != null && data.windowsAnalysed() > 0)
                 ? data.displayProbability(!plugin.detection().mathEnabled())
                 : 0.0;
-        var sentinel = data != null ? data.sentinelVerdict() : null;
-        String sentLabel = sentinel != null ? sentinel.label() : "—";
         int ping = 0;
         try {
             ping = target.getPing();
@@ -598,8 +589,8 @@ public final class ModService implements Service, Listener {
                 ? String.format("%.0f%%", prob * 100.0)
                 : "—";
         String title = String.format(
-                "%s§f%s §8| §7Score: §b%s §8| §7Buf: §e%.1f/%.0f §8| §7Sentinel: §d%s §8| §7Ping: §f%dms",
-                focusTag, target.getName(), probStr, buf, maxBuf, sentLabel, ping
+                "%s§f%s §8| §7Score: §b%s §8| §7Buf: §e%.1f/%.0f §8| §7Ping: §f%dms",
+                focusTag, target.getName(), probStr, buf, maxBuf, ping
         );
         session.bossBar.setTitle(title);
         session.bossBar.setProgress(Math.max(0.0, Math.min(1.0, buf / maxBuf)));

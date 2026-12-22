@@ -66,8 +66,6 @@ public final class OculusAI extends JavaPlugin {
     private AimDetection detection;
     private me.everyone.oculusai.detection.crystal.Crystals crystals;
     private me.everyone.oculusai.storage.CrystalDataset crystalData;
-    private me.everyone.oculusai.detection.sentinel.SentinelTracker sentinel;
-    private me.everyone.oculusai.storage.SentinelDataset sentinelData;
     private me.everyone.oculusai.storage.ModNotesStore modNotes;
     private me.everyone.oculusai.mod.ModService mod;
     private PacketBridge packets;
@@ -165,8 +163,6 @@ public final class OculusAI extends JavaPlugin {
         crystals = register(new me.everyone.oculusai.detection.crystal.Crystals(this));
         crystalData = register(new me.everyone.oculusai.storage.CrystalDataset(this));
         register(new me.everyone.oculusai.detection.crystal.CrystalDetection(this));
-        sentinel = register(new me.everyone.oculusai.detection.sentinel.SentinelTracker(this));
-        sentinelData = register(new me.everyone.oculusai.storage.SentinelDataset(this));
         modNotes = register(new me.everyone.oculusai.storage.ModNotesStore(this));
         mod = register(new me.everyone.oculusai.mod.ModService(this));
         ui = register(new Ui(this));
@@ -358,7 +354,7 @@ public final class OculusAI extends JavaPlugin {
     }
 
     public void openErrorLogs(org.bukkit.entity.Player player) {
-        new LogsMenu(this, player, errorLogs.snapshot()).open();
+        new LogsMenu(this, player, errorLogs).open();
     }
 
     public Menus menus() {
@@ -393,13 +389,6 @@ public final class OculusAI extends JavaPlugin {
         return detection;
     }
 
-    public me.everyone.oculusai.detection.sentinel.SentinelTracker sentinel() {
-        return sentinel;
-    }
-
-    public me.everyone.oculusai.storage.SentinelDataset sentinelData() {
-        return sentinelData;
-    }
 
     public me.everyone.oculusai.storage.ModNotesStore modNotes() {
         return modNotes;

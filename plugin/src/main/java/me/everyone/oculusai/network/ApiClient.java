@@ -50,7 +50,6 @@ public final class ApiClient implements Service {
     private volatile Boolean predictWantsTicks;
     private volatile int predictWindowTicks;
     private volatile boolean crystalModel;
-    private volatile boolean sentinelModel;
     private volatile boolean hitsModel;
     private volatile String servicePlan = "";
     private volatile String serviceModel = "";
@@ -177,9 +176,6 @@ public final class ApiClient implements Service {
         return crystalModel;
     }
 
-    public boolean sentinelModel() {
-        return sentinelModel;
-    }
 
     public boolean hitsModel() {
         return hitsModel;
@@ -201,43 +197,6 @@ public final class ApiClient implements Service {
         });
     }
 
-    public CompletableFuture<me.everyone.oculusai.detection.sentinel.SentinelVerdict> predictSentinel(
-            UUID player, Map<String, Double> features) {
-        JsonObject body = new JsonObject();
-        JsonObject values = new JsonObject();
-        features.forEach(values::addProperty);
-        body.add("features", values);
-        if (player != null) {
-            body.addProperty("uuid", player.toString());
-        }
-        return postVoting("/predict/sentinel", body).thenApply(response -> {
-            if (response == null || !response.has("probability")) {
-                return null;
-            }
-            double prob = response.get("probability").getAsDouble();
-            String label = response.has("label") && !response.get("label").isJsonNull()
-                    ? response.get("label").getAsString() : "CLEAN";
-            String modelId = response.has("model_id") && !response.get("model_id").isJsonNull()
-                    ? response.get("model_id").getAsString() : "";
-            List<String> reasons = new ArrayList<>();
-            if (response.has("reasons") && response.get("reasons").isJsonArray()) {
-                response.getAsJsonArray("reasons").forEach(el -> {
-                    if (el.isJsonObject()) {
-                        JsonObject obj = el.getAsJsonObject();
-                        if (obj.has("label") && !obj.get("label").isJsonNull()) {
-                            reasons.add(obj.get("label").getAsString());
-                        } else if (obj.has("feature") && !obj.get("feature").isJsonNull()) {
-                            reasons.add(obj.get("feature").getAsString());
-                        }
-                    } else if (el.isJsonPrimitive()) {
-                        reasons.add(el.getAsString());
-                    }
-                });
-            }
-            return new me.everyone.oculusai.detection.sentinel.SentinelVerdict(
-                    prob, label, reasons, modelId, System.currentTimeMillis());
-        });
-    }
 
     public CompletableFuture<Double> predictCrystal(UUID player, Map<String, Double> features,
                                                     double[] ticks, int tickChannels) {
@@ -488,9 +447,6 @@ public final class ApiClient implements Service {
                     crystalModel = response.has("crystal_model")
                             && !response.get("crystal_model").isJsonNull()
                             && response.get("crystal_model").getAsBoolean();
-                    sentinelModel = response.has("sentinel_model")
-                            && !response.get("sentinel_model").isJsonNull()
-                            && response.get("sentinel_model").getAsBoolean();
                     hitsModel = response.has("hits_model")
                             && !response.get("hits_model").isJsonNull()
                             && response.get("hits_model").getAsBoolean();
@@ -934,7 +890,7 @@ public final class ApiClient implements Service {
         // Dynamic paths (link tokens, job/session IDs) must never reach the diagnostics menu.
         String path = request.uri().getPath();
         if (path == null) return "other";
-        for (String known : List.of("/predict/crystal", "/predict/sentinel", "/predict/hits", "/predict",
+        for (String known : List.of("/predict/crystal", "/predict/hits", "/predict",
                 "/ready", "/samples", "/plugin/settings", "/plugin/dataset-access", "/plugin/commands/claim")) {
             if (path.endsWith(known)) return known;
         }

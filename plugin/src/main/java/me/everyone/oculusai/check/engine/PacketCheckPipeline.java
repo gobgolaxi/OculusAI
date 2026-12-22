@@ -529,9 +529,6 @@ public final class PacketCheckPipeline implements Service, Listener {
         boolean testMode = flag.experimental() && plugin.config().checkTestMode();
         String detail = flag.detail() + " [VL " + flag.vl() + "/" + flag.maxVl() + "]";
         CheckResult result = flag.cancel() ? CheckResult.cancel(detail) : CheckResult.fail(detail);
-        if (plugin.sentinel() != null) {
-            plugin.sentinel().recordFlag(data.uuid(), flag.checkId(), flag.category().key(), flag.vl(), flag.buffer());
-        }
         plugin.alerts().raise(data, check, result, testMode,
                 !testMode && (flag.cancel() || flag.setback() || flag.instantKick()));
 
@@ -986,9 +983,6 @@ public final class PacketCheckPipeline implements Service, Listener {
         boolean testMode = flag.experimental() && plugin.config().checkTestMode();
         String detail = flag.detail() + " [VL " + flag.vl() + "/" + flag.maxVl() + "]";
         CheckResult result = flag.cancel() ? CheckResult.cancel(detail) : CheckResult.fail(detail);
-        if (plugin.sentinel() != null) {
-            plugin.sentinel().recordFlag(data.uuid(), flag.checkId(), flag.category().key(), flag.vl(), flag.buffer());
-        }
         plugin.alerts().raise(data, check, result, testMode,
                 !testMode && (flag.cancel() || flag.setback() || flag.instantKick()));
         if (!testMode && flag.instantKick()) {

@@ -43,9 +43,6 @@ final class AimVerdict {
         applyMonitorSplit(data, smoothed);
         // Cold-start confidence is not evidence until the warmup has completed.
         if (!data.observeAimWarmup(smoothed)) {
-            if (plugin.sentinel() != null) {
-                plugin.sentinel().recordAimProb(data.uuid(), probability);
-            }
             if (probability < plugin.config().suspicion()) {
                 data.recordScale(scale);
             }

@@ -116,16 +116,19 @@ public final class AimDetection implements Service {
         if (stale) {
             data.setAimTimingUnstable(true);
             data.relaxAimBuffer(config.bufferLeak());
+            markWaiting(data, "movement samples are stale");
             return;
         }
         List<RotationSample> samples = data.snapshotWindow(plugin.api().predictWindowTicks(config.windowTicks()));
         if (samples == null) {
+            markWaiting(data, "collecting movement samples");
             return;
         }
         AimTiming timing = AimTiming.inspect(samples);
         // A short hitch at the hit spoils only this observation. Do not feed it into
         // recurrent state, reset previous evidence or restart warmup for minor jitter.
         if (timing.diagnosticOnly() && !timing.severe()) {
+            markWaiting(data, "packet timing near hit");
             return;
         }
         boolean unstable = timing.severe();
@@ -147,10 +150,18 @@ public final class AimDetection implements Service {
         try {
             plugin.worker().execute(() -> {
                 try {
-                    if (!player.isOnline() || preparing.get(playerId) != preparation
-                            || TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - queuedAt) > AimTiming.STALE_MS) return;
+                    if (!player.isOnline() || preparing.get(playerId) != preparation) return;
+                    if (TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - queuedAt) > AimTiming.STALE_MS) {
+                        data.analysisFailure("analysis worker queue delayed");
+                        return;
+                    }
                     AimWindow window = AimWindow.collect(data, config, samples, unstable);
-                    if (window != null) predict(data, window, combatId, unstable);
+                    if (window == null) {
+                        markWaiting(data, "waiting for enough hits and aim movement");
+                    } else {
+                        if (unstable) markWaiting(data, "unstable packet timing");
+                        predict(data, window, combatId, unstable);
+                    }
                 } finally {
                     preparing.remove(playerId, preparation);
                 }
@@ -159,6 +170,10 @@ public final class AimDetection implements Service {
             preparing.remove(playerId, preparation);
             throw failure;
         }
+    }
+
+    private void markWaiting(PlayerData data, String reason) {
+        data.analysisWaiting(reason);
     }
 
     private void tickRecord() {
@@ -224,6 +239,7 @@ public final class AimDetection implements Service {
                     .thenAccept(prediction -> {
                         if (prediction != null && !Double.isNaN(prediction.probability())) {
                             data.analysisFailure(null);
+                            if (!unstable) data.analysisWaiting(null);
                             plugin.platform().onEntity(data.player(),
                                     () -> verdict.apply(data, combatId, prediction, window.scale(), epoch, row, unstable));
                         }

@@ -23,7 +23,6 @@ import me.everyone.oculusai.command.ml.ProbCommand;
 import me.everyone.oculusai.command.moderation.ProfileCommand;
 import me.everyone.oculusai.command.moderation.PunishCommand;
 import me.everyone.oculusai.command.general.ReloadCommand;
-import me.everyone.oculusai.command.sentinel.SentinelCommand;
 import me.everyone.oculusai.command.npc.TestWorldCommand;
 import me.everyone.oculusai.command.general.UpdateCommand;
 import me.everyone.oculusai.command.moderation.VerboseCommand;
@@ -64,7 +63,6 @@ public final class Commands implements Service, CommandExecutor, TabCompleter {
         subCommands.add(new MlCommand(plugin));
         subCommands.add(new BufferModeCommand(plugin));
         subCommands.add(new ModCommand(plugin));
-        subCommands.add(new SentinelCommand(plugin));
         subCommands.add(new NpcCommand(plugin));
         subCommands.add(new TestWorldCommand(plugin));
         subCommands.add(new ConnectCommand(plugin));

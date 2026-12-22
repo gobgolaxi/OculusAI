@@ -133,11 +133,6 @@ record AimWindow(Map<String, Double> features, double[] ticks, double scale) {
 
         double localScore = clamp01(Math.max(triggerScore, critScore) + 0.15D * Math.min(triggerScore, critScore));
 
-        var sentinel = data.sentinelVerdict();
-        if (sentinel != null && Double.isFinite(sentinel.probability())
-                && (System.currentTimeMillis() - sentinel.updatedAtMs()) <= 60_000L) {
-            localScore = Math.max(localScore, clamp01(sentinel.probability()));
-        }
         return localScore;
     }
 

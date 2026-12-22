@@ -76,7 +76,6 @@ public final class PlayerData {
             new me.everyone.oculusai.detection.crystal.CrystalTimeline();
     private final me.everyone.oculusai.check.engine.CheckState checkState =
             new me.everyone.oculusai.check.engine.CheckState();
-    private volatile me.everyone.oculusai.detection.sentinel.SentinelVerdict sentinelVerdict;
     private volatile double hitsProbability;
     private volatile double aimDisplayProbability = Double.NaN;
     private volatile double aimEvidence;
@@ -131,13 +130,7 @@ public final class PlayerData {
         return checkState;
     }
 
-    public me.everyone.oculusai.detection.sentinel.SentinelVerdict sentinelVerdict() {
-        return sentinelVerdict;
-    }
 
-    public void sentinelVerdict(me.everyone.oculusai.detection.sentinel.SentinelVerdict verdict) {
-        this.sentinelVerdict = verdict;
-    }
 
     public double hitsProbability() {
         return hitsProbability;
@@ -494,6 +487,17 @@ public final class PlayerData {
 
     private record AnalysisFailure(String reason, long at) {}
     private volatile AnalysisFailure analysisFailure;
+    private volatile AnalysisFailure analysisWaiting;
+
+    public void analysisWaiting(String reason) {
+        analysisWaiting = reason == null ? null : new AnalysisFailure(reason, System.currentTimeMillis());
+    }
+
+    public String analysisWaiting(long combatMs) {
+        AnalysisFailure waiting = analysisWaiting;
+        return waiting != null && inCombat(combatMs) && System.currentTimeMillis() - waiting.at() <= combatMs
+                ? waiting.reason() : null;
+    }
 
     public void analysisFailure(String reason) {
         analysisFailure = reason == null ? null : new AnalysisFailure(reason, System.currentTimeMillis());

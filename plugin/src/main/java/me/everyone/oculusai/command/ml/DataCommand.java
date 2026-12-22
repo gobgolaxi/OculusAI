@@ -195,7 +195,7 @@ public final class DataCommand extends SubCommand {
     private void usage(CommandSender sender) {
         reply(sender, "<accent>/ai ml data add cheater|legit &lt;player&gt;");
         reply(sender, "<accent>/ai ml data collect [both|old|new|auto] <gray>| <accent>stop <gray>| <accent>rem &lt;player&gt; <gray>| <accent>list");
-        reply(sender, "<accent>/ai ml datatype -|killaura|aimassist|triggerbot|sentinel|crystal");
+        reply(sender, "<accent>/ai ml datatype -|killaura|aimassist|triggerbot|crystal");
     }
 
     @Override

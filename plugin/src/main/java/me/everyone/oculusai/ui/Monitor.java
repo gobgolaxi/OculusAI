@@ -303,11 +303,6 @@ public final class Monitor implements Service {
 
     private double shownHitsProbability(PlayerData data) {
         double hits = data.hitsProbability();
-        var sentinel = data.sentinelVerdict();
-        if (sentinel != null && Double.isFinite(sentinel.probability())
-                && (System.currentTimeMillis() - sentinel.updatedAtMs()) <= 60_000L) {
-            hits = Double.isFinite(hits) ? Math.max(hits, sentinel.probability()) : sentinel.probability();
-        }
         return Double.isFinite(hits) ? hits : Double.NaN;
     }
 
@@ -342,7 +337,8 @@ public final class Monitor implements Service {
             for (PlayerData data : plugin.data().all()) {
                 if (session.crystal
                         ? (!Double.isNaN(data.crystal().probability()) || data.crystal().buffer() > 0.0D)
-                        : (data.windowsAnalysed() > 0 || data.buffer() > 0.0D || data.analysisFailure(plugin.config().combatMs()) != null)) {
+                        : (data.windowsAnalysed() > 0 || data.buffer() > 0.0D || data.analysisFailure(plugin.config().combatMs()) != null
+                                || data.analysisWaiting(plugin.config().combatMs()) != null)) {
                     rows.add(data);
                 }
             }
@@ -389,8 +385,14 @@ public final class Monitor implements Service {
 
     private String row(PlayerData data) {
         String failure = data.analysisFailure(plugin.config().combatMs());
-        return failure == null ? pvpRow(data)
-                : Msg.parse("<gray>@" + data.name() + " <red>analysis failed <gray>(" + failure + ")");
+        if (failure != null) {
+            return Msg.parse("<gray>@" + data.name() + " <red>analysis failed <gray>(" + failure + ")");
+        }
+        String waiting = data.analysisWaiting(plugin.config().combatMs());
+        if (waiting != null && !data.analysing(plugin.hudConfig().staleMs())) {
+            return Msg.parse("<gray>@" + data.name() + " <yellow>analysis waiting <gray>(" + waiting + ")");
+        }
+        return pvpRow(data);
     }
 
     private String crystalRow(PlayerData data) {

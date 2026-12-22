@@ -77,13 +77,10 @@ public final class ModCommand extends SubCommand {
                     ? Msg.probability(d.displayProbability(!plugin.detection().mathEnabled()))
                     : "—";
             String buf = Msg.round(d.buffer(), 1) + "/" + Msg.round(maxBuf, 0);
-            var sent = d.sentinelVerdict();
-            String sentTag = sent != null ? " <dark_gray>| <gray>Sentinel: <white>" + sent.label() : "";
             String selTag = plugin.mod().isFocused(d.uuid()) ? " <light_purple>[SEL]" : "";
             String line = "<gray>" + (i + 1) + ". <white><b>" + d.name() + "</b>" + selTag
                     + " <dark_gray>| <gray>Score: <accent>" + score
                     + " <dark_gray>| <gray>Buf: <yellow>" + buf
-                    + sentTag
                     + " <click:run_command:'/ai mod spec " + d.name() + "'><hover:show_text:'Наблюдать'><green>[Спек]</hover></click>"
                     + " <click:run_command:'/ai mod sel " + d.name() + "'><hover:show_text:'Выделить для точного наблюдения'><light_purple>[Выделить]</hover></click>"
                     + " <click:run_command:'/ai player " + d.name() + "'><hover:show_text:'Профиль'><aqua>[Профиль]</hover></click>";
@@ -179,7 +176,7 @@ public final class ModCommand extends SubCommand {
         boolean enabled = plugin.mod().toggleSelect(mod, target);
         if (enabled) {
             reply(sender, "<light_purple>[SEL] <white>Игрок <accent>" + target.getName()
-                    + " <white>выделен: свечение (Glow), точный замер мира каждый тик, частый анализ Aim/Sentinel и live-телеметрия.");
+                    + " <white>выделен: свечение (Glow), точный замер мира каждый тик, частый анализ Aim и live-телеметрия.");
         } else {
             reply(sender, "<white>Выделение с игрока <accent>" + target.getName() + "<white> снято.");
         }
@@ -308,8 +305,7 @@ public final class ModCommand extends SubCommand {
             double score = Double.isFinite(rawScore) ? rawScore : 0.0;
             double rawBuf = td != null ? td.buffer() : 0.0;
             double buf = Double.isFinite(rawBuf) ? rawBuf : 0.0;
-            String sent = (td != null && td.sentinelVerdict() != null) ? td.sentinelVerdict().label() : "";
-            plugin.modNotes().add(resolvedName, uuid, sender.getName(), text, score, buf, sent);
+            plugin.modNotes().add(resolvedName, uuid, sender.getName(), text, score, buf, "");
             reply(sender, "<white>Заметка для <accent>" + resolvedName + "<white> сохранена: <gray>" + text);
         } catch (RuntimeException failure) {
             plugin.getLogger().log(java.util.logging.Level.WARNING, "Failed to add mod note", failure);

@@ -5,7 +5,6 @@ import me.everyone.oculusai.check.ml.CombatCheck;
 import me.everyone.oculusai.check.ml.CrystalCheck;
 import me.everyone.oculusai.check.ml.CrystalPredictCheck;
 import me.everyone.oculusai.check.ml.PlayerCheck;
-import me.everyone.oculusai.check.ml.SentinelCheck;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
@@ -22,7 +21,6 @@ public final class Checks implements Service {
     private final List<PlayerCheck> playerChecks = new ArrayList<>();
     private CrystalCheck crystalCheck;
     private CrystalPredictCheck crystalPredictCheck;
-    private SentinelCheck sentinelCheck;
 
     public Checks(OculusAI plugin) {
         this.plugin = plugin;
@@ -46,7 +44,6 @@ public final class Checks implements Service {
         playerChecks.add(new AimCheck(plugin));
         crystalCheck = new CrystalCheck(plugin);
         crystalPredictCheck = new CrystalPredictCheck(plugin);
-        sentinelCheck = new SentinelCheck(plugin);
     }
 
     public List<Check> all() {
@@ -57,9 +54,6 @@ public final class Checks implements Service {
         }
         if (crystalPredictCheck != null) {
             result.add(crystalPredictCheck);
-        }
-        if (sentinelCheck != null) {
-            result.add(sentinelCheck);
         }
         if (plugin.packetChecks() != null) {
             result.addAll(plugin.packetChecks().checks());
@@ -162,22 +156,6 @@ public final class Checks implements Service {
         return plugin.alerts().raise(data, crystalCheck, result, test) == Alerts.Outcome.SENT && !test;
     }
 
-    public boolean onSentinelPrediction(PlayerData data) {
-        Player player = data.player();
-        if (sentinelCheck == null || !plugin.config().analysisEnabled() || !player.isOnline()
-                || plugin.bypass().isBypassed(player)) {
-            return false;
-        }
-        CheckResult result = test(sentinelCheck, data);
-        if (result == null || !result.failed()) {
-            if (result != null) {
-                plugin.alerts().reset(data.uuid(), sentinelCheck.id());
-            }
-            return false;
-        }
-        boolean test = sentinelCheck.testOnly() && plugin.config().checkTestMode();
-        return plugin.alerts().raise(data, sentinelCheck, result, test) == Alerts.Outcome.SENT && !test;
-    }
 
     public void onCrystalUnseenHit(PlayerData data) {
         Player player = data.player();

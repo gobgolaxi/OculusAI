@@ -81,17 +81,6 @@ public final class ProfileCommand extends SubCommand {
         sendRaw(sender, GRAY_GRAD + (ru ? "Промахи (оценка):" : "Misses (estimate):") + "</gradient> "
                 + (Double.isNaN(missRate) ? "<white>—" : accentOpen + Msg.probability(missRate) + "</gradient>"));
 
-        var sentinel = data.sentinelVerdict();
-        if (sentinel != null) {
-            String reasons = sentinel.topReasons().isEmpty()
-                    ? ""
-                    : " <dark_gray>[<white>" + sentinel.reasonsSummary() + "<dark_gray>]";
-            sendRaw(sender, GRAY_GRAD + "Sentinel:</gradient> "
-                    + accentOpen + sentinel.label() + "</gradient>"
-                    + " <white>(" + Msg.probability(sentinel.probability()) + ")" + reasons);
-        } else {
-            sendRaw(sender, GRAY_GRAD + "Sentinel:</gradient> <white>—");
-        }
         var modNotes = plugin.modNotes().forTarget(data.name(), 2);
         if (!modNotes.isEmpty()) {
             sendRaw(sender, GRAY_GRAD + (ru ? "Заметки модераторов:" : "Mod notes:") + "</gradient>");

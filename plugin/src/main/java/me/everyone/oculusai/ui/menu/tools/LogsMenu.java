@@ -54,16 +54,20 @@ public final class LogsMenu extends Menu {
             return List.copyOf(entries);
         }
 
+        public synchronized void clear() {
+            entries.clear();
+        }
+
         @Override public void flush() {}
         @Override public void close() {}
     }
 
-    private final List<List<String>> entries;
+    private final Buffer buffer;
     private int page;
 
-    public LogsMenu(OculusAI plugin, Player viewer, List<List<String>> entries) {
+    public LogsMenu(OculusAI plugin, Player viewer, Buffer buffer) {
         super(plugin, viewer);
-        this.entries = entries;
+        this.buffer = buffer;
     }
 
     @Override protected String title() { return plugin.theme().title("Logs"); }
@@ -73,11 +77,20 @@ public final class LogsMenu extends Menu {
     @Override
     protected void build() {
         int[] slots = grid();
+        List<List<String>> entries = buffer.snapshot();
+        page = Math.min(page, Math.max(0, (entries.size() - 1) / slots.length));
         int start = page * slots.length;
         if (entries.isEmpty()) {
             set(22, item(Material.PAPER, ChatColor.GREEN + "No recorded diagnostics", List.of()));
             return;
         }
+        button(40, item(Material.BARRIER, ChatColor.RED + "Clear Logs",
+                List.of(ChatColor.GRAY + "Clear the shared diagnostic history")), () -> {
+            if (!viewer.hasPermission("oculusai.logs")) return;
+            buffer.clear();
+            page = 0;
+            refresh();
+        });
         for (int i = 0; i < slots.length && start + i < entries.size(); i++) {
             set(slots[i], item(Material.PAPER, ChatColor.YELLOW + "Plugin diagnostic", entries.get(start + i)));
         }

@@ -8,7 +8,7 @@
     </a>
     <img src="https://img.shields.io/badge/Minecraft-1.16.5%20%E2%80%94%2026.3-2ea043?style=for-the-badge&logo=minecraft&logoColor=white" alt="Minecraft 1.16.5 - 26.3" />
     <img src="https://img.shields.io/badge/Platform-Paper%20%7C%20Folia-38bdf8?style=for-the-badge" alt="Paper and Folia" />
-    <img src="https://img.shields.io/badge/ProtocolLib-Embedded-a855f7?style=for-the-badge" alt="ProtocolLib Embedded" />
+    <img src="https://img.shields.io/badge/OculusPacketAPI-Embedded-a855f7?style=for-the-badge" alt="OculusPacketAPI Embedded" />
   </p>
 
   <p>
@@ -78,3 +78,12 @@
 -  **Бенчмарки моделей:** [oculusai.space/benchmarks](https://oculusai.space/benchmarks)
 -  **Статус сервиса:** [oculusai.space/stats](https://oculusai.space/stats)
 -  **Документация:** [oculusai.space/guide](https://oculusai.space/guide)
+
+
+## Сборка исходников
+
+Плагин находится в `plugin/`, встроенный OculusPacketAPI — в `packetapi/`.
+Из `plugin/`: `./gradlew shadowJar -PmcVersion=1.21.11`
+(также поддержаны `1.16.5` и `26.2`). Java 21.
+
+Диагностика стабильности и ограничения тестов: [STABILITY_ANALYSIS.md](plugin/STABILITY_ANALYSIS.md).

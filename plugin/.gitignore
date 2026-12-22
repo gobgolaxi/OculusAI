@@ -1,0 +1,17 @@
+# Build output, local Gradle state and game server runtime.
+build/
+.gradle/
+.idea/
+run/
+*.iml
+*.log
+
+# The optional offline vendor copy is never committed.
+/vendor/ProtocolLib.jar
+
+# Local binary artifacts and data folders.
+*.rar
+*.zip
+bin/
+libs/
+data/

@@ -342,7 +342,7 @@ public final class Monitor implements Service {
             for (PlayerData data : plugin.data().all()) {
                 if (session.crystal
                         ? (!Double.isNaN(data.crystal().probability()) || data.crystal().buffer() > 0.0D)
-                        : (data.windowsAnalysed() > 0 || data.buffer() > 0.0D)) {
+                        : (data.windowsAnalysed() > 0 || data.buffer() > 0.0D || data.analysisFailure(plugin.config().combatMs()) != null)) {
                     rows.add(data);
                 }
             }
@@ -388,7 +388,9 @@ public final class Monitor implements Service {
     }
 
     private String row(PlayerData data) {
-        return pvpRow(data);
+        String failure = data.analysisFailure(plugin.config().combatMs());
+        return failure == null ? pvpRow(data)
+                : Msg.parse("<gray>@" + data.name() + " <red>analysis failed <gray>(" + failure + ")");
     }
 
     private String crystalRow(PlayerData data) {

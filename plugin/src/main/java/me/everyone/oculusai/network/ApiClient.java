@@ -71,8 +71,10 @@ public final class ApiClient implements Service {
     private final Map<String, Long> diagnosticTimes = new java.util.concurrent.ConcurrentHashMap<>();
     private final AtomicLong failures = new AtomicLong();
     private final AtomicLong timeouts = new AtomicLong();
-    private final AtomicLong rateLimitedUntilMs = new AtomicLong();
-    private final AtomicLong rateLimitSkips = new AtomicLong();
+    private record PredictionCooldown(AtomicLong until, AtomicLong skips) {
+        PredictionCooldown() { this(new AtomicLong(), new AtomicLong()); }
+    }
+    private final Map<String, PredictionCooldown> predictionCooldowns = new java.util.concurrent.ConcurrentHashMap<>();
 
     public ApiClient(OculusAI plugin) {
         this.plugin = plugin;
@@ -107,14 +109,14 @@ public final class ApiClient implements Service {
 
     @Override
     public void reload() {
-        rateLimitedUntilMs.set(0L);
+        predictionCooldowns.clear();
         refreshSettings();
     }
 
     public record Prediction(double probability, String modelId) {}
 
     public CompletableFuture<Prediction> predict(UUID player, UUID combatId, Map<String, Double> features,
-                                                 double[] ticks, int tickChannels) {
+                                                 double[] ticks, int tickChannels, java.util.function.Consumer<String> failureReason) {
         JsonObject body = new JsonObject();
         JsonObject values = new JsonObject();
         features.forEach(values::addProperty);
@@ -142,7 +144,7 @@ public final class ApiClient implements Service {
         if (!arenaSession.isEmpty() && endpoint.equals(plugin.config().arenaUrl())) {
             request.header("X-OculusAI-Arena-Session", arenaSession);
         }
-        return send(request.build(), true).thenApply(response -> {
+        return send(request.build(), true, failureReason).thenApply(response -> {
             if (response == null || !response.has("probability")) {
                 return null;
             }
@@ -784,30 +786,40 @@ public final class ApiClient implements Service {
     }
 
     private CompletableFuture<JsonObject> send(HttpRequest request, boolean votes) {
-        final boolean predictPath = route(request).startsWith("/predict");
+        return send(request, votes, ignored -> {});
+    }
+
+    private CompletableFuture<JsonObject> send(HttpRequest request, boolean votes,
+                                               java.util.function.Consumer<String> failureReason) {
+        final String requestRoute = route(request);
+        final boolean predictPath = requestRoute.startsWith("/predict");
+        final PredictionCooldown cooldownState = predictPath
+                ? predictionCooldowns.computeIfAbsent(requestRoute, ignored -> new PredictionCooldown()) : null;
         final boolean inference = votes && predictPath;
         if (predictPath) {
-            long until = rateLimitedUntilMs.get();
+            long until = cooldownState.until().get();
             if (System.currentTimeMillis() < until) {
-                rateLimitSkips.incrementAndGet();
+                cooldownState.skips().incrementAndGet();
+                failureReason.accept("HTTP 429 cooldown, " + (until - System.currentTimeMillis()) + " ms left");
                 return CompletableFuture.completedFuture(null);
             }
-            if (until != 0L && rateLimitedUntilMs.compareAndSet(until, 0L)) {
-                diagnostic("cooldown-ended", "API prediction cooldown ended; skipped windows="
-                        + rateLimitSkips.getAndSet(0L), true);
+            if (until != 0L && cooldownState.until().compareAndSet(until, 0L)) {
+                diagnostic("cooldown-ended", "API " + requestRoute + "; cooldown ended; skipped windows="
+                        + cooldownState.skips().getAndSet(0L), true);
             }
         }
         long started = System.nanoTime();
         return HttpTransport.send(client, request)
                 .thenApply(response -> {
+                    if (response.statusCode() / 100 != 2) failureReason.accept("HTTP " + response.statusCode());
                     if (inference && !legacyReadiness && response.statusCode() >= 500) {
                         recordInferenceAvailability(false);
                     }
                     if (response.statusCode() == 429) {
                         long cooldown = retryAfterMs(response.headers().firstValue("Retry-After").orElse(""));
-                        if (predictPath) rateLimitedUntilMs.accumulateAndGet(
+                        if (predictPath) cooldownState.until().accumulateAndGet(
                                 System.currentTimeMillis() + cooldown, Math::max);
-                        diagnostic("rate-limit", "API " + route(request) + "; HTTP 429; retry after="
+                        diagnostic("rate-limit-" + requestRoute, "API " + route(request) + "; HTTP 429; retry after="
                                 + cooldown + "ms; prediction cooldown=" + predictPath, false);
                         return null;
                     }
@@ -819,7 +831,7 @@ public final class ApiClient implements Service {
                     }
                     if (response.statusCode() == 422 && predictPath
                             && response.body() != null
-                            && (response.body().contains("тик") || response.body().contains("tick"))) {
+                            && (response.body().contains("Ñ‚Ð¸Ðº") || response.body().contains("tick"))) {
                         predictWantsTicks = Boolean.TRUE;
                     }
                     if (response.statusCode() / 100 != 2) {
@@ -836,6 +848,7 @@ public final class ApiClient implements Service {
                     }
                     String body = response.body();
                     if (body == null || body.isBlank()) {
+                        failureReason.accept("empty API response");
                         if (inference) diagnostic("empty", "API " + route(request) + "; empty prediction response", false);
                         return null;
                     }
@@ -847,6 +860,7 @@ public final class ApiClient implements Service {
                     JsonObject parsed = element.getAsJsonObject();
                     if (inference) {
                         if (!validProbability(parsed)) {
+                            failureReason.accept("invalid probability");
                             diagnostic("invalid-probability", "API " + route(request)
                                     + "; missing or invalid probability; result discarded", false);
                             return null;
@@ -857,6 +871,8 @@ public final class ApiClient implements Service {
                 })
                 .exceptionally(throwable -> {
                     noteFailure(request, started, throwable);
+                    Throwable cause = throwable instanceof java.util.concurrent.CompletionException && throwable.getCause() != null ? throwable.getCause() : throwable;
+                    failureReason.accept(cause.getClass().getSimpleName());
                     if (inference && !legacyReadiness) recordInferenceAvailability(false);
                     return null;
                 });

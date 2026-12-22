@@ -136,7 +136,11 @@ public final class AimDetection implements Service {
         UUID combatId = unstable ? data.aimDiagnosticId() : data.beginAimCombat();
         UUID playerId = data.uuid();
         Object preparation = new Object();
-        if (!plugin.api().reachable() || inFlight.containsKey(playerId)
+        if (!plugin.api().reachable()) {
+            data.analysisFailure("API not ready");
+            return;
+        }
+        if (inFlight.containsKey(playerId)
                 || preparing.putIfAbsent(playerId, preparation) != null) return;
         long queuedAt = System.nanoTime();
         // Offload feature extraction, codec serialization, and HTTP build to the single dedicated worker thread
@@ -214,11 +218,12 @@ public final class AimDetection implements Service {
         try {
             boolean wantsTicks = plugin.api().predictWantsTicks() || plugin.testServer().devWantsTicks(playerId);
             plugin.api().predict(playerId, combatId, window.features(),
-                    wantsTicks ? window.ticks() : null, wantsTicks ? RotationWindowCodec.CHANNELS.size() : 0)
+                    wantsTicks ? window.ticks() : null, wantsTicks ? RotationWindowCodec.CHANNELS.size() : 0, data::analysisFailure)
 
                     .orTimeout(Math.max(3000L, plugin.config().apiTimeoutMs() + 1000L), TimeUnit.MILLISECONDS)
                     .thenAccept(prediction -> {
                         if (prediction != null && !Double.isNaN(prediction.probability())) {
+                            data.analysisFailure(null);
                             plugin.platform().onEntity(data.player(),
                                     () -> verdict.apply(data, combatId, prediction, window.scale(), epoch, row, unstable));
                         }
@@ -226,12 +231,14 @@ public final class AimDetection implements Service {
                     .whenComplete((ignored, failure) -> {
                         inFlight.remove(playerId, request);
                         if (failure != null) {
+                            data.analysisFailure("request failed");
                             plugin.getLogger().log(java.util.logging.Level.WARNING,
                                     "Aim request failed; the next combat window will be retried", failure);
                         }
                     });
         } catch (RuntimeException failure) {
             inFlight.remove(playerId, request);
+            data.analysisFailure("request could not start");
             plugin.getLogger().log(java.util.logging.Level.WARNING,
                     "Could not start aim request; the next combat window will be retried", failure);
         }

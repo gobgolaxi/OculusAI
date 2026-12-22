@@ -492,6 +492,19 @@ public final class PlayerData {
         return now - lastAttackMs <= combatMs;
     }
 
+    private record AnalysisFailure(String reason, long at) {}
+    private volatile AnalysisFailure analysisFailure;
+
+    public void analysisFailure(String reason) {
+        analysisFailure = reason == null ? null : new AnalysisFailure(reason, System.currentTimeMillis());
+    }
+
+    public String analysisFailure(long combatMs) {
+        AnalysisFailure failure = analysisFailure;
+        return failure != null && inCombat(combatMs) && System.currentTimeMillis() - failure.at() <= combatMs
+                ? failure.reason() : null;
+    }
+
     public boolean analysing(long staleMs) {
         return windowsAnalysed > 0
                 && System.currentTimeMillis() - lastProbabilityMs <= staleMs;

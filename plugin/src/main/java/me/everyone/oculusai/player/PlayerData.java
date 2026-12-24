@@ -74,8 +74,6 @@ public final class PlayerData {
     private final List<double[]> recordedTicks = new ArrayList<>();
     private final me.everyone.oculusai.detection.crystal.CrystalTimeline crystal =
             new me.everyone.oculusai.detection.crystal.CrystalTimeline();
-    private final me.everyone.oculusai.check.engine.CheckState checkState =
-            new me.everyone.oculusai.check.engine.CheckState();
     private volatile double hitsProbability;
     private volatile double aimDisplayProbability = Double.NaN;
     private volatile double aimEvidence;
@@ -126,9 +124,6 @@ public final class PlayerData {
         return entityId;
     }
 
-    public me.everyone.oculusai.check.engine.CheckState checkState() {
-        return checkState;
-    }
 
 
 

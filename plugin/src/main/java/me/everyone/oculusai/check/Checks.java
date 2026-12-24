@@ -3,7 +3,6 @@ package me.everyone.oculusai.check;
 import me.everyone.oculusai.check.ml.AimCheck;
 import me.everyone.oculusai.check.ml.CombatCheck;
 import me.everyone.oculusai.check.ml.CrystalCheck;
-import me.everyone.oculusai.check.ml.CrystalPredictCheck;
 import me.everyone.oculusai.check.ml.PlayerCheck;
 import java.util.ArrayList;
 import java.util.List;
@@ -20,7 +19,6 @@ public final class Checks implements Service {
     private final List<CombatCheck> combatChecks = new ArrayList<>();
     private final List<PlayerCheck> playerChecks = new ArrayList<>();
     private CrystalCheck crystalCheck;
-    private CrystalPredictCheck crystalPredictCheck;
 
     public Checks(OculusAI plugin) {
         this.plugin = plugin;
@@ -35,6 +33,7 @@ public final class Checks implements Service {
     public void disable() {
         combatChecks.clear();
         playerChecks.clear();
+        crystalCheck = null;
     }
 
     @Override
@@ -43,7 +42,6 @@ public final class Checks implements Service {
         playerChecks.clear();
         playerChecks.add(new AimCheck(plugin));
         crystalCheck = new CrystalCheck(plugin);
-        crystalPredictCheck = new CrystalPredictCheck(plugin);
     }
 
     public List<Check> all() {
@@ -51,12 +49,6 @@ public final class Checks implements Service {
         result.addAll(playerChecks);
         if (crystalCheck != null) {
             result.add(crystalCheck);
-        }
-        if (crystalPredictCheck != null) {
-            result.add(crystalPredictCheck);
-        }
-        if (plugin.packetChecks() != null) {
-            result.addAll(plugin.packetChecks().checks());
         }
         return List.copyOf(result);
     }
@@ -157,17 +149,6 @@ public final class Checks implements Service {
     }
 
 
-    public void onCrystalUnseenHit(PlayerData data) {
-        Player player = data.player();
-        if (crystalPredictCheck == null || !crystalPredictCheck.enabled()
-                || !plugin.config().analysisEnabled() || !plugin.config().checksEnabled()
-                || !me.everyone.oculusai.core.PacketApiBootstrap.supportsBundleUnwrap(plugin)
-                || player == null || !player.isOnline() || plugin.bypass().isBypassed(player)) {
-            return;
-        }
-        boolean test = crystalPredictCheck.testOnly() && plugin.config().checkTestMode();
-        plugin.alerts().raise(data, crystalPredictCheck, crystalPredictCheck.result(), test);
-    }
 
     private CheckResult test(CombatCheck check, Player attacker, PlayerData data, int targetEntityId) {
         try {
@@ -193,8 +174,5 @@ public final class Checks implements Service {
 
     public void forget(UUID uuid) {
         plugin.alerts().forget(uuid);
-        if (plugin.packetChecks() != null) {
-            plugin.packetChecks().forget(uuid);
-        }
     }
 }

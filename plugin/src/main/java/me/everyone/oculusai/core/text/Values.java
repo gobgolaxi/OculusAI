@@ -42,7 +42,7 @@ public final class Values {
 
     public static String average(java.util.List<me.everyone.oculusai.player.PlayerData.Reading> readings) {
         if (readings.isEmpty()) {
-            return "<gray>0.00";
+            return "<gray>-";
         }
         int from = Math.max(0, readings.size() - RECENT);
         double total = 0.0D;
@@ -56,7 +56,7 @@ public final class Values {
 
     public static String recent(java.util.List<me.everyone.oculusai.player.PlayerData.Reading> readings) {
         if (readings.isEmpty()) {
-            return "<gray>.00";
+            return "<gray>-";
         }
         StringBuilder line = new StringBuilder();
         for (int i = Math.max(0, readings.size() - RECENT); i < readings.size(); i++) {
@@ -85,7 +85,7 @@ public final class Values {
         var recent = readings.subList(Math.max(0, readings.size() - RECENT), readings.size());
         var mean = recent.stream().mapToDouble(me.everyone.oculusai.player.PlayerData.Reading::probability)
                 .average();
-        return "<" + accent + ">" + percent(mean.orElse(0.0D));
+        return "<" + accent + ">" + (mean.isPresent() ? percent(mean.getAsDouble()) : "--");
     }
 
     public static String hologramRecent(java.util.List<me.everyone.oculusai.player.PlayerData.Reading> readings,
@@ -98,7 +98,7 @@ public final class Values {
             text.append('<').append(accent).append('>').append(label).append("<white>")
                     .append(percent(reading.probability()));
         }
-        return text.isEmpty() ? "<" + accent + ">0%" : text.toString();
+        return text.isEmpty() ? "<" + accent + ">--" : text.toString();
     }
 
     private static String percent(double value) {

@@ -76,7 +76,7 @@ public final class CombatWallA extends PacketCheck {
         if (world == null || !world.equals(victim.getWorld())) {
             return null;
         }
-        if (data.checkState().isMovementRecovering()) {
+        if (CheckState.forPlayer(data).isMovementRecovering()) {
             return null;
         }
 

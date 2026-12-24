@@ -63,7 +63,7 @@ public final class BadPacketsE extends PacketCheck {
             return null;
         }
 
-        if (face == null || !face.isCartesian() || data.checkState().isMovementRecovering()) {
+        if (face == null || !face.isCartesian() || CheckState.forPlayer(data).isMovementRecovering()) {
             return null;
         }
         double tx = clicked.getX() + 0.5D + face.getModX() * 0.5D;

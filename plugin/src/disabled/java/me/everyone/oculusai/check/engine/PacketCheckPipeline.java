@@ -15,36 +15,13 @@ import me.everyone.packetapi.packet.PacketContainer;
 import me.everyone.packetapi.protocol.InboundPacketDecoder;
 import me.everyone.packetapi.protocol.PacketType;
 import java.util.ArrayList;
-import java.util.Collections;
 import java.util.List;
 import java.util.UUID;
-import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.logging.Level;
 import me.everyone.oculusai.OculusAI;
 import me.everyone.oculusai.check.CheckResult;
-import me.everyone.oculusai.check.impl.badpackets.BadPacketsA;
-import me.everyone.oculusai.check.impl.badpackets.BadPacketsB;
-import me.everyone.oculusai.check.impl.badpackets.BadPacketsC;
-import me.everyone.oculusai.check.impl.badpackets.BadPacketsD;
-import me.everyone.oculusai.check.impl.badpackets.BadPacketsE;
-import me.everyone.oculusai.check.impl.badpackets.BadPacketsF;
-import me.everyone.oculusai.check.impl.badpackets.BadPacketsG;
-import me.everyone.oculusai.check.impl.badpackets.BadPacketsH;
-import me.everyone.oculusai.check.impl.combat.CombatAngleA;
-import me.everyone.oculusai.check.impl.combat.CombatCriticalsA;
-import me.everyone.oculusai.check.impl.combat.CombatReachA;
 import me.everyone.oculusai.check.impl.combat.CombatHitboxA;
-import me.everyone.oculusai.check.impl.combat.CombatWallA;
-import me.everyone.oculusai.check.impl.packetorder.PacketLagA;
-import me.everyone.oculusai.check.impl.packetorder.PacketOrderA;
-import me.everyone.oculusai.check.impl.packetorder.PacketOrderB;
-import me.everyone.oculusai.check.impl.packetorder.PacketOrderC;
-import me.everyone.oculusai.check.impl.player.AutoTotemA;
-import me.everyone.oculusai.check.impl.player.InventoryMoveA;
-import me.everyone.oculusai.check.impl.player.InventorySwapA;
-import me.everyone.oculusai.check.impl.player.ItemDelayA;
-import me.everyone.oculusai.check.impl.simulation.SimulationA;
 import me.everyone.oculusai.core.Service;
 import me.everyone.oculusai.core.threading.TickLoop;
 import me.everyone.oculusai.player.PlayerData;
@@ -95,28 +72,11 @@ public final class PacketCheckPipeline implements Service, Listener {
     private final SimulationEngine simulation = new SimulationEngine();
     private final VehicleSimulator vehicles = new VehicleSimulator();
     private final SetbackController setbacks;
-    private final List<PacketCheck> checks = new CopyOnWriteArrayList<>();
     private final AtomicLong tickCounter = new AtomicLong(0L);
 
     private PacketListener packetListener;
     private TickLoop.Handle tickTask;
-    private BadPacketsE badPacketsE;
-    private BadPacketsF badPacketsF;
-    private BadPacketsH badPacketsH;
-    private CombatWallA combatWallA;
-    private CombatReachA combatReachA;
-    private CombatHitboxA combatHitboxA;
-    private InventoryMoveA inventoryMoveA;
-    private InventorySwapA inventorySwapA;
-    private ItemDelayA itemDelayA;
-    private AutoTotemA autoTotemA;
-    private SimulationA simulationCheck;
-
-    // Pre-split plain arrays for zero-allocation hot-path packet dispatch
-    private volatile PacketCheck[] allChecksArr = new PacketCheck[0];
-    private volatile PacketCheck[] orderChecksArr = new PacketCheck[0];
-    private volatile PacketCheck[] nonOrderChecksArr = new PacketCheck[0];
-    private volatile PacketCheck[] badPacketChecksArr = new PacketCheck[0];
+    private volatile CheckRegistry registry = CheckRegistry.EMPTY;
 
     public PacketCheckPipeline(OculusAI plugin) {
         this.plugin = plugin;
@@ -125,7 +85,7 @@ public final class PacketCheckPipeline implements Service, Listener {
 
     @Override
     public void enable() {
-        registerDefaultChecks();
+        registry = new CheckRegistry(plugin, simulation);
         plugin.getServer().getPluginManager().registerEvents(this, plugin);
 
         tickTask = plugin.ticks().every(1L, () -> {
@@ -178,7 +138,7 @@ public final class PacketCheckPipeline implements Service, Listener {
                         }
                         PlayerData data = PacketCheckPipeline.this.plugin.data().get(player);
                         if (data != null) {
-                            data.checkState().markServerTeleport();
+                            CheckState.forPlayer(data).markServerTeleport();
                         }
                         return;
                     }
@@ -197,7 +157,7 @@ public final class PacketCheckPipeline implements Service, Listener {
                     if (data == null) {
                         return;
                     }
-                    CheckState state = data.checkState();
+                    CheckState state = CheckState.forPlayer(data);
                     long now = System.currentTimeMillis();
                     if (state.isSetbackLocked(now) || state.isSelfVelocityWindow(now)) {
                         return;
@@ -222,7 +182,7 @@ public final class PacketCheckPipeline implements Service, Listener {
             tickTask = null;
         }
         HandlerList.unregisterAll(this);
-        checks.clear();
+        registry = CheckRegistry.EMPTY;
         violations.clear();
         vehicles.clear();
     }
@@ -230,68 +190,7 @@ public final class PacketCheckPipeline implements Service, Listener {
     @Override
     public void reload() {
         violations.clear();
-        registerDefaultChecks();
-    }
-
-    private void registerDefaultChecks() {
-        checks.clear();
-        // BadPackets
-        checks.add(new BadPacketsA(plugin));
-        checks.add(new BadPacketsB(plugin));
-        checks.add(new BadPacketsC(plugin));
-        checks.add(new BadPacketsD(plugin));
-        badPacketsE = new BadPacketsE(plugin);
-        checks.add(badPacketsE);
-        badPacketsF = new BadPacketsF(plugin);
-        checks.add(badPacketsF);
-        checks.add(new BadPacketsG(plugin));
-        badPacketsH = new BadPacketsH(plugin);
-        checks.add(badPacketsH);
-        // PacketOrder
-        checks.add(new PacketOrderA(plugin));
-        checks.add(new PacketOrderB(plugin));
-        checks.add(new PacketOrderC(plugin));
-        checks.add(new PacketLagA(plugin));
-        // Combat
-        checks.add(new CombatAngleA(plugin));
-        checks.add(new CombatCriticalsA(plugin));
-        combatReachA = new CombatReachA(plugin);
-        checks.add(combatReachA);
-        combatHitboxA = new CombatHitboxA(plugin);
-        checks.add(combatHitboxA);
-        combatWallA = new CombatWallA(plugin);
-        checks.add(combatWallA);
-        // Player
-        inventoryMoveA = new InventoryMoveA(plugin);
-        checks.add(inventoryMoveA);
-        inventorySwapA = new InventorySwapA(plugin);
-        checks.add(inventorySwapA);
-        itemDelayA = new ItemDelayA(plugin);
-        checks.add(itemDelayA);
-        autoTotemA = new AutoTotemA(plugin);
-        checks.add(autoTotemA);
-        // Simulation (single unified strict movement/gravity simulation check)
-        simulationCheck = new SimulationA(plugin, simulation);
-        checks.add(simulationCheck);
-
-        // Build pre-split arrays for zero-allocation hot-path dispatch
-        List<PacketCheck> orderList = new ArrayList<>();
-        List<PacketCheck> nonOrderList = new ArrayList<>();
-        List<PacketCheck> badList = new ArrayList<>();
-        for (PacketCheck c : checks) {
-            if (c.category() == CheckCategory.PACKET_ORDER) {
-                orderList.add(c);
-            } else {
-                nonOrderList.add(c);
-            }
-            if (c.category() == CheckCategory.BAD_PACKETS) {
-                badList.add(c);
-            }
-        }
-        allChecksArr = checks.toArray(PacketCheck[]::new);
-        orderChecksArr = orderList.toArray(PacketCheck[]::new);
-        nonOrderChecksArr = nonOrderList.toArray(PacketCheck[]::new);
-        badPacketChecksArr = badList.toArray(PacketCheck[]::new);
+        registry = new CheckRegistry(plugin, simulation);
     }
 
     private void tickPlayers(boolean sampleEnvironment) {
@@ -300,7 +199,7 @@ public final class PacketCheckPipeline implements Service, Listener {
         for (PlayerData data : plugin.data().all()) {
             Player player = data.player();
             if (player == null || !player.isOnline()) continue;
-            CheckState state = data.checkState();
+            CheckState state = CheckState.forPlayer(data);
             if (sampleEnvironment && !plugin.bypass().isBypassed(player)) {
                 if (folia) {
                     plugin.platform().onEntity(player, () -> {
@@ -347,12 +246,12 @@ public final class PacketCheckPipeline implements Service, Listener {
     }
 
     public List<PacketCheck> checks() {
-        return Collections.unmodifiableList(checks);
+        return registry.all;
     }
 
     public List<PacketCheck> byCategory(CheckCategory category) {
         List<PacketCheck> out = new ArrayList<>();
-        for (PacketCheck check : checks) {
+        for (PacketCheck check : registry.all) {
             if (check.category() == category) {
                 out.add(check);
             }
@@ -365,8 +264,9 @@ public final class PacketCheckPipeline implements Service, Listener {
     }
 
     public boolean allowsHitbox(Location eye, BoundingBox target) {
+        CheckRegistry current = registry;
         return !plugin.config().analysisEnabled() || !plugin.config().checksEnabled()
-                || combatHitboxA == null || combatHitboxA.allows(eye, target);
+                || current.combatHitboxA == null || current.combatHitboxA.allows(eye, target);
     }
 
     public SimulationEngine simulation() {
@@ -378,6 +278,7 @@ public final class PacketCheckPipeline implements Service, Listener {
     }
 
     private void handlePacket(PacketEvent event) {
+        CheckRegistry current = registry;
         if (event.isCancelled()) {
             return;
         }
@@ -394,7 +295,7 @@ public final class PacketCheckPipeline implements Service, Listener {
             return;
         }
 
-        CheckState state = data.checkState();
+        CheckState state = CheckState.forPlayer(data);
         if (state.isInstantKickPending()) {
             event.setCancelled(true);
             return;
@@ -435,21 +336,21 @@ public final class PacketCheckPipeline implements Service, Listener {
                 }
                 return;
             }
-            if (badPacketsH != null && badPacketsH.enabled()) {
-                FlagContext preFlag = badPacketsH.checkPreMovement(player, data, state, frame, violations);
+            if (current.badPacketsH != null && current.badPacketsH.enabled()) {
+                FlagContext preFlag = current.badPacketsH.checkPreMovement(player, data, state, frame, violations);
                 if (preFlag != null) {
-                    applyFlag(event, player, data, state, frame, badPacketsH, preFlag);
+                    applyFlag(event, player, data, state, frame, current.badPacketsH, preFlag);
                     return;
                 }
             }
-            runCategory(event, player, data, state, frame, true);
+            runCategory(current, event, player, data, state, frame, true);
             if (event.isCancelled()) {
                 return;
             }
             org.bukkit.World world = player.getWorld();
             state.updateMovement(frame, world, state.isInitialized() ? null : player.getLocation());
             if (plugin.platform().owns(player)) sampleEnvironment(player, state, false);
-            boolean flaggedSetback = runCategory(event, player, data, state, frame, false);
+            boolean flaggedSetback = runCategory(current, event, player, data, state, frame, false);
             if (event.isCancelled()) return;
             long nowMs = System.currentTimeMillis();
             if (state.isSetbackLocked(nowMs)) {
@@ -462,7 +363,7 @@ public final class PacketCheckPipeline implements Service, Listener {
             return;
         }
 
-        for (PacketCheck check : allChecksArr) {
+        for (PacketCheck check : current.allChecksArr) {
             if (event.isCancelled()) break;
             if (check.enabled()) {
                 dispatchOne(event, player, data, state, frame, check);
@@ -471,6 +372,7 @@ public final class PacketCheckPipeline implements Service, Listener {
     }
 
     private boolean runCategory(
+            CheckRegistry current,
             PacketEvent event,
             Player player,
             PlayerData data,
@@ -482,7 +384,7 @@ public final class PacketCheckPipeline implements Service, Listener {
             return false;
         }
         boolean setbackTriggered = false;
-        PacketCheck[] target = packetOrderOnly ? orderChecksArr : nonOrderChecksArr;
+        PacketCheck[] target = packetOrderOnly ? current.orderChecksArr : current.nonOrderChecksArr;
         for (PacketCheck check : target) {
             if (event.isCancelled()) break;
             if (!check.enabled()) {
@@ -536,7 +438,7 @@ public final class PacketCheckPipeline implements Service, Listener {
             event.setCancelled(true);
         }
         if (!testMode && flag.instantKick()) {
-            data.checkState().markInstantKickPending();
+            CheckState.forPlayer(data).markInstantKickPending();
             plugin.punishments().instantKick(data, flag.checkId(), flag.detail());
             return false;
         }
@@ -647,6 +549,7 @@ public final class PacketCheckPipeline implements Service, Listener {
 
     @EventHandler(priority = EventPriority.HIGHEST, ignoreCancelled = true)
     public void onPlayerMove(PlayerMoveEvent event) {
+        CheckRegistry current = registry;
         if (!plugin.config().motionFlagsEnabled()) return;
         Player player = event.getPlayer();
         if (player == null || !plugin.config().analysisEnabled() || !plugin.config().checksEnabled()
@@ -657,7 +560,7 @@ public final class PacketCheckPipeline implements Service, Listener {
         if (data == null) {
             return;
         }
-        CheckState state = data.checkState();
+        CheckState state = CheckState.forPlayer(data);
         Location from = event.getFrom();
         Location to = event.getTo();
         if (to == null || from.getWorld() == null || !from.getWorld().equals(to.getWorld())) {
@@ -743,14 +646,14 @@ public final class PacketCheckPipeline implements Service, Listener {
                 event.setTo(from.clone());
                 state.markSelfVelocity();
                 player.setVelocity(new Vector(0.0D, Math.min(player.getVelocity().getY(), 0.0D), 0.0D));
-                if (simulationCheck != null && simulationCheck.enabled()) {
+                if (current.simulationCheck != null && current.simulationCheck.enabled()) {
                     String detail = String.format(java.util.Locale.US,
                             "ctx=speed_burst dist=%.3f cap=%.3f", hDist, hardCap);
-                    FlagContext flag = simulationCheck.flag(data, violations, 0.85D, detail, false, false);
+                    FlagContext flag = current.simulationCheck.flag(data, violations, 0.85D, detail, false, false);
                     if (flag != null) {
                         boolean testMode = flag.experimental() && plugin.config().checkTestMode();
                         String fullDetail = flag.detail() + " [VL " + flag.vl() + "/" + flag.maxVl() + "]";
-                        plugin.alerts().raise(data, simulationCheck, CheckResult.fail(fullDetail), testMode, !testMode);
+                        plugin.alerts().raise(data, current.simulationCheck, CheckResult.fail(fullDetail), testMode, !testMode);
                     }
                 }
             }
@@ -770,7 +673,7 @@ public final class PacketCheckPipeline implements Service, Listener {
         if (data == null) {
             return;
         }
-        CheckState state = data.checkState();
+        CheckState state = CheckState.forPlayer(data);
         if (!state.isSetbackLocked(System.currentTimeMillis())) {
             // Another plugin cancelled movement (e.g. freeze/auth/region plugin) -> exempt simulation
             state.markPluginMotion(12);
@@ -781,11 +684,12 @@ public final class PacketCheckPipeline implements Service, Listener {
     public void onGlideToggle(org.bukkit.event.entity.EntityToggleGlideEvent event) {
         if (!(event.getEntity() instanceof Player player)) return;
         PlayerData data = plugin.data().get(player);
-        if (data != null && !event.isCancelled()) data.checkState().updateGliding(event.isGliding());
+        if (data != null && !event.isCancelled()) CheckState.forPlayer(data).updateGliding(event.isGliding());
     }
 
     @EventHandler(priority = EventPriority.HIGH)
     public void onInteract(PlayerInteractEvent event) {
+        CheckRegistry current = registry;
         Player player = event.getPlayer();
         if (player == null) {
             return;
@@ -795,17 +699,17 @@ public final class PacketCheckPipeline implements Service, Listener {
             return;
         }
         if (player.isGliding() && event.getItem() != null && event.getItem().getType() == Material.FIREWORK_ROCKET) {
-            data.checkState().markFireworkBoost();
+            CheckState.forPlayer(data).markFireworkBoost();
         }
         if (event.getAction() == Action.RIGHT_CLICK_AIR || event.getAction() == Action.RIGHT_CLICK_BLOCK) {
             if (event.getItem() != null && event.getItem().getType() != Material.AIR) {
-                data.checkState().markUseStart(System.currentTimeMillis());
+                CheckState.forPlayer(data).markUseStart(System.currentTimeMillis());
                 if (!event.isCancelled() && plugin.config().analysisEnabled() && plugin.config().checksEnabled()
                         && !plugin.bypass().isBypassed(player)
-                        && inventorySwapA != null && inventorySwapA.enabled()) {
-                    FlagContext swapFlag = inventorySwapA.checkItemUseMatchesSlot(
-                            player, data, data.checkState(), event.getHand(), event.getItem(), violations);
-                    if (dispatchEventFlag(data, inventorySwapA, swapFlag)) {
+                        && current.inventorySwapA != null && current.inventorySwapA.enabled()) {
+                    FlagContext swapFlag = current.inventorySwapA.checkItemUseMatchesSlot(
+                            player, data, CheckState.forPlayer(data), event.getHand(), event.getItem(), violations);
+                    if (dispatchEventFlag(data, current.inventorySwapA, swapFlag)) {
                         event.setCancelled(true);
                         return;
                     }
@@ -819,9 +723,9 @@ public final class PacketCheckPipeline implements Service, Listener {
                 || plugin.bypass().isBypassed(player)) {
             return;
         }
-        if (badPacketsE != null && badPacketsE.enabled()) {
-            FlagContext flag = badPacketsE.checkBlockInteract(player, data, event.getClickedBlock(), event.getBlockFace(), violations);
-            if (dispatchEventFlag(data, badPacketsE, flag)) {
+        if (current.badPacketsE != null && current.badPacketsE.enabled()) {
+            FlagContext flag = current.badPacketsE.checkBlockInteract(player, data, event.getClickedBlock(), event.getBlockFace(), violations);
+            if (dispatchEventFlag(data, current.badPacketsE, flag)) {
                 event.setCancelled(true);
             }
         }
@@ -829,23 +733,25 @@ public final class PacketCheckPipeline implements Service, Listener {
 
     @EventHandler(priority = EventPriority.HIGH, ignoreCancelled = true)
     public void onItemConsume(PlayerItemConsumeEvent event) {
+        CheckRegistry current = registry;
         Player player = event.getPlayer();
         if (player == null || !plugin.config().analysisEnabled() || !plugin.config().checksEnabled()
                 || plugin.bypass().isBypassed(player)) {
             return;
         }
         PlayerData data = plugin.data().get(player);
-        if (data == null || itemDelayA == null || !itemDelayA.enabled()) {
+        if (data == null || current.itemDelayA == null || !current.itemDelayA.enabled()) {
             return;
         }
-        FlagContext flag = itemDelayA.checkConsume(player, data, data.checkState(), event.getItem(), violations);
-        if (dispatchEventFlag(data, itemDelayA, flag)) {
+        FlagContext flag = current.itemDelayA.checkConsume(player, data, CheckState.forPlayer(data), event.getItem(), violations);
+        if (dispatchEventFlag(data, current.itemDelayA, flag)) {
             event.setCancelled(true);
         }
     }
 
     @EventHandler(priority = EventPriority.HIGH, ignoreCancelled = true)
     public void onProjectileLaunch(ProjectileLaunchEvent event) {
+        CheckRegistry current = registry;
         Projectile projectile = event.getEntity();
         if (!(projectile.getShooter() instanceof Player player)) {
             return;
@@ -855,17 +761,18 @@ public final class PacketCheckPipeline implements Service, Listener {
             return;
         }
         PlayerData data = plugin.data().get(player);
-        if (data == null || itemDelayA == null || !itemDelayA.enabled()) {
+        if (data == null || current.itemDelayA == null || !current.itemDelayA.enabled()) {
             return;
         }
-        FlagContext flag = itemDelayA.checkProjectileLaunch(player, data, data.checkState(), projectile, violations);
-        if (dispatchEventFlag(data, itemDelayA, flag)) {
+        FlagContext flag = current.itemDelayA.checkProjectileLaunch(player, data, CheckState.forPlayer(data), projectile, violations);
+        if (dispatchEventFlag(data, current.itemDelayA, flag)) {
             event.setCancelled(true);
         }
     }
 
     @EventHandler(priority = EventPriority.HIGH, ignoreCancelled = true)
     public void onBowShoot(EntityShootBowEvent event) {
+        CheckRegistry current = registry;
         if (!(event.getEntity() instanceof Player player)) {
             return;
         }
@@ -874,11 +781,11 @@ public final class PacketCheckPipeline implements Service, Listener {
             return;
         }
         PlayerData data = plugin.data().get(player);
-        if (data == null || itemDelayA == null || !itemDelayA.enabled()) {
+        if (data == null || current.itemDelayA == null || !current.itemDelayA.enabled()) {
             return;
         }
-        FlagContext flag = itemDelayA.checkBowShoot(player, data, data.checkState(), event.getBow(), event.getForce(), violations);
-        if (dispatchEventFlag(data, itemDelayA, flag)) {
+        FlagContext flag = current.itemDelayA.checkBowShoot(player, data, CheckState.forPlayer(data), event.getBow(), event.getForce(), violations);
+        if (dispatchEventFlag(data, current.itemDelayA, flag)) {
             event.setCancelled(true);
         }
     }
@@ -889,7 +796,7 @@ public final class PacketCheckPipeline implements Service, Listener {
             PlayerData data = plugin.data().get(player);
             if (data != null) {
                 InventoryType type = event.getInventory().getType();
-                data.checkState().inventoryOpened(type == InventoryType.CRAFTING || type == InventoryType.CREATIVE
+                CheckState.forPlayer(data).inventoryOpened(type == InventoryType.CRAFTING || type == InventoryType.CREATIVE
                         || type == InventoryType.PLAYER ? 0L : System.nanoTime());
             }
         }
@@ -899,12 +806,13 @@ public final class PacketCheckPipeline implements Service, Listener {
     public void onInventoryClose(InventoryCloseEvent event) {
         if (event.getPlayer() instanceof Player player) {
             PlayerData data = plugin.data().get(player);
-            if (data != null) data.checkState().inventoryOpened(0L);
+            if (data != null) CheckState.forPlayer(data).inventoryOpened(0L);
         }
     }
 
     @EventHandler(priority = EventPriority.HIGH, ignoreCancelled = true)
     public void onInventoryClick(InventoryClickEvent event) {
+        CheckRegistry current = registry;
         if (!(event.getWhoClicked() instanceof Player player)) {
             return;
         }
@@ -916,20 +824,20 @@ public final class PacketCheckPipeline implements Service, Listener {
         if (data == null) {
             return;
         }
-        CheckState state = data.checkState();
-        if (inventoryMoveA != null && inventoryMoveA.enabled()) {
-            FlagContext flag = inventoryMoveA.checkInventoryClick(player, data, state, violations);
-            if (dispatchEventFlag(data, inventoryMoveA, flag)) {
+        CheckState state = CheckState.forPlayer(data);
+        if (current.inventoryMoveA != null && current.inventoryMoveA.enabled()) {
+            FlagContext flag = current.inventoryMoveA.checkInventoryClick(player, data, state, violations);
+            if (dispatchEventFlag(data, current.inventoryMoveA, flag)) {
                 event.setCancelled(true);
             }
         }
-        if (autoTotemA != null && autoTotemA.enabled()) {
+        if (current.autoTotemA != null && current.autoTotemA.enabled()) {
             ItemStack item = event.getCurrentItem();
             if (item == null || item.getType() != Material.TOTEM_OF_UNDYING) {
                 item = event.getCursor();
             }
-            FlagContext flag = autoTotemA.checkTotemEquip(data, state, item, violations);
-            dispatchEventFlag(data, autoTotemA, flag);
+            FlagContext flag = current.autoTotemA.checkTotemEquip(data, state, item, violations);
+            dispatchEventFlag(data, current.autoTotemA, flag);
         }
     }
 
@@ -945,7 +853,7 @@ public final class PacketCheckPipeline implements Service, Listener {
         plugin.ticks().after(1L, () -> plugin.platform().onEntity(player, () -> {
             PlayerData data = plugin.data().get(player);
             if (data != null && !previous.equals(player.getInventory().getChestplate())) {
-                data.checkState().markElytraEquipmentChange(System.nanoTime());
+                CheckState.forPlayer(data).markElytraEquipmentChange(System.nanoTime());
             }
         }));
     }
@@ -957,23 +865,24 @@ public final class PacketCheckPipeline implements Service, Listener {
         }
         PlayerData data = plugin.data().get(player);
         if (data != null) {
-            data.checkState().markTotemPop(System.currentTimeMillis());
+            CheckState.forPlayer(data).markTotemPop(System.currentTimeMillis());
         }
     }
 
     @EventHandler(priority = EventPriority.HIGH, ignoreCancelled = true)
     public void onSwapHand(PlayerSwapHandItemsEvent event) {
+        CheckRegistry current = registry;
         Player player = event.getPlayer();
         if (player == null || !plugin.config().analysisEnabled() || !plugin.config().checksEnabled()
                 || plugin.bypass().isBypassed(player)) {
             return;
         }
         PlayerData data = plugin.data().get(player);
-        if (data == null || autoTotemA == null || !autoTotemA.enabled()) {
+        if (data == null || current.autoTotemA == null || !current.autoTotemA.enabled()) {
             return;
         }
-        FlagContext flag = autoTotemA.checkTotemEquip(data, data.checkState(), event.getOffHandItem(), violations);
-        dispatchEventFlag(data, autoTotemA, flag);
+        FlagContext flag = current.autoTotemA.checkTotemEquip(data, CheckState.forPlayer(data), event.getOffHandItem(), violations);
+        dispatchEventFlag(data, current.autoTotemA, flag);
     }
 
     private boolean dispatchEventFlag(PlayerData data, PacketCheck check, FlagContext flag) {
@@ -986,7 +895,7 @@ public final class PacketCheckPipeline implements Service, Listener {
         plugin.alerts().raise(data, check, result, testMode,
                 !testMode && (flag.cancel() || flag.setback() || flag.instantKick()));
         if (!testMode && flag.instantKick()) {
-            data.checkState().markInstantKickPending();
+            CheckState.forPlayer(data).markInstantKickPending();
             plugin.punishments().instantKick(data, flag.checkId(), flag.detail());
             return true;
         }
@@ -1017,19 +926,19 @@ public final class PacketCheckPipeline implements Service, Listener {
     @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
     public void onTeleport(PlayerTeleportEvent event) {
         PlayerData data = plugin.data().get(event.getPlayer());
-        if (data != null && data.checkState().consumeSetbackTeleport(event.getTo())) {
+        if (data != null && CheckState.forPlayer(data).consumeSetbackTeleport(event.getTo())) {
             return;
         }
         plugin.tracker().clearHistory(event.getPlayer().getEntityId());
         if (data != null) {
-            data.checkState().markServerTeleport();
+            CheckState.forPlayer(data).markServerTeleport();
         }
         // Ignore Paper's internal "moved too quickly" rubberband (cause == UNKNOWN) so cheaters cannot farm teleport exemptions
         if (event.getCause() == PlayerTeleportEvent.TeleportCause.UNKNOWN) {
             return;
         }
         if (data != null) {
-            data.checkState().markTeleport(event.getTo());
+            CheckState.forPlayer(data).markTeleport(event.getTo());
         }
     }
 
@@ -1037,7 +946,7 @@ public final class PacketCheckPipeline implements Service, Listener {
     public void onRespawn(PlayerRespawnEvent event) {
         PlayerData data = plugin.data().get(event.getPlayer());
         if (data != null) {
-            data.checkState().markServerTeleport();
+            CheckState.forPlayer(data).markServerTeleport();
         }
     }
 
@@ -1045,12 +954,13 @@ public final class PacketCheckPipeline implements Service, Listener {
     public void onWorldChange(PlayerChangedWorldEvent event) {
         PlayerData data = plugin.data().get(event.getPlayer());
         if (data != null) {
-            data.checkState().markServerTeleport();
+            CheckState.forPlayer(data).markServerTeleport();
         }
     }
 
     @EventHandler(priority = EventPriority.HIGH, ignoreCancelled = true)
     public void onEntityDamageByEntity(EntityDamageByEntityEvent event) {
+        CheckRegistry current = registry;
         if (event.getCause() != EntityDamageEvent.DamageCause.ENTITY_ATTACK
                 && event.getCause() != EntityDamageEvent.DamageCause.ENTITY_SWEEP_ATTACK) {
             return;
@@ -1066,34 +976,34 @@ public final class PacketCheckPipeline implements Service, Listener {
         if (data == null) {
             return;
         }
-        if (data.checkState().isInstantKickPending()) {
+        if (CheckState.forPlayer(data).isInstantKickPending()) {
             event.setCancelled(true);
             return;
         }
         // Sweep victims were not individually targeted by the attack packet.
         if (event.getCause() == EntityDamageEvent.DamageCause.ENTITY_ATTACK
-                && combatReachA != null && combatReachA.enabled()) {
-            FlagContext reachFlag = combatReachA.checkReach(attacker, data, event.getEntity(), violations);
-            if (dispatchEventFlag(data, combatReachA, reachFlag)) {
+                && current.combatReachA != null && current.combatReachA.enabled()) {
+            FlagContext reachFlag = current.combatReachA.checkReach(attacker, data, event.getEntity(), violations);
+            if (dispatchEventFlag(data, current.combatReachA, reachFlag)) {
                 event.setCancelled(true);
                 return;
             }
         }
         if (event.getCause() == EntityDamageEvent.DamageCause.ENTITY_ATTACK
-                && combatHitboxA != null && combatHitboxA.enabled()) {
-            CombatHitboxA.CheckOutcome hitboxOutcome = combatHitboxA.evaluateHitbox(
+                && current.combatHitboxA != null && current.combatHitboxA.enabled()) {
+            CombatHitboxA.CheckOutcome hitboxOutcome = current.combatHitboxA.evaluateHitbox(
                     attacker, data, event.getEntity(), violations);
-            boolean flaggedCancel = dispatchEventFlag(data, combatHitboxA, hitboxOutcome.flag());
+            boolean flaggedCancel = dispatchEventFlag(data, current.combatHitboxA, hitboxOutcome.flag());
             if (hitboxOutcome.cancelHit() || flaggedCancel) {
                 event.setCancelled(true);
                 return;
             }
         }
-        if (combatWallA == null || !combatWallA.enabled()) {
+        if (current.combatWallA == null || !current.combatWallA.enabled()) {
             return;
         }
-        FlagContext flag = combatWallA.checkLineOfSight(attacker, data, event.getEntity(), violations);
-        if (dispatchEventFlag(data, combatWallA, flag)) {
+        FlagContext flag = current.combatWallA.checkLineOfSight(attacker, data, event.getEntity(), violations);
+        if (dispatchEventFlag(data, current.combatWallA, flag)) {
             event.setCancelled(true);
         }
     }
@@ -1108,7 +1018,7 @@ public final class PacketCheckPipeline implements Service, Listener {
                 || cause == EntityDamageEvent.DamageCause.BLOCK_EXPLOSION) {
             PlayerData data = plugin.data().get(player);
             if (data != null) {
-                data.checkState().markExplosionKnockback();
+                CheckState.forPlayer(data).markExplosionKnockback();
             }
         }
     }
@@ -1124,7 +1034,7 @@ public final class PacketCheckPipeline implements Service, Listener {
             if (player.getLocation().distanceSquared(center) <= 81.0D) {
                 PlayerData data = plugin.data().get(player);
                 if (data != null) {
-                    data.checkState().markExplosionKnockback();
+                    CheckState.forPlayer(data).markExplosionKnockback();
                 }
             }
         }
@@ -1134,16 +1044,17 @@ public final class PacketCheckPipeline implements Service, Listener {
     public void onVelocity(PlayerVelocityEvent event) {
         PlayerData data = plugin.data().get(event.getPlayer());
         if (data != null) {
-            if (data.checkState().consumeSelfVelocity()) {
+            if (CheckState.forPlayer(data).consumeSelfVelocity()) {
                 return;
             }
             Vector v = event.getVelocity();
-            data.checkState().markVelocity(v.getX(), v.getY(), v.getZ());
+            CheckState.forPlayer(data).markVelocity(v.getX(), v.getY(), v.getZ());
         }
     }
 
     @EventHandler(priority = EventPriority.HIGH, ignoreCancelled = true)
     public void onBlockPlace(BlockPlaceEvent event) {
+        CheckRegistry current = registry;
         Player player = event.getPlayer();
         if (player == null || !plugin.config().analysisEnabled() || !plugin.config().checksEnabled()
                 || plugin.bypass().isBypassed(player)) {
@@ -1164,15 +1075,15 @@ public final class PacketCheckPipeline implements Service, Listener {
                 false, true, true,
                 tickCounter.get()
         );
-        CheckState state = data.checkState();
-        if (badPacketsF != null && badPacketsF.enabled()) {
-            FlagContext flag = badPacketsF.checkBlockPlace(data, placed, event.getBlockAgainst(), violations);
-            if (dispatchEventFlag(data, badPacketsF, flag)) {
+        CheckState state = CheckState.forPlayer(data);
+        if (current.badPacketsF != null && current.badPacketsF.enabled()) {
+            FlagContext flag = current.badPacketsF.checkBlockPlace(data, placed, event.getBlockAgainst(), violations);
+            if (dispatchEventFlag(data, current.badPacketsF, flag)) {
                 event.setCancelled(true);
             }
         }
 
-        for (PacketCheck check : badPacketChecksArr) {
+        for (PacketCheck check : current.badPacketChecksArr) {
             if (event.isCancelled()) break;
             if (!check.enabled()) {
                 continue;
@@ -1186,6 +1097,7 @@ public final class PacketCheckPipeline implements Service, Listener {
 
     @EventHandler(priority = EventPriority.HIGHEST)
     public void onVehicleMove(VehicleMoveEvent event) {
+        CheckRegistry current = registry;
         if (!plugin.config().motionFlagsEnabled() || !plugin.config().analysisEnabled()
                 || !plugin.config().checksEnabled()) {
             return;
@@ -1203,7 +1115,7 @@ public final class PacketCheckPipeline implements Service, Listener {
         if (!res.flagged()) {
             return;
         }
-        PacketCheck simCheck = simulationCheck;
+        PacketCheck simCheck = current.simulationCheck;
         if (simCheck == null || !simCheck.enabled()) {
             return;
         }

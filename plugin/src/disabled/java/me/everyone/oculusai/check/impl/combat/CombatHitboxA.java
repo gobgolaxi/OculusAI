@@ -90,7 +90,7 @@ public final class CombatHitboxA extends PacketCheck {
         if (world == null || !world.equals(victim.getWorld())) {
             return CheckOutcome.PASS;
         }
-        if (data.checkState().isMovementRecovering()) {
+        if (CheckState.forPlayer(data).isMovementRecovering()) {
             return CheckOutcome.PASS;
         }
 

@@ -16,7 +16,6 @@ public final class ChecksMenu extends Menu {
     private static final int SLOT_HEADER = 4;
     private static final int SLOT_PREV = 38;
     private static final int SLOT_BACK = 40;
-    private static final int SLOT_MOTION = 44;
     private static final int SLOT_NEXT = 42;
 
     private int page;
@@ -113,11 +112,6 @@ public final class ChecksMenu extends Menu {
                         refresh();
                     });
         }
-
-        boolean motion = plugin.config().motionFlagsEnabled();
-        toggleButton(SLOT_MOTION, item(motion ? Material.REDSTONE_TORCH : Material.LEVER,
-                heading(plugin.lang().text(motion ? "checks-menu.motion-disable" : "checks-menu.motion-enable")),
-                List.of(plugin.lang().text("checks-menu.motion-hint"))), "checks.motion-flags", true);
 
         button(SLOT_BACK, item(Material.ARROW, plugin.lang().text("checks-menu.back"),
                 List.of(plugin.lang().text("checks-menu.back-hint"))),

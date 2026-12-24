@@ -5,7 +5,7 @@ import org.bukkit.util.BoundingBox;
 
 /** Shared eye-to-hitbox melee distance helpers for real entities and packet-only NPCs. */
 public final class MeleeReach {
-    public static final double DEFAULT_MAX_REACH = 3.45D;
+    public static final double DEFAULT_MAX_REACH = 3.0D;
 
     private MeleeReach() {
     }

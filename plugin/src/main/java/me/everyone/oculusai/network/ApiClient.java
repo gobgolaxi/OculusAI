@@ -37,7 +37,7 @@ public final class ApiClient implements Service {
     private static final int HEALTH_FAIL_THRESHOLD = 3;
     private static final long HEALTH_TIMEOUT_MS = 8_000L;
     private static final long CONNECT_TIMEOUT_MIN_MS = 5_000L;
-    private static final long TRAIN_TIMEOUT_MS = 30L * 60L * 1000L;
+
 
     private static final long DATASET_TIMEOUT_MS = 60L * 1000L;
     private static final long RATE_LIMIT_COOLDOWN_MS = 15_000L;
@@ -64,15 +64,13 @@ public final class ApiClient implements Service {
     private volatile int onlinePlayers;
     private volatile int analysedPlayers;
     private TickLoop.Handle presenceTask;
-    private final AtomicBoolean commandInFlight = new AtomicBoolean();
+    private final DashboardCommands dashboard = new DashboardCommands();
     private final AtomicBoolean settingsRefreshing = new AtomicBoolean();
     private final AtomicBoolean probeInFlight = new AtomicBoolean();
     private final Map<String, Long> diagnosticTimes = new java.util.concurrent.ConcurrentHashMap<>();
     private final AtomicLong failures = new AtomicLong();
     private final AtomicLong timeouts = new AtomicLong();
-    private record PredictionCooldown(AtomicLong until, AtomicLong skips) {
-        PredictionCooldown() { this(new AtomicLong(), new AtomicLong()); }
-    }
+    private final EventReports events = new EventReports(this::post);
     private final Map<String, PredictionCooldown> predictionCooldowns = new java.util.concurrent.ConcurrentHashMap<>();
 
     public ApiClient(OculusAI plugin) {
@@ -248,60 +246,31 @@ public final class ApiClient implements Service {
     }
 
     private void pollDashboardCommand() {
-        if (!plugin.getConfig().getBoolean("api.dashboard-commands", true)
-                || plugin.config().apiKey().isBlank() || !commandInFlight.compareAndSet(false, true)) {
-            return;
-        }
         String key = plugin.config().apiKey();
-        post("/plugin/commands/claim", new JsonObject()).whenComplete((job, failure) -> {
-            if (failure != null || job == null || !job.has("id") || job.get("id").isJsonNull()
-                    || !job.has("action") || job.get("action").isJsonNull()) {
-                commandInFlight.set(false);
-                return;
-            }
-            try {
-                plugin.platform().onGlobal(() -> {
-                    boolean ackSent = false;
-                    try {
-                        JsonObject result = new JsonObject();
-                        result.addProperty("command_id", job.get("id").getAsString());
-                        try {
-                            if (!plugin.isEnabled() || !key.equals(plugin.config().apiKey())
-                                    || !plugin.getConfig().getBoolean("api.dashboard-commands", true)) {
-                                throw new IllegalStateException("Dashboard commands are disabled or the key changed");
-                            }
-                            String modelLabel = !activeModelName.isBlank() ? activeModelName : activeModelChoice;
-                            String output = switch (job.get("action").getAsString()) {
-                                case "about" -> "OculusAI " + plugin.buildVersion() + " | "
-                                        + plugin.buildFlavour() + " | Model: " + modelLabel;
-                                case "reload" -> {
-                                    plugin.reloadEverything();
-                                    yield "OculusAI configuration reloaded";
-                                }
-                                default -> throw new IllegalArgumentException("Unsupported dashboard command");
-                            };
-                            result.addProperty("ok", true);
-                            result.addProperty("output", output);
-                        } catch (Throwable error) {
-                            result.addProperty("ok", false);
-                            result.addProperty("output", "Command rejected or failed; check the server log.");
-                            plugin.getLogger().log(java.util.logging.Level.WARNING, "Dashboard command failed", error);
-                        }
-                        HttpRequest ack = builder("/plugin/commands/finish", key)
-                                .header("Content-Type", "application/json")
-                                .POST(HttpRequest.BodyPublishers.ofString(result.toString())).build();
-                        ackSent = true;
-                        send(ack, false).whenComplete((ignored, error) -> commandInFlight.set(false));
-                    } finally {
-                        if (!ackSent) {
-                            commandInFlight.set(false);
-                        }
+        String endpoint = plugin.config().apiUrl();
+        if (key.isBlank() || !plugin.getConfig().getBoolean("api.dashboard-commands", true)) return;
+
+        dashboard.poll((path, body) -> send(builder(endpoint, path, key)
+                        .header("Content-Type", "application/json")
+                        .POST(HttpRequest.BodyPublishers.ofString(body.toString())).build(), false),
+                plugin.platform()::onGlobal, action -> {
+                    if (!plugin.isEnabled() || !key.equals(plugin.config().apiKey())
+                            || !endpoint.equals(plugin.config().apiUrl())
+                            || !plugin.getConfig().getBoolean("api.dashboard-commands", true)) {
+                        throw new IllegalStateException("Dashboard disabled or API configuration changed");
                     }
-                });
-            } catch (Throwable schedulingError) {
-                commandInFlight.set(false);
-            }
-        });
+                    return switch (action) {
+                        case "about" -> "OculusAI " + plugin.buildVersion() + " | "
+                                + plugin.buildFlavour() + " | Model: "
+                                + (activeModelName.isBlank() ? activeModelChoice : activeModelName);
+                        case "reload" -> {
+                            plugin.reloadEverything();
+                            yield "OculusAI configuration reloaded";
+                        }
+                        default -> throw new IllegalArgumentException("Unsupported dashboard command");
+                    };
+                }, error -> plugin.getLogger().log(java.util.logging.Level.WARNING,
+                        "Dashboard command failed", error));
     }
 
     private String presenceQuery() {
@@ -514,36 +483,8 @@ public final class ApiClient implements Service {
 
     public CompletableFuture<JsonObject> train() {
         String key = plugin.config().datasetKey();
-        HttpRequest request = builder("/train/jobs", key)
-                .header("Content-Type", "application/json")
-                .header("Idempotency-Key", UUID.randomUUID().toString())
-                .POST(HttpRequest.BodyPublishers.ofString("{}"))
-                .build();
-        long started = System.nanoTime();
-        return send(request, false).thenCompose(job -> awaitTraining(job, key, started));
-    }
-
-    private CompletableFuture<JsonObject> awaitTraining(JsonObject job, String key, long started) {
-        if (job == null || !job.has("status") || !job.has("job_id")) {
-            return CompletableFuture.completedFuture(null);
-        }
-        String state = job.get("status").getAsString();
-        if ("succeeded".equals(state)) {
-            return CompletableFuture.completedFuture(job.getAsJsonObject("result"));
-        }
-        if ("failed".equals(state) || "interrupted".equals(state)) {
-            return CompletableFuture.failedFuture(new IllegalStateException(job.get("note").getAsString()));
-        }
-        if ((!"queued".equals(state) && !"running".equals(state))
-                || System.nanoTime() - started >= TimeUnit.MILLISECONDS.toNanos(TRAIN_TIMEOUT_MS)) {
-            return CompletableFuture.completedFuture(null);
-        }
-        String id = job.get("job_id").getAsString();
-        if (!id.matches("[0-9a-f]{32}")) return CompletableFuture.completedFuture(null);
-        return CompletableFuture.supplyAsync(() -> null,
-                        CompletableFuture.delayedExecutor(2L, TimeUnit.SECONDS))
-                .thenCompose(ignored -> send(builder("/train/jobs/" + id, key).GET().build(), false))
-                .thenCompose(next -> awaitTraining(next, key, started));
+        String endpoint = plugin.config().apiUrl();
+        return new TrainingJobs(path -> builder(endpoint, path, key), request -> send(request, false)).train();
     }
 
     public CompletableFuture<JsonObject> removeSession(String id) {
@@ -571,39 +512,18 @@ public final class ApiClient implements Service {
         return get("/status");
     }
 
-    public CompletableFuture<JsonObject> reportKick(String player, String uuid,
-                                                   double probability, double buffer,
-                                                   String detail) {
-        JsonObject body = new JsonObject();
-        body.addProperty("player", player);
-        body.addProperty("uuid", uuid);
-        body.addProperty("probability", probability);
-        body.addProperty("buffer", buffer);
-        body.addProperty("detail", detail);
-        return post("/events/kick", body);
+    public CompletableFuture<JsonObject> reportKick(String player, String uuid, double probability,
+                                                     double buffer, String detail) {
+        return events.reportKick(player, uuid, probability, buffer, detail);
     }
 
-    public CompletableFuture<JsonObject> reportAlert(String player, String uuid,
-                                                     double probability, double buffer, String detail,
-                                                     boolean notifyWebhook) {
-        JsonObject body = new JsonObject();
-        body.addProperty("player", player);
-        body.addProperty("uuid", uuid);
-        body.addProperty("probability", probability);
-        body.addProperty("buffer", buffer);
-        body.addProperty("detail", detail);
-        body.addProperty("notify_webhook", notifyWebhook);
-        return post("/events/alert", body);
+    public CompletableFuture<JsonObject> reportAlert(String player, String uuid, double probability,
+                                                      double buffer, String detail, boolean notifyWebhook) {
+        return events.reportAlert(player, uuid, probability, buffer, detail, notifyWebhook);
     }
 
-    public CompletableFuture<JsonObject> reportPlayer(String player, String uuid,
-                                                      String detail, String by) {
-        JsonObject body = new JsonObject();
-        body.addProperty("player", player);
-        body.addProperty("uuid", uuid);
-        body.addProperty("detail", detail);
-        body.addProperty("by", by);
-        return post("/events/report", body);
+    public CompletableFuture<JsonObject> reportPlayer(String player, String uuid, String detail, String by) {
+        return events.reportPlayer(player, uuid, detail, by);
     }
 
     public CompletableFuture<JsonObject> linkStart(String server, String version) {
@@ -753,15 +673,14 @@ public final class ApiClient implements Service {
                 ? predictionCooldowns.computeIfAbsent(requestRoute, ignored -> new PredictionCooldown()) : null;
         final boolean inference = votes && predictPath;
         if (predictPath) {
-            long until = cooldownState.until().get();
-            if (System.currentTimeMillis() < until) {
-                cooldownState.skips().incrementAndGet();
-                failureReason.accept("HTTP 429 cooldown, " + (until - System.currentTimeMillis()) + " ms left");
+            var check = cooldownState.check(System.currentTimeMillis());
+            if (check.remainingMs() > 0) {
+                failureReason.accept("HTTP 429 cooldown, " + check.remainingMs() + " ms left");
                 return CompletableFuture.completedFuture(null);
             }
-            if (until != 0L && cooldownState.until().compareAndSet(until, 0L)) {
+            if (check.ended()) {
                 diagnostic("cooldown-ended", "API " + requestRoute + "; cooldown ended; skipped windows="
-                        + cooldownState.skips().getAndSet(0L), true);
+                        + check.skipped(), true);
             }
         }
         long started = System.nanoTime();
@@ -773,8 +692,7 @@ public final class ApiClient implements Service {
                     }
                     if (response.statusCode() == 429) {
                         long cooldown = retryAfterMs(response.headers().firstValue("Retry-After").orElse(""));
-                        if (predictPath) cooldownState.until().accumulateAndGet(
-                                System.currentTimeMillis() + cooldown, Math::max);
+                        if (predictPath) cooldownState.extendUntil(System.currentTimeMillis() + cooldown);
                         diagnostic("rate-limit-" + requestRoute, "API " + route(request) + "; HTTP 429; retry after="
                                 + cooldown + "ms; prediction cooldown=" + predictPath, false);
                         return null;

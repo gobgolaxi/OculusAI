@@ -53,6 +53,8 @@ repositories {
 }
 
 sourceSets {
+    // Keep the inactive engine covered by tests, outside the shipped plugin.
+    test { java.srcDir("src/disabled/java") }
     main {
         java.srcDirs("src/main/java", "src/$versionDir/java")
         resources.srcDirs("src/main/resources", "src/$versionDir/resources")

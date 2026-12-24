@@ -7,8 +7,6 @@ import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 import me.everyone.oculusai.OculusAI;
-import me.everyone.oculusai.check.engine.CheckCategory;
-import me.everyone.oculusai.check.engine.PacketCheck;
 import me.everyone.oculusai.command.Commands;
 import me.everyone.oculusai.core.Service;
 import me.everyone.oculusai.player.PlayerData;
@@ -95,9 +93,6 @@ public final class Alerts implements Service {
             return;
         }
         VerboseScope scope = VerboseScope.ALL;
-        if (check instanceof PacketCheck packet && packet.category() == CheckCategory.SIMULATION) {
-            scope = detail.startsWith("ctx=elytra ") ? VerboseScope.ELYTRA : VerboseScope.MOVEMENT;
-        }
         String plain = visibleDetail(check, Msg.strip(detail));
         var vl = VL_SUFFIX.matcher(plain);
         String count = vl.find() ? " <gray>×" + vl.group(1) : "";

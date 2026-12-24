@@ -62,7 +62,6 @@ public final class OculusAI extends JavaPlugin {
     private Mitigation mitigation;
     private BanCounter banCounter;
     private Checks checks;
-    private me.everyone.oculusai.check.engine.PacketCheckPipeline packetChecks;
     private AimDetection detection;
     private me.everyone.oculusai.detection.crystal.Crystals crystals;
     private me.everyone.oculusai.storage.CrystalDataset crystalData;
@@ -158,7 +157,6 @@ public final class OculusAI extends JavaPlugin {
         punishments = register(new Punishments(this));
         mitigation = register(new Mitigation(this));
         checks = register(new Checks(this));
-        packetChecks = register(new me.everyone.oculusai.check.engine.PacketCheckPipeline(this));
         detection = register(new AimDetection(this));
         crystals = register(new me.everyone.oculusai.detection.crystal.Crystals(this));
         crystalData = register(new me.everyone.oculusai.storage.CrystalDataset(this));
@@ -381,9 +379,6 @@ public final class OculusAI extends JavaPlugin {
         return checks;
     }
 
-    public me.everyone.oculusai.check.engine.PacketCheckPipeline packetChecks() {
-        return packetChecks;
-    }
 
     public AimDetection detection() {
         return detection;

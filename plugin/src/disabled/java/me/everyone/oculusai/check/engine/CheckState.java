@@ -7,6 +7,13 @@ import org.bukkit.Location;
 import org.bukkit.World;
 
 public final class CheckState {
+    private static final java.util.Map<me.everyone.oculusai.player.PlayerData, CheckState> STATES =
+            new java.util.WeakHashMap<>();
+
+    public static synchronized CheckState forPlayer(me.everyone.oculusai.player.PlayerData data) {
+        return STATES.computeIfAbsent(data, ignored -> new CheckState());
+    }
+
 
     public static final long SETBACK_LOCK_MS = 1_000L;
 
@@ -108,8 +115,7 @@ public final class CheckState {
     private long lastTotemPopMs;
 
     // Timer balance (token bucket: +50ms per movement packet, -elapsedMs real time)
-    private double timerBalanceMs = -150.0D;
-    private long lastTimerNanos;
+    private final MovementTimer movementTimer = new MovementTimer();
 
     // 0.5-second active setback lock state
     private long setbackLockUntilMs;
@@ -338,18 +344,7 @@ public final class CheckState {
     }
 
     public synchronized double recordTimerPacket(long nowNanos) {
-        if (lastTimerNanos == 0L || isExemptMovement()) {
-            lastTimerNanos = nowNanos;
-            timerBalanceMs = -150.0D;
-            return timerBalanceMs;
-        }
-        double elapsedMs = (nowNanos - lastTimerNanos) / 1_000_000.0D;
-        lastTimerNanos = nowNanos;
-        // Preserve the credit from a stall for its catch-up packets, including packets
-        // delivered in the same millisecond. Arrival batching must not create time.
-        timerBalanceMs = Math.max(-1_500.0D, timerBalanceMs + 50.0D - Math.max(0.0D, elapsedMs));
-
-        return timerBalanceMs;
+        return movementTimer.record(nowNanos, isExemptMovement());
     }
 
     public synchronized int confirmSimulationDeviation(int deviation) {
@@ -374,10 +369,10 @@ public final class CheckState {
         return lastFlyingNanos < movementRecoveryUntilNanos;
     }
 
-    public synchronized double timerBalanceMs() { return timerBalanceMs; }
+    public synchronized double timerBalanceMs() { return movementTimer.balanceMs(); }
 
     public synchronized void resetTimerBalance() {
-        timerBalanceMs = -1000.0D;
+        movementTimer.resetBalance();
     }
 
     public synchronized void tickUsingItem(boolean handRaised) {
@@ -551,7 +546,7 @@ public final class CheckState {
         this.pluginMotionExemptTicks = Math.max(this.pluginMotionExemptTicks, ticks);
         this.velocityExemptTicks = Math.max(this.velocityExemptTicks, ticks);
         this.pendingKbTicks = 0;
-        this.timerBalanceMs = Math.min(0.0D, this.timerBalanceMs);
+        movementTimer.clearExcess();
         resetVerticalSpike();
     }
 
@@ -666,7 +661,7 @@ public final class CheckState {
         this.consecutivePositions = false;
         this.simulationDeviation = 0;
         this.teleportExemptTicks = 12;
-        this.timerBalanceMs = -150.0D;
+        movementTimer.restart();
         this.deltaX = 0.0D;
         this.deltaY = 0.0D;
         this.deltaZ = 0.0D;
@@ -854,7 +849,7 @@ public final class CheckState {
 
     public synchronized void markExplosionKnockback() {
         this.velocityExemptTicks = Math.max(this.velocityExemptTicks, 20);
-        this.timerBalanceMs = Math.min(0.0D, this.timerBalanceMs);
+        movementTimer.clearExcess();
         this.pendingKbTicks = 0;
         resetVerticalSpike();
     }

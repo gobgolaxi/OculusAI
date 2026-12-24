@@ -102,12 +102,8 @@ public final class Crystals implements Service, Listener {
             remember(crystal.getUniqueId(), breaker.getUniqueId());
             CrystalTimeline timeline = timeline(breaker);
             if (timeline != null) {
-                if (event.getDamager() == breaker && timeline.hitBeforeSeen(crystal.getEntityId())) {
-                    PlayerData data = plugin.data().get(breaker);
-                    if (data != null) {
-                        plugin.checks().onCrystalUnseenHit(data);
-                    }
-                }
+                // Keep the ML input without raising a separate rule-based alert.
+                if (event.getDamager() == breaker) timeline.hitBeforeSeen(crystal.getEntityId());
                 Location centre = crystal.getLocation().add(0.0D, 1.0D, 0.0D);
                 timeline.broken(angle(breaker, centre), distance(breaker, centre));
             }

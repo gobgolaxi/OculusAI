@@ -841,9 +841,6 @@ public final class Npcs implements Service, Listener {
                 || !npc.world().equals(eye.getWorld()) || !npc.withinMeleeReach(eye)) {
             return;
         }
-        if (!plugin.packetChecks().allowsHitbox(eye, npc.boundingBox())) {
-            return;
-        }
         if (!npc.canBeHurt(ticks, HURT_COOLDOWN_TICKS)) {
             return;
         }

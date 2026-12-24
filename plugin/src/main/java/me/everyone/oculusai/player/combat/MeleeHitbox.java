@@ -6,15 +6,16 @@ import org.bukkit.util.Vector;
 
 /** Shared look-ray validation for server entities and packet-only dummies. */
 public final class MeleeHitbox {
-    public static final double DEFAULT_MARGIN = 0.06D;
-    public static final double MAX_MARGIN = 0.15D;
-    public static final double MAX_RAY_LENGTH = 3.0D;
+    public static final double DEFAULT_MARGIN = 0.03D;
+    public static final double MAX_MARGIN = 0.03D;
+    private static final double MAX_COMPENSATED_MARGIN = 0.15D;
+    public static final double MAX_RAY_LENGTH = MeleeReach.DEFAULT_MAX_REACH;
 
     private MeleeHitbox() {
     }
 
     public static boolean intersects(Location eye, BoundingBox target, double margin) {
-        return intersects(eye, target, margin, MAX_RAY_LENGTH);
+        return intersects(eye, target, Math.min(margin, MAX_MARGIN), MAX_RAY_LENGTH);
     }
 
     public static boolean intersects(Location eye, BoundingBox target, double margin, double maxDistance) {
@@ -33,7 +34,7 @@ public final class MeleeHitbox {
                 || !Double.isFinite(direction.getZ())) {
             return false;
         }
-        double expansion = Double.isFinite(margin) ? Math.max(0.0D, Math.min(MAX_MARGIN, margin)) : DEFAULT_MARGIN;
+        double expansion = Double.isFinite(margin) ? Math.max(0.0D, Math.min(MAX_COMPENSATED_MARGIN, margin)) : DEFAULT_MARGIN;
         BoundingBox box = target.clone().expand(expansion);
         Vector origin = eye.toVector();
         return box.contains(origin) || box.rayTrace(origin, direction, maxDistance) != null;

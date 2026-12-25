@@ -1,6 +1,7 @@
 package me.everyone.oculusai.ui.menu;
 
 import me.everyone.oculusai.ui.menu.checks.ProtectionMenu;
+import me.everyone.oculusai.ui.menu.checks.PunishmentMenu;
 import me.everyone.oculusai.ui.menu.monitor.MonitoringMenu;
 import me.everyone.oculusai.ui.menu.tools.SettingsMenu;
 import java.util.List;
@@ -17,10 +18,11 @@ import org.bukkit.inventory.ItemStack;
 
 public final class DashboardMenu extends Menu {
 
-    private static final int SLOT_PROTECTION = 10;
+    private static final int SLOT_PROTECTION = 11;
+    private static final int SLOT_PUNISHMENT = 13;
     private static final int SLOT_MONITORING = 12;
     private static final int SLOT_VERBOSE = 14;
-    private static final int SLOT_INTERFACE = 16;
+    private static final int SLOT_INTERFACE = 15;
 
     @Override protected boolean customLayout() { return true; }
 
@@ -68,6 +70,17 @@ public final class DashboardMenu extends Menu {
         toggle(SLOT_PROTECTION, protectionIcon,
                 () -> afterClick(() -> new ChecksMenu(plugin, viewer, this::open).open()),
                 () -> afterClick(() -> new ProtectionMenu(plugin, viewer).open()));
+
+        boolean punishing = plugin.config().punishmentEnabled();
+        ItemStack punishmentIcon = item(Material.IRON_SWORD,
+                heading(strip(plugin.lang().text("dashboard.punish.name"))),
+                List.of(plugin.lang().text(punishing
+                        ? "dashboard.punish.state-on" : "dashboard.punish.state-off")));
+        if (punishing) {
+            glow(punishmentIcon);
+        }
+        button(SLOT_PUNISHMENT, punishmentIcon,
+                () -> afterClick(() -> new PunishmentMenu(plugin, viewer, this::open).open()));
 
         boolean verbose = plugin.alerts().verboseEnabled(viewer.getUniqueId());
         button(SLOT_VERBOSE, item(verbose ? Material.LIME_DYE : Material.GRAY_DYE,

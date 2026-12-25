@@ -6,6 +6,7 @@ import java.util.UUID;
 import me.everyone.oculusai.OculusAI;
 import me.everyone.oculusai.player.PlayerData;
 import me.everyone.oculusai.ui.menu.checks.ChecksMenu;
+import me.everyone.oculusai.ui.menu.checks.PunishmentMenu;
 import me.everyone.oculusai.ui.menu.DashboardMenu;
 import me.everyone.oculusai.ui.menu.monitor.HistoryMenu;
 import me.everyone.oculusai.ui.menu.monitor.PlayersMenu;
@@ -46,6 +47,11 @@ public final class Menus implements Service, Listener {
     public void openSettings(Player player) {
         plugin.mainThread().run(
                 () -> new SettingsMenu(plugin, player).open());
+    }
+
+    public void openPunishments(Player player) {
+        plugin.mainThread().run(
+                () -> new PunishmentMenu(plugin, player, () -> openDashboard(player)).open());
     }
 
     public void openChecks(Player player) {

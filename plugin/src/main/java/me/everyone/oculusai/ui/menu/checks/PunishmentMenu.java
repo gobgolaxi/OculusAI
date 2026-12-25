@@ -22,8 +22,15 @@ public final class PunishmentMenu extends Menu {
     private static final int SLOT_BAN_WITH = 26;
     private static final int SLOT_BACK = 27;
 
+    private final Runnable back;
+
     public PunishmentMenu(OculusAI plugin, Player viewer) {
+        this(plugin, viewer, () -> new ProtectionMenu(plugin, viewer).open());
+    }
+
+    public PunishmentMenu(OculusAI plugin, Player viewer, Runnable back) {
         super(plugin, viewer);
+        this.back = back;
     }
 
     @Override
@@ -114,7 +121,7 @@ public final class PunishmentMenu extends Menu {
                         Map.of("value", banCommand())))));
 
         button(SLOT_BACK, item(Material.ARROW, plugin.lang().text("shared.back"), null),
-                () -> new ProtectionMenu(plugin, viewer).open());
+                () -> afterClick(back));
     }
 
     private void choose(String id) {

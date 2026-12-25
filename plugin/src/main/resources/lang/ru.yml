@@ -148,7 +148,7 @@ dashboard:
     lopsided: "<white>Перекос <accent>%value%<white>:1 - собери больше меньшей стороны"
     healthy: "<white>Баланс <accent>%value%:1<white>, нормальный"
 players:
-  title: "Players"
+  title: "Игроки"
   buffer: "<white>Буфер: <accent>%value%<white>/<accent>%max%"
   last-reading: "<white>Последний reading: <accent>%value%"
   windows: "<white>Окон проанализировано: <accent>%value%"

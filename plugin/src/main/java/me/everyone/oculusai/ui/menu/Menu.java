@@ -53,6 +53,10 @@ public abstract class Menu implements InventoryHolder {
 
     protected abstract void build();
 
+    protected boolean showBorder() {
+        return true;
+    }
+
     protected boolean fillBackground() {
         return false;
     }
@@ -70,7 +74,7 @@ public abstract class Menu implements InventoryHolder {
 
     public final void open() {
         inventory = Bukkit.createInventory(this, size(), title());
-        border = perimeter(size() / 9);
+        border = showBorder() ? perimeter(size() / 9) : List.of();
         refresh();
         plugin.platform().onEntity(viewer, () -> {
             viewer.openInventory(inventory);

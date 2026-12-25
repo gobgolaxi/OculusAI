@@ -52,6 +52,12 @@ public final class CrystalTimeline {
     private int collectingTicks;
     private boolean recording;
     private Sink sink;
+    private final Deque<Double> recentScores = new ArrayDeque<>();
+
+    public synchronized List<Double> recentScores() {
+        return List.copyOf(recentScores);
+    }
+
     private double probability = Double.NaN;
     private long readingSequence;
     private long lastReadingMs;
@@ -391,6 +397,13 @@ public final class CrystalTimeline {
     public synchronized void applyProbability(double value, double suspicion, double gain,
                                               double decay, double leak, double max,
                                               double maxStep) {
+        if (!Double.isFinite(value)) {
+            return;
+        }
+        recentScores.addLast(value);
+        if (recentScores.size() > 240) {
+            recentScores.removeFirst();
+        }
         probability = value;
         readingSequence++;
         lastReadingMs = System.currentTimeMillis();

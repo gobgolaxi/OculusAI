@@ -16,11 +16,11 @@ public final class PunishmentMenu extends Menu {
 
     private static final int[] ANIMATION_SLOTS = {10, 11, 12, 13, 14, 15, 16, 21, 22, 23};
 
-    private static final int SLOT_ENABLED = 28;
-    private static final int SLOT_STRIP = 29;
-    private static final int SLOT_BAN_AFTER = 33;
-    private static final int SLOT_BAN_WITH = 34;
-    private static final int SLOT_BACK = 48;
+    private static final int SLOT_ENABLED = 19;
+    private static final int SLOT_STRIP = 20;
+    private static final int SLOT_BAN_AFTER = 25;
+    private static final int SLOT_BAN_WITH = 26;
+    private static final int SLOT_BACK = 30;
 
     public PunishmentMenu(OculusAI plugin, Player viewer) {
         super(plugin, viewer);

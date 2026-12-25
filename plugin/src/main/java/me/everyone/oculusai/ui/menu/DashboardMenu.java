@@ -3,8 +3,6 @@ package me.everyone.oculusai.ui.menu;
 import me.everyone.oculusai.ui.menu.checks.ProtectionMenu;
 import me.everyone.oculusai.ui.menu.monitor.MonitoringMenu;
 import me.everyone.oculusai.ui.menu.tools.SettingsMenu;
-import me.everyone.oculusai.ui.menu.tools.ToolsMenu;
-import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import me.everyone.oculusai.OculusAI;
@@ -22,10 +20,9 @@ public final class DashboardMenu extends Menu {
     private static final int SLOT_PROTECTION = 10;
     private static final int SLOT_MONITORING = 12;
     private static final int SLOT_VERBOSE = 14;
-    private static final int SLOT_RELOAD = 16;
-    private static final int SLOT_POWER = 30;
-    private static final int SLOT_INTERFACE = 32;
-    private static final int SLOT_TOOLS = 34;
+    private static final int SLOT_INTERFACE = 16;
+
+    @Override protected boolean customLayout() { return true; }
 
     public DashboardMenu(OculusAI plugin, Player viewer) {
         super(plugin, viewer);
@@ -44,26 +41,9 @@ public final class DashboardMenu extends Menu {
     @Override
     protected void build() {
         boolean analysis = plugin.config().analysisEnabled();
-        String modelName = plugin.api().activeModelName();
-
-        List<String> powerLore = new ArrayList<>();
-        powerLore.add(plugin.lang().text(analysis
-                ? "dashboard.power.state-on" : "dashboard.power.state-off"));
-        if (modelName != null && !modelName.isBlank()) {
-            powerLore.add(plugin.lang().text("category.power.model",
-                    Map.of("value", modelName)));
-        }
-
-        powerLore.add("");
-        powerLore.add(plugin.lang().text("dashboard.power.left"));
-        powerLore.add(plugin.lang().text("dashboard.power.right"));
-        ItemStack power = item(analysis ? Material.BEACON : Material.GRAY_DYE,
-                heading("OculusAI"), powerLore);
-        if (analysis) {
-            glow(power);
-        }
-        toggle(SLOT_POWER, power, () -> toggle("analysis.enabled", true),
-                () -> afterClick(() -> new SettingsMenu(plugin, viewer).open()));
+        button(31, item(Material.COMPASS, plugin.lang().text("shared.refresh"), null), this::refresh);
+        button(32, item(Material.BARRIER, plugin.lang().text("shared.close"), null),
+                () -> afterClick(viewer::closeInventory));
 
         toggle(SLOT_MONITORING, item(Material.PLAYER_HEAD,
                         heading(strip(plugin.lang().text("dashboard.players.name"))),
@@ -99,30 +79,12 @@ public final class DashboardMenu extends Menu {
                                 ? "dashboard.verbose-on" : "dashboard.verbose-off"),
                                 plugin.lang().text("shared.click-toggle"))),
                 this::toggleVerbose);
-        button(SLOT_RELOAD, item(Material.REDSTONE,
-                        heading(strip(plugin.lang().text("category.tools.reload.name"))),
-                        List.of(plugin.lang().text("dashboard.reload-hint"))),
-                click -> {
-                    if (click.shift() && !click.right()) {
-                        afterClick(() -> {
-                            viewer.performCommand("oculusai:oculusai reload");
-                            refresh();
-                        });
-                    }
-                });
-
         var theme = plugin.theme().current();
         button(SLOT_INTERFACE, item(Material.NETHER_STAR,
                         heading(strip(plugin.lang().text("category.interface.title"))),
                         List.of(plugin.lang().text("dashboard.theme.current",
                                 Map.of("value", plugin.lang().text("theme." + theme.id()))))),
                 () -> afterClick(() -> new SettingsMenu(plugin, viewer).open()));
-
-        button(SLOT_TOOLS, item(Material.ANVIL,
-                        heading(strip(plugin.lang().text("category.tools.title"))),
-                        List.of(plugin.lang().text("dashboard.dummy.count",
-                                Map.of("value", Integer.toString(plugin.npcs().count()))))),
-                () -> afterClick(() -> new ToolsMenu(plugin, viewer).open()));
 
     }
 
@@ -141,12 +103,5 @@ public final class DashboardMenu extends Menu {
 
     private static String strip(String text) {
         return ChatColor.stripColor(text);
-    }
-
-    private void toggle(String path, boolean fallback) {
-        plugin.getConfig().set(path, !plugin.getConfig().getBoolean(path, fallback));
-        plugin.saveConfig();
-        plugin.reloadEverything();
-        refresh();
     }
 }

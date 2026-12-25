@@ -12,11 +12,11 @@ import org.bukkit.inventory.ItemStack;
 
 public final class SettingsMenu extends Menu {
 
-    private static final int SLOT_ALERT_SOUND = 20;
-    private static final int SLOT_THEME = 22;
-    private static final int SLOT_PROB_FORMAT = 24;
-    private static final int SLOT_ANALYSIS = 26;
-    private static final int SLOT_BACK = 48;
+    private static final int SLOT_ALERT_SOUND = 11;
+    private static final int SLOT_THEME = 13;
+    private static final int SLOT_PROB_FORMAT = 15;
+    private static final int SLOT_ANALYSIS = 17;
+    private static final int SLOT_BACK = 30;
 
     private static final String[] ALERT_SOUNDS = {
             "BLOCK_NOTE_BLOCK_BELL",

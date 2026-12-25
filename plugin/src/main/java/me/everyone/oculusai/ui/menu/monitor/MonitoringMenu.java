@@ -13,10 +13,10 @@ import org.bukkit.inventory.ItemStack;
 
 public final class MonitoringMenu extends Menu {
 
-    private static final int SLOT_PLAYERS = 21;
-    private static final int SLOT_ALWAYS_PROB = 23;
-    private static final int SLOT_PROB_HEIGHT = 25;
-    private static final int SLOT_BACK = 48;
+    private static final int SLOT_PLAYERS = 12;
+    private static final int SLOT_ALWAYS_PROB = 14;
+    private static final int SLOT_PROB_HEIGHT = 16;
+    private static final int SLOT_BACK = 30;
 
     public MonitoringMenu(OculusAI plugin, Player viewer) {
         super(plugin, viewer);

@@ -13,12 +13,8 @@ import org.bukkit.inventory.ItemStack;
 public final class CheckSettingsMenu extends Menu {
 
     private static final int SLOT_HEADER = 4;
-    private static final int SLOT_BACK = 48;
-    private static final int[] OPTION_SLOTS = {
-            10, 11, 12, 13, 14, 15, 16,
-            19, 20, 21, 22, 23, 24, 25,
-            28, 29, 30, 31, 32, 33, 34
-    };
+    private static final int SLOT_BACK = 30;
+    @Override protected boolean customLayout() { return true; }
 
     private record Option(String key, Material material, String path, boolean toggle,
                           double fallback, double min, double max, double step,
@@ -75,22 +71,24 @@ public final class CheckSettingsMenu extends Menu {
                         plugin.lang().text("check-settings.header-hint"))));
 
         List<Option> options = options();
-        int[] slots = options.size() <= 7 ? centred(2, options.size()) : OPTION_SLOTS;
+        int[] slots = centred(1, options.size());
         for (int i = 0; i < options.size() && i < slots.length; i++) {
             Option option = options.get(i);
             button(slots[i], optionItem(option), click -> change(option, click));
         }
 
+        button(31, item(Material.COMPASS, plugin.lang().text("shared.refresh"), null), this::refresh);
+        button(32, item(Material.BARRIER, plugin.lang().text("shared.close"), null),
+                () -> afterClick(viewer::closeInventory));
         button(SLOT_BACK, item(Material.ARROW, plugin.lang().text("check-settings.back"),
                 List.of(plugin.lang().text("check-settings.back-hint"))),
-                () -> new ChecksMenu(plugin, viewer).open());
+                () -> afterClick(() -> new ChecksMenu(plugin, viewer).open()));
     }
 
     private List<Option> options() {
         return switch (checkId) {
             case "aim" -> List.of(
                     Option.toggle("enabled", Material.LEVER, "checks.aim.enabled", true),
-                    Option.toggle("test-only", Material.LEVER, "checks.aim.test-only", false),
                     Option.number("smooth", Material.HOPPER, "checks.aim.smooth-windows",
                             plugin.config().checkAimSmoothWindows(), 1.0D, 15.0D, 1.0D, true),
                     Option.number("alert-at", Material.BELL, "buffer.alert-at",
@@ -99,28 +97,8 @@ public final class CheckSettingsMenu extends Menu {
                     Option.number("punish-at", Material.IRON_SWORD, "buffer.punish-at",
                             plugin.config().punishAt(), 0.0D, plugin.config().bufferMax(),
                             0.1D, false),
-                    Option.number("buffer-max", Material.CHEST, "buffer.max",
-                            plugin.config().bufferMax(), 0.1D, 50.0D, 0.5D, false),
-                    Option.number("gain", Material.REDSTONE, "buffer.gain",
-                            plugin.config().gain(), 0.1D, 10.0D, 0.1D, false),
-                    Option.number("decay", Material.GUNPOWDER, "buffer.decay",
-                            plugin.config().decay(), 0.1D, 10.0D, 0.1D, false),
-                    Option.number("leak", Material.SNOWBALL, "buffer.leak",
-                            plugin.config().bufferLeak(), 0.0D, 0.9D, 0.1D, false),
-                    Option.number("max-step", Material.LEAD, "buffer.max-step",
-                            plugin.config().bufferMaxStep(), 0.0D, 20.0D, 0.1D, false),
-                    Option.toggle("reset-after-combat", Material.WATER_BUCKET,
-                            "checks.aim.reset-after-combat", true),
-                    Option.toggle("cancel-damage", Material.SHIELD,
-                            "checks.aim.cancel-damage", false),
-                    Option.number("cancel-damage-at", Material.GOLDEN_SWORD,
-                            "checks.aim.cancel-damage-at",
-                            plugin.getConfig().getDouble("checks.aim.cancel-damage-at", 0.75D),
-                            0.50D, 0.99D, 0.05D, false),
                     Option.number("confirmations", Material.REPEATER, "checks.aim.confirmations",
-                            plugin.config().checkAimConfirmations(), 1.0D, 50.0D, 1.0D, true),
-                    Option.millis("cooldown-ms", Material.CLOCK, "checks.aim.cooldown-ms",
-                            plugin.config().checkAimCooldownMs(), 0.0D, 600_000.0D, 1_000.0D));
+                            plugin.config().checkAimConfirmations(), 1.0D, 50.0D, 1.0D, true));
             case "wall" -> List.of(
                     Option.toggle("enabled", Material.LEVER, "checks.wall.enabled", true),
                     Option.toggle("test-only", Material.LEVER, "checks.wall.test-only", false),

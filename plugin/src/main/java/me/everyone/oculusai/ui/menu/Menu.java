@@ -45,7 +45,7 @@ public abstract class Menu implements InventoryHolder {
     private Inventory inventory;
     private final Map<Integer, Button> buttons = new HashMap<>();
     private final Map<Integer, ItemStack> content = new HashMap<>();
-    protected static final int PER_PAGE = 40;
+    protected static final int PER_PAGE = 24;
 
     protected enum Section {
         HOME, MONITOR, PROTECTION, SETTINGS, TOOLS
@@ -61,6 +61,10 @@ public abstract class Menu implements InventoryHolder {
     protected abstract void build();
 
     protected abstract Section section();
+
+    protected final int size() {
+        return 36;
+    }
 
     protected boolean customLayout() {
         return false;
@@ -82,7 +86,7 @@ public abstract class Menu implements InventoryHolder {
     }
 
     public final void open() {
-        inventory = Bukkit.createInventory(this, 54, title());
+        inventory = Bukkit.createInventory(this, size(), title());
         refresh();
         plugin.platform().onEntity(viewer, () -> {
             viewer.openInventory(inventory);
@@ -100,8 +104,9 @@ public abstract class Menu implements InventoryHolder {
         if (!customLayout()) {
             navigation();
         }
+        ItemStack bottom = glass(Material.BLACK_STAINED_GLASS_PANE);
         for (int slot = 0; slot < inventory.getSize(); slot++) {
-            inventory.setItem(slot, content.get(slot));
+            inventory.setItem(slot, content.getOrDefault(slot, slot >= size() - 9 ? bottom : null));
         }
     }
 
@@ -113,27 +118,47 @@ public abstract class Menu implements InventoryHolder {
                     () -> new MonitoringMenu(plugin, viewer).open());
             category(18, Section.PROTECTION, Material.DIAMOND_SWORD, "category.protection.title",
                     () -> new ProtectionMenu(plugin, viewer).open());
-            category(27, Section.SETTINGS, Material.COMPARATOR, "category.interface.title",
+            category(28, Section.SETTINGS, Material.COMPARATOR, "category.interface.title",
                     () -> new SettingsMenu(plugin, viewer).open());
-            category(36, Section.TOOLS, Material.ANVIL, "category.tools.title",
+            category(34, Section.TOOLS, Material.ANVIL, "category.tools.title",
                     () -> new ToolsMenu(plugin, viewer).open());
         }
-        if (!content.containsKey(49)) {
-            button(49, item(Material.COMPASS, plugin.lang().text("shared.refresh"), null), this::refresh);
+        if (!content.containsKey(31)) {
+            button(31, item(Material.COMPASS, plugin.lang().text("shared.refresh"), null), this::refresh);
         }
-        button(50, item(Material.BARRIER, plugin.lang().text("shared.close"), null),
+        button(32, item(Material.BARRIER, plugin.lang().text("shared.close"), null),
                 () -> afterClick(viewer::closeInventory));
         ItemStack filler = glass(Material.BLACK_STAINED_GLASS_PANE);
-        for (int slot = 0; slot < 54; slot++) {
-            if (slot % 9 == 0 || slot >= 45) {
+        for (int slot = 0; slot < size(); slot++) {
+            if (slot % 9 == 0 && slot < size() - 9) {
                 content.putIfAbsent(slot, filler);
             }
         }
     }
 
+    protected final void footer(int page, int last, Runnable back, java.util.function.IntConsumer change) {
+        int center = size() - 5;
+        if (page > 0) {
+            button(center - 2, item(Material.ARROW, "§b« " + page, null), () -> {
+                change.accept(page - 1);
+                refresh();
+            });
+        }
+        button(center - 1, item(Material.ARROW, plugin.lang().text("shared.back"), null), () -> afterClick(back));
+        pageControl(page, last + 1, this::refresh);
+        button(center + 1, item(Material.BARRIER, plugin.lang().text("shared.close"), null),
+                () -> afterClick(viewer::closeInventory));
+        if (page < last) {
+            button(center + 2, item(Material.ARROW, "§b" + (page + 2) + " »", null), () -> {
+                change.accept(page + 1);
+                refresh();
+            });
+        }
+    }
+
     protected final void pageControl(int page, int total, Runnable refreshPage) {
         String counter = "§f" + (page + 1) + " §8/ §f" + total;
-        button(49, item(Material.COMPASS, counter, List.of(plugin.lang().text("shared.refresh"))), refreshPage);
+        button(size() - 5, item(Material.COMPASS, counter, List.of(plugin.lang().text("shared.refresh"))), refreshPage);
     }
 
     private void category(int slot, Section target, Material material, String key, Runnable action) {
@@ -154,7 +179,7 @@ public abstract class Menu implements InventoryHolder {
 
     protected final void button(int slot, ItemStack item, Consumer<Click> action) {
         set(slot, item);
-        if (slot >= 0 && slot < 54) {
+        if (slot >= 0 && slot < inventory.getSize()) {
             buttons.put(slot, new Button(item, action));
         }
     }
@@ -311,7 +336,7 @@ public abstract class Menu implements InventoryHolder {
         return stack;
     }
 
-    private static ItemStack glass(Material material) {
+    protected static ItemStack glass(Material material) {
         ItemStack stack = new ItemStack(material);
         ItemMeta meta = stack.getItemMeta();
         if (meta == null) {

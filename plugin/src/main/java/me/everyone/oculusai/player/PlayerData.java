@@ -75,6 +75,7 @@ public final class PlayerData {
     private final me.everyone.oculusai.detection.crystal.CrystalTimeline crystal =
             new me.everyone.oculusai.detection.crystal.CrystalTimeline();
     private volatile double hitsProbability;
+    private final Deque<Double> hitsHistory = new ArrayDeque<>();
     private volatile double aimDisplayProbability = Double.NaN;
     private volatile double aimEvidence;
     private volatile double hitsEvidence;
@@ -133,6 +134,20 @@ public final class PlayerData {
 
     public void hitsProbability(double value) {
         this.hitsProbability = value;
+        if (Double.isFinite(value)) {
+            synchronized (hitsHistory) {
+                hitsHistory.addLast(value);
+                if (hitsHistory.size() > MAX_READINGS) {
+                    hitsHistory.removeFirst();
+                }
+            }
+        }
+    }
+
+    public List<Double> hitsHistory() {
+        synchronized (hitsHistory) {
+            return List.copyOf(hitsHistory);
+        }
     }
 
     public double aimDisplayProbability() {

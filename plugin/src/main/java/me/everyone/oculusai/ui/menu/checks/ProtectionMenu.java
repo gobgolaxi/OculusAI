@@ -13,10 +13,10 @@ import org.bukkit.inventory.ItemStack;
 
 public final class ProtectionMenu extends Menu {
 
-    private static final int SLOT_CHECKS = 21;
-    private static final int SLOT_PUNISHMENT = 23;
-    private static final int SLOT_TEST_MODE = 25;
-    private static final int SLOT_BACK = 48;
+    private static final int SLOT_CHECKS = 12;
+    private static final int SLOT_PUNISHMENT = 14;
+    private static final int SLOT_TEST_MODE = 16;
+    private static final int SLOT_BACK = 30;
 
     public ProtectionMenu(OculusAI plugin, Player viewer) {
         super(plugin, viewer);

@@ -18,10 +18,10 @@ import org.bukkit.inventory.ItemStack;
 
 public final class NpcPlayersMenu extends Menu {
 
-    private static final int SLOT_CLEAR_ALL = 45;
-    private static final int SLOT_PREVIOUS = 47;
-    private static final int SLOT_BACK = 48;
-    private static final int SLOT_NEXT = 51;
+    private static final int SLOT_CLEAR_ALL = 27;
+    private static final int SLOT_PREVIOUS = 29;
+    private static final int SLOT_BACK = 30;
+    private static final int SLOT_NEXT = 33;
 
     private final List<PlayerData> shown = new ArrayList<>();
     private int page;

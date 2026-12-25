@@ -30,10 +30,10 @@ public final class DummyMenu extends Menu {
     private static final int SLOT_INVULNERABLE = 24;
     private static final int SLOT_ATTACKING = 25;
 
-    private static final int SLOT_JUMPING = 29;
-    private static final int SLOT_KNOCKBACK = 31;
-    private static final int SLOT_REMOVE = 33;
-    private static final int SLOT_BACK = 48;
+    private static final int SLOT_JUMPING = 2;
+    private static final int SLOT_KNOCKBACK = 4;
+    private static final int SLOT_REMOVE = 6;
+    private static final int SLOT_BACK = 30;
 
     private static final double DEFAULT_HEALTH = 20.0D;
     private static final double MIN_HEALTH = 1.0D;

@@ -511,6 +511,9 @@ npc:
   spawned: "<white>Заспавнено манекенов: <accent>%value%<white>."
   cleared: "<white>Манекены убраны."
   full: "<white>Уже достигнут лимит манекенов."
+  no-active: "<white>Сначала создайте манекен для этого игрока."
+  previous: "<white>Предыдущая страница"
+  next: "<white>Следующая страница"
   unsupported: "<white>Манекен не работает на Folia: он ходит за игроком между регионами, а Folia этого из одного потока не позволяет."
   killed: "<white>Манекен <accent>%value%<white> повержен."
 dummy:

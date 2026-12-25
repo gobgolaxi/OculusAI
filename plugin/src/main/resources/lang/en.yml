@@ -513,6 +513,9 @@ npc:
   spawned: "<white>Spawned <accent>%value%<white> sparring dummy/dummies."
   cleared: "<white>Sparring dummies removed."
   full: "<white>Already at the sparring dummy limit."
+  no-active: "<white>Spawn a sparring dummy for this player first."
+  previous: "<white>Previous page"
+  next: "<white>Next page"
   unsupported: "<white>The sparring manikin does not work on Folia: it walks after a player across regions, which Folia does not allow from one thread."
   killed: "<white>Dummy <accent>%value%<white> is down."
 dummy:

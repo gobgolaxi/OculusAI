@@ -33,16 +33,23 @@ public final class DummyMenu extends Menu {
     private static final int SLOT_JUMPING = 29;
     private static final int SLOT_KNOCKBACK = 31;
     private static final int SLOT_REMOVE = 33;
+    private static final int SLOT_BACK = 40;
 
     private static final double DEFAULT_HEALTH = 20.0D;
     private static final double MIN_HEALTH = 1.0D;
     private static final double MAX_HEALTH = 2000.0D;
 
     private final UUID dummyId;
+    private final Runnable back;
 
     public DummyMenu(OculusAI plugin, Player viewer, UUID dummyId) {
+        this(plugin, viewer, dummyId, viewer::closeInventory);
+    }
+
+    DummyMenu(OculusAI plugin, Player viewer, UUID dummyId, Runnable back) {
         super(plugin, viewer);
         this.dummyId = dummyId;
+        this.back = back;
     }
 
     @Override
@@ -52,14 +59,15 @@ public final class DummyMenu extends Menu {
 
     @Override
     protected int size() {
-        return 36;
+        return 45;
     }
 
     @Override
     protected void build() {
+        button(SLOT_BACK, item(Material.ARROW, plugin.lang().text("shared.back"), null),
+                () -> afterClick(back));
         NpcOptions options = plugin.testServer().optionsOf(dummyId);
         if (options == null) {
-            viewer.closeInventory();
             viewer.sendMessage(plugin.config().prefix() + plugin.lang().text("dummy.gone"));
             return;
         }
@@ -160,9 +168,15 @@ public final class DummyMenu extends Menu {
 
     @Override
     public void onClick(InventoryClickEvent event) {
+        ClickType click = event.getClick();
+        if (click != ClickType.LEFT && click != ClickType.RIGHT
+                && click != ClickType.SHIFT_LEFT && click != ClickType.SHIFT_RIGHT) {
+            return;
+        }
         NpcOptions options = plugin.testServer().optionsOf(dummyId);
         if (options == null) {
-            viewer.closeInventory();
+            viewer.sendMessage(plugin.config().prefix() + plugin.lang().text("dummy.gone"));
+            afterClick(back);
             return;
         }
 
@@ -170,76 +184,55 @@ public final class DummyMenu extends Menu {
         boolean shift = event.getClick() == ClickType.SHIFT_LEFT || event.getClick() == ClickType.SHIFT_RIGHT;
         boolean right = event.getClick() == ClickType.RIGHT || event.getClick() == ClickType.SHIFT_RIGHT;
 
+        boolean handled = true;
         switch (event.getSlot()) {
-            case SLOT_HP_MINUS -> {
-                plugin.testServer().updateOptions(dummyId, options.withHealth(clampHealth(health - (shift ? 10.0D : 1.0D))));
-                refresh();
-            }
-            case SLOT_HP_PLUS -> {
-                plugin.testServer().updateOptions(dummyId, options.withHealth(clampHealth(health + (shift ? 10.0D : 1.0D))));
-                refresh();
-            }
+            case SLOT_HP_MINUS -> plugin.testServer().updateOptions(dummyId,
+                    options.withHealth(clampHealth(health - (shift ? 10.0D : 1.0D))));
+            case SLOT_HP_PLUS -> plugin.testServer().updateOptions(dummyId,
+                    options.withHealth(clampHealth(health + (shift ? 10.0D : 1.0D))));
             case SLOT_HP -> {
                 double delta = (shift ? 10.0D : 1.0D) * (right ? 1.0D : -1.0D);
                 plugin.testServer().updateOptions(dummyId, options.withHealth(clampHealth(health + delta)));
-                refresh();
             }
-            case SLOT_DIST_MINUS -> {
-                double next = NpcOptions.clampDistance(options.distance() - (shift ? 0.5D : 0.1D));
-                plugin.testServer().updateOptions(dummyId, options.withDistance(next));
-                refresh();
-            }
-            case SLOT_DIST_PLUS -> {
-                double next = NpcOptions.clampDistance(options.distance() + (shift ? 0.5D : 0.1D));
-                plugin.testServer().updateOptions(dummyId, options.withDistance(next));
-                refresh();
-            }
+            case SLOT_DIST_MINUS -> plugin.testServer().updateOptions(dummyId,
+                    options.withDistance(NpcOptions.clampDistance(options.distance() - (shift ? 0.5D : 0.1D))));
+            case SLOT_DIST_PLUS -> plugin.testServer().updateOptions(dummyId,
+                    options.withDistance(NpcOptions.clampDistance(options.distance() + (shift ? 0.5D : 0.1D))));
             case SLOT_DIST -> {
                 double delta = (shift ? 0.5D : 0.1D) * (right ? 1.0D : -1.0D);
-                plugin.testServer().updateOptions(dummyId, options.withDistance(NpcOptions.clampDistance(options.distance() + delta)));
-                refresh();
+                plugin.testServer().updateOptions(dummyId,
+                        options.withDistance(NpcOptions.clampDistance(options.distance() + delta)));
             }
-            case SLOT_SPEED_MINUS -> {
-                double next = NpcOptions.clampSpeed(options.speed() - (shift ? 0.25D : 0.1D));
-                plugin.testServer().updateOptions(dummyId, options.withSpeed(next));
-                refresh();
-            }
-            case SLOT_SPEED_PLUS -> {
-                double next = NpcOptions.clampSpeed(options.speed() + (shift ? 0.25D : 0.1D));
-                plugin.testServer().updateOptions(dummyId, options.withSpeed(next));
-                refresh();
-            }
+            case SLOT_SPEED_MINUS -> plugin.testServer().updateOptions(dummyId,
+                    options.withSpeed(Math.max(NpcOptions.MIN_SPEED, options.speed() - (shift ? 0.25D : 0.1D))));
+            case SLOT_SPEED_PLUS -> plugin.testServer().updateOptions(dummyId,
+                    options.withSpeed(NpcOptions.clampSpeed(options.speed() + (shift ? 0.25D : 0.1D))));
             case SLOT_SPEED -> {
                 double delta = (shift ? 0.25D : 0.1D) * (right ? 1.0D : -1.0D);
-                plugin.testServer().updateOptions(dummyId, options.withSpeed(NpcOptions.clampSpeed(options.speed() + delta)));
-                refresh();
+                plugin.testServer().updateOptions(dummyId,
+                        options.withSpeed(Math.max(NpcOptions.MIN_SPEED, options.speed() + delta)));
             }
-            case SLOT_STATIONARY -> {
-                plugin.testServer().updateOptions(dummyId, options.withStationary(!options.stationary()));
-                refresh();
-            }
-            case SLOT_INVULNERABLE -> {
-                plugin.testServer().updateOptions(dummyId, options.withInvulnerable(!options.invulnerable()));
-                refresh();
-            }
-            case SLOT_ATTACKING -> {
-                plugin.testServer().updateOptions(dummyId, options.withAttacking(!options.attacking()));
-                refresh();
-            }
-            case SLOT_JUMPING -> {
-                plugin.testServer().updateOptions(dummyId, options.withJumping(!options.jumping()));
-                refresh();
-            }
-            case SLOT_KNOCKBACK -> {
-                plugin.testServer().updateOptions(dummyId, options.withKnockback(!options.knockback()));
-                refresh();
-            }
+            case SLOT_STATIONARY -> plugin.testServer().updateOptions(dummyId,
+                    options.withStationary(!options.stationary()));
+            case SLOT_INVULNERABLE -> plugin.testServer().updateOptions(dummyId,
+                    options.withInvulnerable(!options.invulnerable()));
+            case SLOT_ATTACKING -> plugin.testServer().updateOptions(dummyId,
+                    options.withAttacking(!options.attacking()));
+            case SLOT_JUMPING -> plugin.testServer().updateOptions(dummyId,
+                    options.withJumping(!options.jumping()));
+            case SLOT_KNOCKBACK -> plugin.testServer().updateOptions(dummyId,
+                    options.withKnockback(!options.knockback()));
             case SLOT_REMOVE -> {
+                viewer.playSound(viewer.getLocation(), org.bukkit.Sound.UI_BUTTON_CLICK, 0.4F, 1.2F);
                 plugin.testServer().removeDummy(dummyId);
-                viewer.closeInventory();
+                afterClick(back);
+                return;
             }
-            default -> {
-            }
+            default -> handled = false;
+        }
+        if (handled) {
+            viewer.playSound(viewer.getLocation(), org.bukkit.Sound.UI_BUTTON_CLICK, 0.4F, 1.6F);
+            refresh();
         }
     }
 

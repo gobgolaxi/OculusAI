@@ -72,6 +72,14 @@ public abstract class Menu implements InventoryHolder {
     protected void onClick(InventoryClickEvent event) {
     }
 
+    protected final void afterClick(Runnable action) {
+        plugin.mainThread().after(() -> plugin.platform().onEntity(viewer, () -> {
+            if (viewer.getOpenInventory().getTopInventory() == inventory) {
+                action.run();
+            }
+        }), 1L);
+    }
+
     public final void open() {
         inventory = Bukkit.createInventory(this, size(), title());
         border = perimeter(size() / 9);

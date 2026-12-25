@@ -141,10 +141,10 @@ public final class Npcs implements Service, Listener {
         if (!supported() || owner == null || !owner.isOnline()) {
             return 0;
         }
-        long active = npcs.values().stream().filter(npc -> npc.owner() != null).count();
+        int active = sparringCount();
         int owned = ownedCount(owner.getUniqueId());
         int allowed = Math.min(Math.max(1, count),
-                Math.min(MAX_NPCS - (int) active, MAX_PER_OWNER - owned));
+                Math.min(MAX_NPCS - active, MAX_PER_OWNER - owned));
         if (allowed <= 0) {
             return 0;
         }
@@ -202,12 +202,17 @@ public final class Npcs implements Service, Listener {
     }
 
     public void clearOwned(UUID owner) {
+        clearOwned(owner, () -> {});
+    }
+
+    public void clearOwned(UUID owner, Runnable afterClear) {
         Runnable task = () -> {
             for (Npc npc : new ArrayList<>(npcs.values())) {
                 if (owner.equals(npc.owner())) {
                     remove(npc.uuid());
                 }
             }
+            afterClear.run();
         };
         if (plugin.platform().folia()) {
             plugin.platform().onGlobal(task);
@@ -241,6 +246,14 @@ public final class Npcs implements Service, Listener {
         npcs.clear();
     }
 
+    public void clearSparringNpcs() {
+        for (Npc npc : npcs.values()) {
+            if (npc.owner() != null) {
+                remove(npc.uuid());
+            }
+        }
+    }
+
     public void remove(UUID id) {
         Npc npc = npcs.remove(id);
         if (npc != null) {
@@ -261,6 +274,10 @@ public final class Npcs implements Service, Listener {
 
     public int count() {
         return npcs.size();
+    }
+
+    public int sparringCount() {
+        return (int) npcs.values().stream().filter(npc -> npc.owner() != null).count();
     }
 
     public boolean isNpc(UUID id) {
@@ -394,7 +411,7 @@ public final class Npcs implements Service, Listener {
 
         npc.planMovement(ticks);
         double preferredDistance = npc.options().distance();
-        boolean chasing = distance > Math.max(REACH, preferredDistance) + 0.45D;
+        boolean chasing = distance > npc.orbitRadius() + 0.45D;
         double spacing = chasing ? 1.0D : (distance - npc.orbitRadius()) * 0.8D;
         double forward = switch (npc.footwork()) {
             case PRESS -> spacing + 0.30D;

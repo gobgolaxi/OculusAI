@@ -53,7 +53,7 @@ public final class ToolsMenu extends Menu {
                                 + plugin.lang().text("shared.no-permission"));
                         return;
                     }
-                    viewer.closeInventory();
+                    afterClick(viewer::closeInventory);
                     if (plugin.npcs().hasOwned(viewer.getUniqueId())) {
                         plugin.npcs().clearOwned(viewer.getUniqueId());
                         viewer.sendMessage(plugin.config().prefix() + plugin.lang().text("npc.cleared"));
@@ -79,7 +79,7 @@ public final class ToolsMenu extends Menu {
                                 + plugin.lang().text("shared.no-permission"));
                         return;
                     }
-                    new NpcPlayersMenu(plugin, viewer).open();
+                    afterClick(() -> new NpcPlayersMenu(plugin, viewer).open());
                 });
 
         boolean canData = viewer.hasPermission("oculusai.data");

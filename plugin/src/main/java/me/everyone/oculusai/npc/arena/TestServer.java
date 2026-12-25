@@ -606,8 +606,13 @@ public final class TestServer implements Service, Listener {
         return "Pro";
     }
 
-    private List<String> profileLines(ArenaAccess.Profile profile) {
-        return List.of(section("Profile"), Msg.parse("<white>  ") + profile.email(),
+    private List<String> profileLines(Player player, ArenaAccess.Profile profile) {
+        String name = player.getDisplayName();
+        if (name == null || org.bukkit.ChatColor.stripColor(name).isBlank()) {
+            name = player.getName();
+        }
+        name = name.replace('\n', ' ').replace('\r', ' ');
+        return List.of(section("Profile"), Msg.parse("<white>  ") + name,
                 sidebarValue("Role", profile.role()));
     }
 
@@ -625,9 +630,9 @@ public final class TestServer implements Service, Listener {
         lines.add(section("Oculus"));
         lines.add(sidebarValue("AI model", model));
         lines.add(sidebarValue("PL ver", plugin.getDescription().getVersion()));
-        if (profile != null && !profile.email().isEmpty()) {
+        if (profile != null) {
             lines.add(" ");
-            lines.addAll(profileLines(profile));
+            lines.addAll(profileLines(player, profile));
         }
         lines.addAll(recordingLines(player));
         lines.add(plugin.theme().accentSoft("  oculusai.space"));

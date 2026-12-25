@@ -13,10 +13,10 @@ import org.bukkit.inventory.ItemStack;
 
 public final class MonitoringMenu extends Menu {
 
-    private static final int SLOT_PLAYERS = 10;
-    private static final int SLOT_ALWAYS_PROB = 14;
-    private static final int SLOT_PROB_HEIGHT = 16;
-    private static final int SLOT_BACK = 22;
+    private static final int SLOT_PLAYERS = 21;
+    private static final int SLOT_ALWAYS_PROB = 23;
+    private static final int SLOT_PROB_HEIGHT = 25;
+    private static final int SLOT_BACK = 48;
 
     public MonitoringMenu(OculusAI plugin, Player viewer) {
         super(plugin, viewer);
@@ -24,17 +24,12 @@ public final class MonitoringMenu extends Menu {
 
     @Override
     protected String title() {
-        return plugin.theme().title(plugin.lang().text("category.monitoring.title"));
+        return panelTitle(plugin.lang().text("category.monitoring.title"));
     }
 
     @Override
-    protected int size() {
-        return 27;
-    }
-
-    @Override
-    protected boolean fillBackground() {
-        return true;
+    protected Section section() {
+        return Section.MONITOR;
     }
 
     @Override

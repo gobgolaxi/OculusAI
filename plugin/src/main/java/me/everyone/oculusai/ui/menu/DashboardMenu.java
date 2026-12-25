@@ -23,11 +23,9 @@ public final class DashboardMenu extends Menu {
     private static final int SLOT_MONITORING = 12;
     private static final int SLOT_VERBOSE = 14;
     private static final int SLOT_RELOAD = 16;
-    private static final int SLOT_POWER = 20;
-    private static final int SLOT_INTERFACE = 22;
-    private static final int SLOT_TOOLS = 24;
-    private static final int SLOT_REFRESH = 38;
-    private static final int SLOT_CLOSE = 40;
+    private static final int SLOT_POWER = 30;
+    private static final int SLOT_INTERFACE = 32;
+    private static final int SLOT_TOOLS = 34;
 
     public DashboardMenu(OculusAI plugin, Player viewer) {
         super(plugin, viewer);
@@ -35,17 +33,12 @@ public final class DashboardMenu extends Menu {
 
     @Override
     protected String title() {
-        return plugin.theme().title(plugin.lang().text("dashboard.title"));
+        return panelTitle(plugin.lang().text("dashboard.title"));
     }
 
     @Override
-    protected int size() {
-        return 45;
-    }
-
-    @Override
-    protected boolean fillBackground() {
-        return true;
+    protected Section section() {
+        return Section.HOME;
     }
 
     @Override
@@ -131,10 +124,6 @@ public final class DashboardMenu extends Menu {
                                 Map.of("value", Integer.toString(plugin.npcs().count()))))),
                 () -> afterClick(() -> new ToolsMenu(plugin, viewer).open()));
 
-        button(SLOT_REFRESH, item(Material.CLOCK, plugin.lang().text("shared.refresh"), null),
-                this::refresh);
-        button(SLOT_CLOSE, item(Material.BARRIER, plugin.lang().text("shared.close"), null),
-                () -> afterClick(viewer::closeInventory));
     }
 
     private void toggleVerbose() {

@@ -13,10 +13,10 @@ import org.bukkit.inventory.ItemStack;
 
 public final class ProtectionMenu extends Menu {
 
-    private static final int SLOT_CHECKS = 11;
-    private static final int SLOT_PUNISHMENT = 13;
-    private static final int SLOT_TEST_MODE = 15;
-    private static final int SLOT_BACK = 22;
+    private static final int SLOT_CHECKS = 21;
+    private static final int SLOT_PUNISHMENT = 23;
+    private static final int SLOT_TEST_MODE = 25;
+    private static final int SLOT_BACK = 48;
 
     public ProtectionMenu(OculusAI plugin, Player viewer) {
         super(plugin, viewer);
@@ -24,17 +24,12 @@ public final class ProtectionMenu extends Menu {
 
     @Override
     protected String title() {
-        return plugin.theme().title(plugin.lang().text("category.protection.title"));
+        return panelTitle(plugin.lang().text("category.protection.title"));
     }
 
     @Override
-    protected int size() {
-        return 27;
-    }
-
-    @Override
-    protected boolean fillBackground() {
-        return true;
+    protected Section section() {
+        return Section.PROTECTION;
     }
 
     @Override

@@ -19,9 +19,9 @@ import org.bukkit.inventory.ItemStack;
 public final class NpcPlayersMenu extends Menu {
 
     private static final int SLOT_CLEAR_ALL = 45;
-    private static final int SLOT_PREVIOUS = 48;
-    private static final int SLOT_BACK = 49;
-    private static final int SLOT_NEXT = 50;
+    private static final int SLOT_PREVIOUS = 47;
+    private static final int SLOT_BACK = 48;
+    private static final int SLOT_NEXT = 51;
 
     private final List<PlayerData> shown = new ArrayList<>();
     private int page;
@@ -32,12 +32,12 @@ public final class NpcPlayersMenu extends Menu {
 
     @Override
     protected String title() {
-        return plugin.theme().title("NPC игрокам");
+        return panelTitle("NPC игрокам");
     }
 
     @Override
-    protected int size() {
-        return 54;
+    protected Section section() {
+        return Section.TOOLS;
     }
 
     @Override
@@ -55,6 +55,7 @@ public final class NpcPlayersMenu extends Menu {
         int[] grid = grid();
         int lastPage = Math.max(0, players.size() - 1) / grid.length;
         page = Math.min(page, lastPage);
+        pageControl(page, lastPage + 1, this::refresh);
         int start = page * grid.length;
         int idx = 0;
         for (PlayerData data : players.subList(start, Math.min(start + grid.length, players.size()))) {

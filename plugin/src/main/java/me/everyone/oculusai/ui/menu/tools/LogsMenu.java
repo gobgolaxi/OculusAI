@@ -70,8 +70,11 @@ public final class LogsMenu extends Menu {
         this.buffer = buffer;
     }
 
-    @Override protected String title() { return plugin.theme().title("Logs"); }
-    @Override protected int size() { return 45; }
+    @Override protected String title() { return panelTitle("Logs"); }
+    @Override
+    protected Section section() {
+        return Section.TOOLS;
+    }
     @Override protected boolean requiresInteractPermission() { return false; }
 
     @Override
@@ -79,12 +82,13 @@ public final class LogsMenu extends Menu {
         int[] slots = grid();
         List<List<String>> entries = buffer.snapshot();
         page = Math.min(page, Math.max(0, (entries.size() - 1) / slots.length));
+        pageControl(page, Math.max(0, entries.size() - 1) / slots.length + 1, this::refresh);
         int start = page * slots.length;
         if (entries.isEmpty()) {
             set(22, item(Material.PAPER, ChatColor.GREEN + "No recorded diagnostics", List.of()));
             return;
         }
-        button(40, item(Material.BARRIER, ChatColor.RED + "Clear Logs",
+        button(45, item(Material.BARRIER, ChatColor.RED + "Clear Logs",
                 List.of(ChatColor.GRAY + "Clear the shared diagnostic history")), () -> {
             if (!viewer.hasPermission("oculusai.logs")) return;
             buffer.clear();
@@ -94,12 +98,12 @@ public final class LogsMenu extends Menu {
         for (int i = 0; i < slots.length && start + i < entries.size(); i++) {
             set(slots[i], item(Material.PAPER, ChatColor.YELLOW + "Plugin diagnostic", entries.get(start + i)));
         }
-        if (page > 0) button(38, item(Material.ARROW, ChatColor.WHITE + "Previous page", List.of()), () -> {
+        if (page > 0) button(47, item(Material.ARROW, ChatColor.WHITE + "Previous page", List.of()), () -> {
             page--;
             refresh();
         });
         if (start + slots.length < entries.size()) {
-            button(42, item(Material.ARROW, ChatColor.WHITE + "Next page", List.of()), () -> {
+            button(51, item(Material.ARROW, ChatColor.WHITE + "Next page", List.of()), () -> {
                 page++;
                 refresh();
             });

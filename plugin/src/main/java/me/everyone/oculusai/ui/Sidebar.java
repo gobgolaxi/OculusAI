@@ -16,16 +16,25 @@ public final class Sidebar {
     private static final int PREFIX_LIMIT = 64;
 
     private final Scoreboard board;
-    private final Objective objective;
+    private Objective objective;
     private final List<String> shown = new ArrayList<>();
     private String title;
 
     public Sidebar(String title) {
         this.board = Bukkit.getScoreboardManager().getNewScoreboard();
-        this.objective = board.registerNewObjective("oai_side", "dummy", title);
-        hideScoreNumbers();
-        this.objective.setDisplaySlot(DisplaySlot.SIDEBAR);
         this.title = title;
+        restoreObjective();
+    }
+
+    private void restoreObjective() {
+        objective = board.getObjective("oai_side");
+        if (objective == null) {
+            objective = board.registerNewObjective("oai_side", "dummy", title);
+            hideScoreNumbers();
+        }
+        if (objective.getDisplaySlot() != DisplaySlot.SIDEBAR) {
+            objective.setDisplaySlot(DisplaySlot.SIDEBAR);
+        }
     }
 
     private void hideScoreNumbers() {
@@ -44,6 +53,7 @@ public final class Sidebar {
     }
 
     public void title(String value) {
+        restoreObjective();
         if (!value.equals(title)) {
             objective.setDisplayName(value);
             title = value;
@@ -55,14 +65,18 @@ public final class Sidebar {
         List<String> next = new ArrayList<>(count);
         for (int i = 0; i < count; i++) {
             String text = lines.get(i);
-            if (text.length() > PREFIX_LIMIT) {
-                text = text.substring(0, PREFIX_LIMIT);
-            }
             next.add(text);
             String entry = entry(i);
-            Team team = team(i, entry);
-            if (i >= shown.size() || !text.equals(shown.get(i))) {
-                team.setPrefix(text);
+            Team team = board.getTeam("oai_line_" + i);
+            boolean created = team == null;
+            if (created) {
+                team = board.registerNewTeam("oai_line_" + i);
+            }
+            if (!team.hasEntry(entry)) {
+                team.addEntry(entry);
+            }
+            if (created || i >= shown.size() || !text.equals(shown.get(i))) {
+                setLine(team, text);
             }
             int score = count - i;
             if (!objective.getScore(entry).isScoreSet() || objective.getScore(entry).getScore() != score) {
@@ -76,14 +90,21 @@ public final class Sidebar {
         shown.addAll(next);
     }
 
-    private Team team(int index, String entry) {
-        String name = "oai_line_" + index;
-        Team team = board.getTeam(name);
-        if (team == null) {
-            team = board.registerNewTeam(name);
-            team.addEntry(entry);
+    private static void setLine(Team team, String text) {
+        try {
+            team.setPrefix(text);
+        } catch (IllegalArgumentException tooLong) {
+            if (text.length() <= PREFIX_LIMIT) {
+                throw tooLong;
+            }
+            // Older servers limit the encoded prefix, including RGB formatting.
+            String plain = ChatColor.stripColor(text);
+            int end = Math.min(plain.length(), PREFIX_LIMIT);
+            if (end > 0 && Character.isHighSurrogate(plain.charAt(end - 1))) {
+                end--;
+            }
+            team.setPrefix(plain.substring(0, end));
         }
-        return team;
     }
 
     private static String entry(int index) {

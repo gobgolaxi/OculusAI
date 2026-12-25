@@ -13,10 +13,10 @@ import org.bukkit.inventory.ItemStack;
 
 public final class ChecksMenu extends Menu {
 
-    private static final int SLOT_HEADER = 4;
-    private static final int SLOT_PREV = 38;
-    private static final int SLOT_BACK = 40;
-    private static final int SLOT_NEXT = 42;
+    private static final int SLOT_HEADER = 45;
+    private static final int SLOT_PREV = 47;
+    private static final int SLOT_BACK = 48;
+    private static final int SLOT_NEXT = 51;
 
     private int page;
     private final Runnable back;
@@ -41,17 +41,12 @@ public final class ChecksMenu extends Menu {
 
     @Override
     protected String title() {
-        return plugin.theme().title(plugin.lang().text("checks-menu.title"));
+        return panelTitle(plugin.lang().text("checks-menu.title"));
     }
 
     @Override
-    protected int size() {
-        return 45;
-    }
-
-    @Override
-    protected boolean fillBackground() {
-        return true;
+    protected Section section() {
+        return Section.PROTECTION;
     }
 
     @Override
@@ -72,9 +67,7 @@ public final class ChecksMenu extends Menu {
                 Map.of("value", Integer.toString(checks.size()))));
         headerLore.add(plugin.lang().text(plugin.config().analysisEnabled()
                 ? "checks-menu.analysis-on" : "checks-menu.analysis-off"));
-        if (totalPages > 1) {
-            headerLore.add("&7Page &f" + (page + 1) + "&8/&7" + totalPages);
-        }
+        pageControl(page, totalPages, this::refresh);
         headerLore.add("");
         headerLore.add(plugin.lang().text("checks-menu.hint"));
 

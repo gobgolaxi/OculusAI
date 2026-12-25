@@ -17,13 +17,12 @@ import org.bukkit.event.inventory.InventoryClickEvent;
 
 public final class HistoryMenu extends Menu {
 
-    private static final int SLOT_TARGET = 4;
-    private static final int SLOT_BACK = 49;
-    private static final int PER_PAGE = 28;
+    private static final int SLOT_TARGET = 45;
+    private static final int SLOT_BACK = 48;
 
-    private static final int SLOT_PREVIOUS = 45;
-    private static final int SLOT_PAGES = 51;
-    private static final int SLOT_NEXT = 53;
+    private static final int SLOT_PREVIOUS = 47;
+    private static final int SLOT_PAGES = 49;
+    private static final int SLOT_NEXT = 51;
 
     private final UUID targetId;
     private final String targetName;
@@ -50,12 +49,12 @@ public final class HistoryMenu extends Menu {
 
     @Override
     protected String title() {
-        return plugin.theme().title(plugin.lang().text("history.title", Map.of("player", targetName)));
+        return panelTitle(plugin.lang().text("history.title", Map.of("player", targetName)));
     }
 
     @Override
-    protected int size() {
-        return 54;
+    protected Section section() {
+        return Section.MONITOR;
     }
 
     @Override
@@ -161,7 +160,7 @@ public final class HistoryMenu extends Menu {
 
         int shown = Math.min(page, Math.max(0, pages - 1)) + 1;
         int total = Math.max(1, pages);
-        set(SLOT_PAGES, item(Material.PAPER, plugin.lang().text("history.page.name", Map.of(
+        set(SLOT_PAGES, item(Material.COMPASS, plugin.lang().text("history.page.name", Map.of(
                 "page", Integer.toString(shown),
                 "pages", Integer.toString(total))), List.of(
                 plugin.lang().text("history.page.range", Map.of(

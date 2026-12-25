@@ -8,7 +8,12 @@ import java.util.Map;
 import java.util.function.Consumer;
 import me.everyone.oculusai.OculusAI;
 import me.everyone.oculusai.core.text.Msg;
+import me.everyone.oculusai.ui.menu.checks.ProtectionMenu;
+import me.everyone.oculusai.ui.menu.monitor.MonitoringMenu;
+import me.everyone.oculusai.ui.menu.tools.SettingsMenu;
+import me.everyone.oculusai.ui.menu.tools.ToolsMenu;
 import org.bukkit.Bukkit;
+import org.bukkit.ChatColor;
 import org.bukkit.Material;
 import org.bukkit.NamespacedKey;
 import org.bukkit.OfflinePlayer;
@@ -40,7 +45,11 @@ public abstract class Menu implements InventoryHolder {
     private Inventory inventory;
     private final Map<Integer, Button> buttons = new HashMap<>();
     private final Map<Integer, ItemStack> content = new HashMap<>();
-    private List<Integer> border = List.of();
+    protected static final int PER_PAGE = 40;
+
+    protected enum Section {
+        HOME, MONITOR, PROTECTION, SETTINGS, TOOLS
+    }
 
     protected Menu(OculusAI plugin, Player viewer) {
         this.plugin = plugin;
@@ -49,16 +58,16 @@ public abstract class Menu implements InventoryHolder {
 
     protected abstract String title();
 
-    protected abstract int size();
-
     protected abstract void build();
 
-    protected boolean showBorder() {
-        return true;
+    protected abstract Section section();
+
+    protected boolean customLayout() {
+        return false;
     }
 
-    protected boolean fillBackground() {
-        return false;
+    protected final String panelTitle(String label) {
+        return "§0» §8§lOculusAI §8| §0" + ChatColor.stripColor(label);
     }
 
     protected void onClick(InventoryClickEvent event) {
@@ -73,8 +82,7 @@ public abstract class Menu implements InventoryHolder {
     }
 
     public final void open() {
-        inventory = Bukkit.createInventory(this, size(), title());
-        border = showBorder() ? perimeter(size() / 9) : List.of();
+        inventory = Bukkit.createInventory(this, 54, title());
         refresh();
         plugin.platform().onEntity(viewer, () -> {
             viewer.openInventory(inventory);
@@ -89,24 +97,50 @@ public abstract class Menu implements InventoryHolder {
         content.clear();
         buttons.clear();
         build();
-        Material[] colors = palette();
-        ItemStack edge = glass(Material.BLACK_STAINED_GLASS_PANE);
-        ItemStack accent = glass(colors[0]);
-        ItemStack highlight = glass(colors[1]);
-        ItemStack background = fillBackground() ? glass(Material.GRAY_STAINED_GLASS_PANE) : null;
-        for (int slot = 0; slot < inventory.getSize(); slot++) {
-            ItemStack item = content.get(slot);
-            if (item == null && border.contains(slot)) {
-                int column = slot % 9;
-                boolean endRow = slot < 9 || slot >= inventory.getSize() - 9;
-                item = endRow ? switch (column) {
-                    case 0, 8 -> accent;
-                    case 1, 7 -> highlight;
-                    default -> edge;
-                } : edge;
-            }
-            inventory.setItem(slot, item == null ? background : item);
+        if (!customLayout()) {
+            navigation();
         }
+        for (int slot = 0; slot < inventory.getSize(); slot++) {
+            inventory.setItem(slot, content.get(slot));
+        }
+    }
+
+    private void navigation() {
+        if (requiresInteractPermission() || viewer.isOp() || viewer.hasPermission("oculusai.menu") || viewer.hasPermission("oculusai.admin")) {
+            category(0, Section.HOME, Material.BEACON, "dashboard.title",
+                    () -> new DashboardMenu(plugin, viewer).open());
+            category(9, Section.MONITOR, Material.ENDER_EYE, "category.monitoring.title",
+                    () -> new MonitoringMenu(plugin, viewer).open());
+            category(18, Section.PROTECTION, Material.DIAMOND_SWORD, "category.protection.title",
+                    () -> new ProtectionMenu(plugin, viewer).open());
+            category(27, Section.SETTINGS, Material.COMPARATOR, "category.interface.title",
+                    () -> new SettingsMenu(plugin, viewer).open());
+            category(36, Section.TOOLS, Material.ANVIL, "category.tools.title",
+                    () -> new ToolsMenu(plugin, viewer).open());
+        }
+        if (!content.containsKey(49)) {
+            button(49, item(Material.COMPASS, plugin.lang().text("shared.refresh"), null), this::refresh);
+        }
+        button(50, item(Material.BARRIER, plugin.lang().text("shared.close"), null),
+                () -> afterClick(viewer::closeInventory));
+        ItemStack filler = glass(Material.BLACK_STAINED_GLASS_PANE);
+        for (int slot = 0; slot < 54; slot++) {
+            if (slot % 9 == 0 || slot >= 45) {
+                content.putIfAbsent(slot, filler);
+            }
+        }
+    }
+
+    protected final void pageControl(int page, int total, Runnable refreshPage) {
+        String counter = "§f" + (page + 1) + " §8/ §f" + total;
+        button(49, item(Material.COMPASS, counter, List.of(plugin.lang().text("shared.refresh"))), refreshPage);
+    }
+
+    private void category(int slot, Section target, Material material, String key, Runnable action) {
+        String label = ChatColor.stripColor(plugin.lang().text(key));
+        boolean active = section() == target;
+        ItemStack icon = item(material, active ? plugin.theme().accent(label) : "§f" + label, null);
+        button(slot, active ? glow(icon) : icon, () -> afterClick(action));
     }
 
     @Override
@@ -155,20 +189,9 @@ public abstract class Menu implements InventoryHolder {
     }
 
     protected final int[] grid() {
-        int rows = size() / 9;
-        if (rows < 3) {
-            int[] all = new int[size()];
-            for (int i = 0; i < all.length; i++) {
-                all[i] = i;
-            }
-            return all;
-        }
-        int[] slots = new int[(rows - 2) * 7];
-        int at = 0;
-        for (int row = 1; row < rows - 1; row++) {
-            for (int column = 1; column <= 7; column++) {
-                slots[at++] = row * 9 + column;
-            }
+        int[] slots = new int[PER_PAGE];
+        for (int index = 0; index < slots.length; index++) {
+            slots[index] = index + 1 + index / 8;
         }
         return slots;
     }
@@ -232,13 +255,13 @@ public abstract class Menu implements InventoryHolder {
                     event.getClick() == ClickType.SHIFT_LEFT || event.getClick() == ClickType.SHIFT_RIGHT));
             return;
         }
-        onClick(event);
+        if (content.containsKey(event.getSlot())) {
+            onClick(event);
+        }
     }
 
     protected final String heading(String text) {
-        var theme = plugin.theme().current();
-        return Msg.parse("<gradient:" + theme.primary() + ":" + theme.secondary() + "><bold>"
-                + text + "</bold></gradient>");
+        return "§f" + text;
     }
 
     protected static String divider() {
@@ -262,9 +285,14 @@ public abstract class Menu implements InventoryHolder {
         ItemStack stack = new ItemStack(material);
         ItemMeta meta = stack.getItemMeta();
         if (meta != null) {
-            meta.setDisplayName(name);
+            meta.setDisplayName(name.contains("┃") ? name : "§7┃ §f" + name);
             if (lore != null && !lore.isEmpty()) {
-                meta.setLore(new ArrayList<>(lore));
+                List<String> lines = new ArrayList<>();
+                for (String line : lore) {
+                    lines.add(line.isBlank() || line.contains("┃") || line.contains("§m")
+                            ? line : "§8┃ §7" + line);
+                }
+                meta.setLore(lines);
             }
             for (ItemFlag flag : ItemFlag.values()) {
                 meta.addItemFlags(flag);
@@ -281,23 +309,6 @@ public abstract class Menu implements InventoryHolder {
             stack.setItemMeta(meta);
         }
         return stack;
-    }
-
-    private Material[] palette() {
-        String theme = plugin.theme() == null || plugin.theme().current() == null
-                ? "blue" : plugin.theme().current().id();
-        return switch (theme) {
-            case "orange" -> new Material[]{Material.ORANGE_STAINED_GLASS_PANE,
-                    Material.YELLOW_STAINED_GLASS_PANE};
-            case "blue" -> new Material[]{Material.LIGHT_BLUE_STAINED_GLASS_PANE,
-                    Material.CYAN_STAINED_GLASS_PANE};
-            case "red" -> new Material[]{Material.RED_STAINED_GLASS_PANE,
-                    Material.PINK_STAINED_GLASS_PANE};
-            case "turquoise" -> new Material[]{Material.CYAN_STAINED_GLASS_PANE,
-                    Material.LIGHT_BLUE_STAINED_GLASS_PANE};
-            default -> new Material[]{Material.PURPLE_STAINED_GLASS_PANE,
-                    Material.MAGENTA_STAINED_GLASS_PANE};
-        };
     }
 
     private static ItemStack glass(Material material) {
@@ -325,26 +336,5 @@ public abstract class Menu implements InventoryHolder {
         } catch (NoSuchMethodException olderServer) {
             return null;
         }
-    }
-
-    private static List<Integer> perimeter(int rows) {
-        List<Integer> out = new ArrayList<>();
-        if (rows < 3) {
-            return out;
-        }
-        int last = rows - 1;
-        for (int c = 0; c < 9; c++) {
-            out.add(c);
-        }
-        for (int r = 1; r < last; r++) {
-            out.add(r * 9 + 8);
-        }
-        for (int c = 8; c >= 0; c--) {
-            out.add(last * 9 + c);
-        }
-        for (int r = last - 1; r >= 1; r--) {
-            out.add(r * 9);
-        }
-        return out;
     }
 }

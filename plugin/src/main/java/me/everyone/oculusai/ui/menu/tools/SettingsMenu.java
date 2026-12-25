@@ -12,11 +12,11 @@ import org.bukkit.inventory.ItemStack;
 
 public final class SettingsMenu extends Menu {
 
-    private static final int SLOT_ALERT_SOUND = 10;
-    private static final int SLOT_THEME = 12;
-    private static final int SLOT_PROB_FORMAT = 14;
-    private static final int SLOT_ANALYSIS = 16;
-    private static final int SLOT_BACK = 22;
+    private static final int SLOT_ALERT_SOUND = 20;
+    private static final int SLOT_THEME = 22;
+    private static final int SLOT_PROB_FORMAT = 24;
+    private static final int SLOT_ANALYSIS = 26;
+    private static final int SLOT_BACK = 48;
 
     private static final String[] ALERT_SOUNDS = {
             "BLOCK_NOTE_BLOCK_BELL",
@@ -31,17 +31,12 @@ public final class SettingsMenu extends Menu {
 
     @Override
     protected String title() {
-        return plugin.theme().title(plugin.lang().text("category.interface.title"));
+        return panelTitle(plugin.lang().text("category.interface.title"));
     }
 
     @Override
-    protected int size() {
-        return 27;
-    }
-
-    @Override
-    protected boolean fillBackground() {
-        return true;
+    protected Section section() {
+        return Section.SETTINGS;
     }
 
     @Override

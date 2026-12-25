@@ -20,7 +20,7 @@ public final class PunishmentMenu extends Menu {
     private static final int SLOT_STRIP = 29;
     private static final int SLOT_BAN_AFTER = 33;
     private static final int SLOT_BAN_WITH = 34;
-    private static final int SLOT_BACK = 40;
+    private static final int SLOT_BACK = 48;
 
     public PunishmentMenu(OculusAI plugin, Player viewer) {
         super(plugin, viewer);
@@ -28,17 +28,12 @@ public final class PunishmentMenu extends Menu {
 
     @Override
     protected String title() {
-        return plugin.theme().title(plugin.lang().text("punish-menu.title"));
+        return panelTitle(plugin.lang().text("punish-menu.title"));
     }
 
     @Override
-    protected int size() {
-        return 45;
-    }
-
-    @Override
-    protected boolean fillBackground() {
-        return true;
+    protected Section section() {
+        return Section.PROTECTION;
     }
 
     @Override

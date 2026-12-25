@@ -26,14 +26,9 @@ public final class PlayersMenu extends Menu {
         this.back = back;
     }
 
-    @Override protected boolean showBorder() { return false; }
-    @Override protected int size() { return 54; }
+    @Override protected Section section() { return Section.MONITOR; }
     @Override protected String title() {
         return panelTitle(plugin.lang().text("players.title"));
-    }
-
-    private String panelTitle(String label) {
-        return "§0» §8§lOculusAI §8| §0" + org.bukkit.ChatColor.stripColor(label);
     }
 
     private String text(String ru, String en) {
@@ -46,30 +41,31 @@ public final class PlayersMenu extends Menu {
         players.removeIf(data -> data.player() == null || !data.player().isOnline());
         players.sort(Comparator.comparingDouble(PlayerData::buffer).reversed()
                 .thenComparing(PlayerData::name, String.CASE_INSENSITIVE_ORDER));
-        int last = Math.max(0, players.size() - 1) / 45;
+        int last = Math.max(0, players.size() - 1) / PER_PAGE;
         page = Math.min(page, last);
-        int start = page * 45;
-        for (int i = start; i < Math.min(start + 45, players.size()); i++) {
+        int[] slots = grid();
+        int start = page * PER_PAGE;
+        for (int i = start; i < Math.min(start + PER_PAGE, players.size()); i++) {
             PlayerData data = players.get(i);
             ItemStack icon = head(data.player(), "§7┃ §8OculusAI §f" + data.name(), summary(data));
-            button(i - start, icon, click -> select(data, click));
+            button(slots[i - start], icon, click -> select(data, click));
         }
         button(45, item(Material.BEACON, "§7┃ §8OculusAI §f" + text("Модели", "Models"),
                 List.of(model("aim"), model("crystal"), "", plugin.lang().text("shared.refresh"))), this::refresh);
         if (page > 0) {
-            button(48, item(Material.ARROW, "§b« " + page, null), () -> {
+            button(47, item(Material.ARROW, "§b« " + page, null), () -> {
                 page--;
                 refresh();
             });
         }
-        button(49, item(Material.COMPASS, plugin.lang().text("shared.refresh"), null), this::refresh);
+        pageControl(page, last + 1, this::refresh);
         if (page < last) {
-            button(50, item(Material.ARROW, "§b" + (page + 2) + " »", null), () -> {
+            button(51, item(Material.ARROW, "§b" + (page + 2) + " »", null), () -> {
                 page++;
                 refresh();
             });
         }
-        button(53, item(Material.ARROW, plugin.lang().text("shared.back"), null), () -> afterClick(back));
+        button(48, item(Material.ARROW, plugin.lang().text("shared.back"), null), () -> afterClick(back));
     }
 
     private String model(String id) {
@@ -196,8 +192,8 @@ public final class PlayersMenu extends Menu {
             this.data = data;
         }
 
-        @Override protected boolean showBorder() { return false; }
-        @Override protected int size() { return 54; }
+        @Override protected boolean customLayout() { return true; }
+        @Override protected Section section() { return Section.MONITOR; }
         @Override protected String title() {
             return panelTitle(text("Проверки ", "Checks ") + data.name());
         }

@@ -13,7 +13,7 @@ import org.bukkit.inventory.ItemStack;
 public final class CheckSettingsMenu extends Menu {
 
     private static final int SLOT_HEADER = 4;
-    private static final int SLOT_BACK = 40;
+    private static final int SLOT_BACK = 48;
     private static final int[] OPTION_SLOTS = {
             10, 11, 12, 13, 14, 15, 16,
             19, 20, 21, 22, 23, 24, 25,
@@ -51,13 +51,13 @@ public final class CheckSettingsMenu extends Menu {
 
     @Override
     protected String title() {
-        return plugin.theme().title(plugin.lang().text("check-settings.title",
+        return panelTitle(plugin.lang().text("check-settings.title",
                 Map.of("check", plugin.lang().textOr("check.name." + checkId, checkId))));
     }
 
     @Override
-    protected int size() {
-        return 45;
+    protected Section section() {
+        return Section.PROTECTION;
     }
 
     @Override

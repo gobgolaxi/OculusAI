@@ -17,12 +17,11 @@ import org.bukkit.event.inventory.InventoryClickEvent;
 
 public final class SessionsMenu extends Menu {
 
-    private static final int PER_PAGE = 28;
-    private static final int SLOT_PREVIOUS = 45;
-    private static final int SLOT_BACK = 49;
-    private static final int SLOT_NEXT = 53;
+    private static final int SLOT_PREVIOUS = 47;
+    private static final int SLOT_BACK = 48;
+    private static final int SLOT_NEXT = 51;
 
-    private final int page;
+    private int page;
     private final List<JsonObject> shown = new ArrayList<>();
 
     public SessionsMenu(OculusAI plugin, Player viewer) {
@@ -36,12 +35,12 @@ public final class SessionsMenu extends Menu {
 
     @Override
     protected String title() {
-        return plugin.theme().title(plugin.lang().text("sessions.title"));
+        return panelTitle(plugin.lang().text("sessions.title"));
     }
 
     @Override
-    protected int size() {
-        return 54;
+    protected Section section() {
+        return Section.MONITOR;
     }
 
     @Override
@@ -49,6 +48,9 @@ public final class SessionsMenu extends Menu {
         shown.clear();
         List<JsonObject> sessions = sessions();
 
+        int lastPage = Math.max(0, sessions.size() - 1) / PER_PAGE;
+        page = Math.min(page, lastPage);
+        pageControl(page, lastPage + 1, () -> plugin.menus().refreshSessions(viewer, this));
         int from = page * PER_PAGE;
         for (int i = from; i < Math.min(sessions.size(), from + PER_PAGE); i++) {
             JsonObject session = sessions.get(i);
@@ -137,11 +139,13 @@ public final class SessionsMenu extends Menu {
             return;
         }
         if (slot == SLOT_PREVIOUS && page > 0) {
-            new SessionsMenu(plugin, viewer, page - 1).open();
+            page--;
+            refresh();
             return;
         }
-        if (slot == SLOT_NEXT) {
-            new SessionsMenu(plugin, viewer, page + 1).open();
+        if (slot == SLOT_NEXT && sessions().size() > (page + 1) * PER_PAGE) {
+            page++;
+            refresh();
             return;
         }
         int index = gridIndex(slot);

@@ -50,8 +50,16 @@ public final class Themes implements Service {
                 themes.put(id, theme);
             }
         }
-        String id = plugin.getConfig().getString("theme.name", "ocean");
-        current = themes.getOrDefault(id, themes.get("ocean"));
+        String id = plugin.getConfig().getString("theme.name", "blue");
+        String selected = switch (id) {
+            case "ocean", "midnight" -> "blue";
+            case "rose" -> "red";
+            case "ember" -> "orange";
+            case "mint" -> "turquoise";
+            case "aurora" -> "purple";
+            default -> id;
+        };
+        current = themes.getOrDefault(selected, themes.get("blue"));
         available = List.copyOf(themes.values());
     }
 
@@ -73,12 +81,11 @@ public final class Themes implements Service {
     }
 
     private static void registerDefaults(Map<String, Theme> themes) {
-        themes.put("ocean", new Theme("ocean", "#3983FF", "#45DAFF", "#3983FF", "#45DAFF"));
-        themes.put("rose", new Theme("rose", "#FF405B", "#FF939C", "#FF405B", "#FF939C"));
-        themes.put("ember", new Theme("ember", "#FF892F", "#FFCA70", "#FF892F", "#FFCA70"));
-        themes.put("mint", new Theme("mint", "#16CBA4", "#66EBD6", "#16CBA4", "#66EBD6"));
-        themes.put("aurora", new Theme("aurora", "#9361EA", "#D6A4FF", "#9361EA", "#D6A4FF"));
-        themes.put("midnight", new Theme("midnight", "#5264EA", "#83AEFF", "#5264EA", "#83AEFF"));
+        themes.put("blue", new Theme("blue", "#3983FF", "#45DAFF", "#3983FF", "#45DAFF"));
+        themes.put("red", new Theme("red", "#FF405B", "#FF939C", "#FF405B", "#FF939C"));
+        themes.put("orange", new Theme("orange", "#FF892F", "#FFCA70", "#FF892F", "#FFCA70"));
+        themes.put("turquoise", new Theme("turquoise", "#16CBA4", "#66EBD6", "#16CBA4", "#66EBD6"));
+        themes.put("purple", new Theme("purple", "#9361EA", "#D6A4FF", "#9361EA", "#D6A4FF"));
     }
 
     public Theme current() {

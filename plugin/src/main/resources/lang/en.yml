@@ -32,12 +32,11 @@ help:
     reload: "Re-read config.yml."
     npc: "Spawn a sparring dummy that attacks you."
 theme:
-  aurora: "Aurora"
-  ember: "Ember"
-  ocean: "Ocean"
-  rose: "Rose"
-  mint: "Mint"
-  midnight: "Midnight"
+  blue: "Blue"
+  red: "Red"
+  orange: "Orange"
+  turquoise: "Turquoise"
+  purple: "Purple"
 dashboard:
   checks:
     name: "<white>Checks"

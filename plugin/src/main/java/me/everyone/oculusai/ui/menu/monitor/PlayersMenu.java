@@ -7,6 +7,7 @@ import java.util.UUID;
 import me.everyone.oculusai.OculusAI;
 import me.everyone.oculusai.core.text.Msg;
 import me.everyone.oculusai.player.PlayerData;
+import me.everyone.oculusai.storage.HistoryStore.Metric;
 import me.everyone.oculusai.ui.menu.Menu;
 import org.bukkit.Material;
 import org.bukkit.entity.Player;
@@ -126,8 +127,8 @@ public final class PlayersMenu extends Menu {
             PlayerData data = plugin.data().get(id);
             List<Double> aimScores = data != null ? aim(data) : plugin.history().readings(id).stream()
                     .map(PlayerData.Reading::probability).filter(Double::isFinite).toList();
-            List<Double> hits = data == null ? List.of() : data.hitsHistory();
-            List<Double> crystal = data == null ? List.of() : data.crystal().recentScores();
+            List<Double> hits = plugin.history().scores(id, Metric.HITS);
+            List<Double> crystal = plugin.history().scores(id, Metric.CRYSTAL);
             int longest = Math.max(aimScores.size(), Math.max(hits.size(), crystal.size()));
             int last = Math.max(0, longest - 1) / 8;
             offsetPage = Math.min(offsetPage, last);

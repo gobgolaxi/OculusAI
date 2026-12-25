@@ -2,6 +2,7 @@ package me.everyone.oculusai.detection.aim;
 
 import java.util.UUID;
 import me.everyone.oculusai.OculusAI;
+import me.everyone.oculusai.storage.HistoryStore.Metric;
 import me.everyone.oculusai.config.Config;
 import me.everyone.oculusai.network.ApiClient;
 import me.everyone.oculusai.player.PlayerData;
@@ -72,7 +73,7 @@ final class AimVerdict {
         }
     }
 
-    private static void applyMonitorSplit(PlayerData data, double neuralProb) {
+    private void applyMonitorSplit(PlayerData data, double neuralProb) {
         double p = Double.isFinite(neuralProb) ? Math.max(0.0D, Math.min(1.0D, neuralProb)) : 0.0D;
         double aimEv = data.aimEvidence();
         double hitsEv = data.hitsEvidence();
@@ -98,5 +99,6 @@ final class AimVerdict {
         }
         data.aimDisplayProbability(Math.max(0.0D, Math.min(1.0D, aimShown)));
         data.hitsProbability(Math.max(0.0D, Math.min(1.0D, hitsShown)));
+        plugin.history().recordScore(data, Metric.HITS, data.hitsProbability());
     }
 }

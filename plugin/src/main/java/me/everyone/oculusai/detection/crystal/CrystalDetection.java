@@ -5,6 +5,7 @@ import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 import me.everyone.oculusai.OculusAI;
+import me.everyone.oculusai.storage.HistoryStore.Metric;
 import me.everyone.oculusai.core.Service;
 import me.everyone.oculusai.core.threading.TickLoop;
 import me.everyone.oculusai.player.PlayerData;
@@ -97,6 +98,7 @@ public final class CrystalDetection implements Service {
                 plugin.config().bufferLeak(),
                 plugin.config().bufferMax(),
                 plugin.config().bufferMaxStep());
+        plugin.history().recordScore(data, Metric.CRYSTAL, probability);
         boolean alerted = plugin.checks().onCrystalPrediction(data);
         if (alerted && data.crystal().buffer() >= plugin.config().punishAt()) {
             plugin.punishments().handle(data);

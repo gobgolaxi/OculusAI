@@ -50,6 +50,8 @@ public final class HistoryStore implements Service {
         private volatile long lastAlertAt;
         private final Deque<PlayerData.Reading> readings = new ArrayDeque<>();
         private final Deque<Event> events = new ArrayDeque<>();
+        private final ScoreHistory hits = new ScoreHistory();
+        private final ScoreHistory crystal = new ScoreHistory();
         private volatile boolean dirty;
         private long version;
 
@@ -57,7 +59,8 @@ public final class HistoryStore implements Service {
             synchronized (this) {
                 return new Snapshot(name, firstSeenAt, lastSeenAt, peakBuffer,
                         peakProbability, windowsAnalysed, alerts, punishments, quits,
-                        lastAlertAt, List.copyOf(readings), List.copyOf(events), version);
+                        lastAlertAt, List.copyOf(readings), List.copyOf(events),
+                        hits.snapshot(), crystal.snapshot(), version);
             }
         }
 
@@ -79,7 +82,7 @@ public final class HistoryStore implements Service {
                             double peakBuffer, double peakProbability, int windowsAnalysed,
                             int alerts, int punishments, int quits, long lastAlertAt,
                             List<PlayerData.Reading> readings, List<Event> events,
-                            long version) {
+                            List<Double> hits, List<Double> crystal, long version) {
     }
 
     private final OculusAI plugin;
@@ -120,17 +123,37 @@ public final class HistoryStore implements Service {
             flushTask.cancel(false);
             flushTask = null;
         }
-        plugin.worker().execute(() -> {
-            flushAll();
-            records.clear();
-            byName.clear();
-            names.clear();
-            lastSeen.clear();
-        });
+        // Finish pending writes before a reload can read the same files.
+        flushAll();
+        records.clear();
+        byName.clear();
+        names.clear();
+        lastSeen.clear();
     }
 
     public void preload(UUID uuid, String name) {
         load(uuid, name);
+    }
+
+    public enum Metric { HITS, CRYSTAL }
+
+    public void recordScore(PlayerData data, Metric metric, double value) {
+        if (!Double.isFinite(value)) return;
+        Record record = load(data.uuid(), data.name());
+        long now = System.currentTimeMillis();
+        synchronized (record) {
+            (metric == Metric.HITS ? record.hits : record.crystal).add(value);
+            record.lastSeenAt = Math.max(record.lastSeenAt, now);
+            record.changed();
+        }
+        remember(data.uuid(), data.name(), now);
+    }
+
+    public List<Double> scores(UUID id, Metric metric) {
+        Record record = load(id, names.get(id));
+        synchronized (record) {
+            return (metric == Metric.HITS ? record.hits : record.crystal).snapshot();
+        }
     }
 
     public void record(PlayerData data) {
@@ -395,6 +418,8 @@ public final class HistoryStore implements Service {
             record.punishments = root.has("punishments") ? root.get("punishments").getAsInt() : 0;
             record.quits = root.has("quits") ? root.get("quits").getAsInt() : 0;
             record.lastAlertAt = root.has("last_alert_at") ? root.get("last_alert_at").getAsLong() : 0L;
+            record.hits.read(root, "hits");
+            record.crystal.read(root, "crystal");
             if (root.has("readings")) {
                 for (var element : root.getAsJsonArray("readings")) {
                     JsonObject item = element.getAsJsonObject();
@@ -446,7 +471,7 @@ public final class HistoryStore implements Service {
         pruneMemory();
     }
 
-    private void writeIfDirty(UUID uuid, Record record) {
+    private synchronized void writeIfDirty(UUID uuid, Record record) {
         if (!record.dirty) {
             return;
         }
@@ -478,6 +503,8 @@ public final class HistoryStore implements Service {
             item.addProperty("detail", event.detail());
             events.add(item);
         }
+        root.add("hits", ScoreHistory.encode(snapshot.hits()));
+        root.add("crystal", ScoreHistory.encode(snapshot.crystal()));
         root.add("readings", readings);
         root.add("events", events);
 

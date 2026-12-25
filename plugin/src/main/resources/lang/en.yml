@@ -38,12 +38,8 @@ theme:
   turquoise: "Turquoise"
   purple: "Purple"
 dashboard:
-  players-click: "<gray>Left click — player list"
-  monitor-click: "<gray>Right click — monitoring"
-  checks-click: "<gray>Left click — check list"
-  protection-click: "<gray>Right click — protection settings"
-  verbose-on: "<gray>Verbose alerts enabled"
-  verbose-off: "<gray>Verbose alerts disabled"
+  verbose-enabled: "<green>Enabled"
+  verbose-disabled: "<red>Disabled"
   reload-hint: "<gray>Shift + left click — reload configuration"
   checks:
     name: "<white>Checks"

@@ -8,7 +8,6 @@ import java.util.Map;
 import java.util.function.Consumer;
 import me.everyone.oculusai.OculusAI;
 import me.everyone.oculusai.core.text.Msg;
-import me.everyone.oculusai.ui.menu.checks.ProtectionMenu;
 import me.everyone.oculusai.ui.menu.monitor.MonitoringMenu;
 import me.everyone.oculusai.ui.menu.tools.SettingsMenu;
 import me.everyone.oculusai.ui.menu.tools.ToolsMenu;
@@ -45,7 +44,7 @@ public abstract class Menu implements InventoryHolder {
     private Inventory inventory;
     private final Map<Integer, Button> buttons = new HashMap<>();
     private final Map<Integer, ItemStack> content = new HashMap<>();
-    protected static final int PER_PAGE = 40;
+    protected static final int PER_PAGE = 24;
 
     protected enum Section {
         HOME, MONITOR, PROTECTION, SETTINGS, TOOLS
@@ -63,7 +62,7 @@ public abstract class Menu implements InventoryHolder {
     protected abstract Section section();
 
     protected final int size() {
-        return 54;
+        return 36;
     }
 
     protected boolean customLayout() {
@@ -112,21 +111,17 @@ public abstract class Menu implements InventoryHolder {
 
     private void navigation() {
         if (requiresInteractPermission() || viewer.isOp() || viewer.hasPermission("oculusai.menu") || viewer.hasPermission("oculusai.admin")) {
-            category(0, Section.HOME, Material.BEACON, "dashboard.title",
-                    () -> new DashboardMenu(plugin, viewer).open());
-            category(9, Section.MONITOR, Material.ENDER_EYE, "category.monitoring.title",
+            category(0, Section.MONITOR, Material.ENDER_EYE, "category.monitoring.title",
                     () -> new MonitoringMenu(plugin, viewer).open());
-            category(18, Section.PROTECTION, Material.DIAMOND_SWORD, "category.protection.title",
-                    () -> new ProtectionMenu(plugin, viewer).open());
-            category(27, Section.SETTINGS, Material.COMPARATOR, "category.interface.title",
+            category(9, Section.SETTINGS, Material.COMPARATOR, "category.interface.title",
                     () -> new SettingsMenu(plugin, viewer).open());
-            category(36, Section.TOOLS, Material.ANVIL, "category.tools.title",
+            category(18, Section.TOOLS, Material.ANVIL, "category.tools.title",
                     () -> new ToolsMenu(plugin, viewer).open());
         }
-        if (!content.containsKey(49)) {
-            button(49, item(Material.COMPASS, plugin.lang().text("shared.refresh"), null), this::refresh);
+        if (!content.containsKey(31)) {
+            button(31, item(Material.COMPASS, plugin.lang().text("shared.refresh"), null), this::refresh);
         }
-        button(50, item(Material.BARRIER, plugin.lang().text("shared.close"), null),
+        button(32, item(Material.BARRIER, plugin.lang().text("shared.close"), null),
                 () -> afterClick(viewer::closeInventory));
         ItemStack filler = glass(Material.BLACK_STAINED_GLASS_PANE);
         for (int slot = 0; slot < size(); slot++) {

@@ -17,12 +17,12 @@ import org.bukkit.event.inventory.InventoryClickEvent;
 
 public final class HistoryMenu extends Menu {
 
-    private static final int SLOT_TARGET = 53;
-    private static final int SLOT_BACK = 45;
+    private static final int SLOT_TARGET = 35;
+    private static final int SLOT_BACK = 27;
 
-    private static final int SLOT_PREVIOUS = 47;
-    private static final int SLOT_PAGES = 49;
-    private static final int SLOT_NEXT = 51;
+    private static final int SLOT_PREVIOUS = 29;
+    private static final int SLOT_PAGES = 31;
+    private static final int SLOT_NEXT = 33;
 
     private final UUID targetId;
     private final String targetName;
@@ -144,7 +144,7 @@ public final class HistoryMenu extends Menu {
     }
 
     private void empty() {
-        set(22, item(Material.BARRIER, plugin.lang().text("history.empty.name"),
+        set(13, item(Material.BARRIER, plugin.lang().text("history.empty.name"),
                 List.of(
                         plugin.lang().text("history.empty.line1"),
                         plugin.lang().text("history.empty.line2"))));

@@ -8,6 +8,7 @@ import me.everyone.oculusai.player.PlayerData;
 import me.everyone.oculusai.ui.menu.checks.ChecksMenu;
 import me.everyone.oculusai.ui.menu.DashboardMenu;
 import me.everyone.oculusai.ui.menu.monitor.HistoryMenu;
+import me.everyone.oculusai.ui.menu.monitor.PlayersMenu;
 import me.everyone.oculusai.ui.menu.Menu;
 import me.everyone.oculusai.ui.menu.monitor.SessionsMenu;
 import me.everyone.oculusai.ui.menu.tools.SettingsMenu;
@@ -79,6 +80,13 @@ public final class Menus implements Service, Listener {
     }
 
     public void openHistory(Player viewer, UUID targetId, String targetName) {
+        plugin.worker().execute(() -> {
+            plugin.history().preload(targetId, targetName);
+            plugin.mainThread().run(() -> new PlayersMenu(plugin, viewer).openProfile(targetId, targetName));
+        });
+    }
+
+    public void openJournal(Player viewer, UUID targetId, String targetName) {
         plugin.worker().execute(() -> {
             plugin.history().preload(targetId, targetName);
             plugin.mainThread().run(

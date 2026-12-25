@@ -20,7 +20,7 @@ public final class PunishmentMenu extends Menu {
     private static final int SLOT_STRIP = 20;
     private static final int SLOT_BAN_AFTER = 25;
     private static final int SLOT_BAN_WITH = 26;
-    private static final int SLOT_BACK = 45;
+    private static final int SLOT_BACK = 27;
 
     public PunishmentMenu(OculusAI plugin, Player viewer) {
         super(plugin, viewer);

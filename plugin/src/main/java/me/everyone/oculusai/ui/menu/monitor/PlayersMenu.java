@@ -3,6 +3,7 @@ package me.everyone.oculusai.ui.menu.monitor;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
+import java.util.UUID;
 import me.everyone.oculusai.OculusAI;
 import me.everyone.oculusai.core.text.Msg;
 import me.everyone.oculusai.player.PlayerData;
@@ -43,24 +44,21 @@ public final class PlayersMenu extends Menu {
         players.removeIf(data -> data.player() == null || !data.player().isOnline());
         players.sort(Comparator.comparingDouble(PlayerData::buffer).reversed()
                 .thenComparing(PlayerData::name, String.CASE_INSENSITIVE_ORDER));
-        int capacity = size() - 10; // Reserve LIST and the bottom row.
+        int capacity = size() - 9;
         int last = Math.max(0, players.size() - 1) / capacity;
         page = Math.min(page, last);
         int start = page * capacity;
         for (int i = start; i < Math.min(start + capacity, players.size()); i++) {
             PlayerData data = players.get(i);
             ItemStack icon = head(data.player(), "§7┃ §f" + data.name(), summary(data));
-            button(1 + i - start, icon, () -> afterClick(() -> {
+            button(i - start, icon, () -> afterClick(() -> {
                 if (plugin.data().get(data.uuid()) == data && data.player() != null && data.player().isOnline()) {
-                    new Profile(plugin, viewer, data).open();
+                    openProfile(data.uuid(), data.name());
                 } else {
                     refresh();
                 }
             }));
         }
-        var theme = plugin.theme().current();
-        String label = Msg.parse("<gradient:" + theme.primary() + ":" + theme.secondary() + ">✦ LIST</gradient>");
-        set(0, namedItem(Material.PAPER, label, null));
         footer(page, last, back, next -> page = next);
     }
 
@@ -102,32 +100,44 @@ public final class PlayersMenu extends Menu {
         return Double.isFinite(value) ? "§" + "a2e6c".charAt(band(value)) + Msg.probability(value) : "§7—";
     }
 
+    public void openProfile(UUID id, String name) {
+        new Profile(plugin, viewer, id, name).open();
+    }
+
     private final class Profile extends Menu {
-        private final PlayerData data;
+        private final UUID id;
+        private final String name;
         private int offsetPage;
 
-        Profile(OculusAI plugin, Player viewer, PlayerData data) {
+        Profile(OculusAI plugin, Player viewer, UUID id, String name) {
             super(plugin, viewer);
-            this.data = data;
+            this.id = id;
+            this.name = name;
         }
 
         @Override protected boolean customLayout() { return true; }
         @Override protected Section section() { return Section.MONITOR; }
         @Override protected String title() {
-            return panelTitle(text("Профиль ", "Profile ") + data.name());
+            return panelTitle(text("Профиль ", "Profile ") + name);
         }
 
         @Override
         protected void build() {
-            List<Double> aimScores = aim(data);
-            List<Double> hits = data.hitsHistory();
-            List<Double> crystal = data.crystal().recentScores();
+            PlayerData data = plugin.data().get(id);
+            List<Double> aimScores = data != null ? aim(data) : plugin.history().readings(id).stream()
+                    .map(PlayerData.Reading::probability).filter(Double::isFinite).toList();
+            List<Double> hits = data == null ? List.of() : data.hitsHistory();
+            List<Double> crystal = data == null ? List.of() : data.crystal().recentScores();
             int longest = Math.max(aimScores.size(), Math.max(hits.size(), crystal.size()));
             int last = Math.max(0, longest - 1) / 8;
             offsetPage = Math.min(offsetPage, last);
-            group(9, "Aim", Material.BOW, aimScores);
-            group(18, "Hits", Material.DIAMOND_SWORD, hits);
-            group(27, "Crystal", Material.END_CRYSTAL, crystal);
+            group(0, "Aim", Material.BOW, aimScores);
+            group(9, "Hits", Material.DIAMOND_SWORD, hits);
+            group(18, "Crystal", Material.END_CRYSTAL, crystal);
+            if (viewer.hasPermission("oculusai.journal")) {
+                button(size() - 1, item(Material.BOOK, text("История", "History"), null),
+                        () -> afterClick(() -> plugin.menus().openJournal(viewer, id, name)));
+            }
             footer(offsetPage, last, PlayersMenu.this::open, next -> offsetPage = next);
         }
 

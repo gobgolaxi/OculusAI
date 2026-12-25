@@ -38,12 +38,8 @@ theme:
   turquoise: "Turquoise"
   purple: "Purple"
 dashboard:
-  players-click: "<gray>ЛКМ — список игроков"
-  monitor-click: "<gray>ПКМ — наблюдение"
-  checks-click: "<gray>ЛКМ — список проверок"
-  protection-click: "<gray>ПКМ — настройки защиты"
-  verbose-on: "<gray>Подробные оповещения включены"
-  verbose-off: "<gray>Подробные оповещения выключены"
+  verbose-enabled: "<green>Включено"
+  verbose-disabled: "<red>Отключено"
   reload-hint: "<gray>Shift + ЛКМ — перечитать конфигурацию"
   checks:
     name: "<white>Проверки"

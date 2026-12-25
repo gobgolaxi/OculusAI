@@ -17,10 +17,10 @@ import org.bukkit.inventory.ItemStack;
 
 public final class DashboardMenu extends Menu {
 
-    private static final int SLOT_PROTECTION = 19;
-    private static final int SLOT_MONITORING = 21;
-    private static final int SLOT_VERBOSE = 23;
-    private static final int SLOT_INTERFACE = 25;
+    private static final int SLOT_PROTECTION = 10;
+    private static final int SLOT_MONITORING = 12;
+    private static final int SLOT_VERBOSE = 14;
+    private static final int SLOT_INTERFACE = 16;
 
     @Override protected boolean customLayout() { return true; }
 
@@ -41,16 +41,14 @@ public final class DashboardMenu extends Menu {
     @Override
     protected void build() {
         boolean analysis = plugin.config().analysisEnabled();
-        button(49, item(Material.COMPASS, plugin.lang().text("shared.refresh"), null), this::refresh);
-        button(50, item(Material.BARRIER, plugin.lang().text("shared.close"), null),
+        button(31, item(Material.COMPASS, plugin.lang().text("shared.refresh"), null), this::refresh);
+        button(32, item(Material.BARRIER, plugin.lang().text("shared.close"), null),
                 () -> afterClick(viewer::closeInventory));
 
         toggle(SLOT_MONITORING, item(Material.PLAYER_HEAD,
                         heading(strip(plugin.lang().text("dashboard.players.name"))),
                         List.of(plugin.lang().text("dashboard.players.online",
-                                Map.of("value", Integer.toString(plugin.data().size()))),
-                                "", plugin.lang().text("dashboard.players-click"),
-                                plugin.lang().text("dashboard.monitor-click"))),
+                                Map.of("value", Integer.toString(plugin.data().size()))))),
                 () -> afterClick(() -> new PlayersMenu(plugin, viewer, this::open).open()),
                 () -> afterClick(() -> new MonitoringMenu(plugin, viewer).open()));
 
@@ -63,9 +61,7 @@ public final class DashboardMenu extends Menu {
                 List.of(plugin.lang().text("category.protection.checks-active",
                         Map.of(
                                 "enabled", Long.toString(enabledChecks),
-                                "total", Integer.toString(checks.size()))),
-                        "", plugin.lang().text("dashboard.checks-click"),
-                        plugin.lang().text("dashboard.protection-click")));
+                                "total", Integer.toString(checks.size())))));
         if (analysis && enabledChecks > 0) {
             glow(protectionIcon);
         }
@@ -76,8 +72,7 @@ public final class DashboardMenu extends Menu {
         boolean verbose = plugin.alerts().verboseEnabled(viewer.getUniqueId());
         button(SLOT_VERBOSE, item(verbose ? Material.LIME_DYE : Material.GRAY_DYE,
                         heading("Verbose"), List.of(plugin.lang().text(verbose
-                                ? "dashboard.verbose-on" : "dashboard.verbose-off"),
-                                plugin.lang().text("shared.click-toggle"))),
+                                ? "dashboard.verbose-enabled" : "dashboard.verbose-disabled"))),
                 this::toggleVerbose);
         var theme = plugin.theme().current();
         button(SLOT_INTERFACE, item(Material.NETHER_STAR,

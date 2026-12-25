@@ -13,11 +13,11 @@ import org.bukkit.entity.Player;
 
 public final class ToolsMenu extends Menu {
 
-    private static final int SLOT_DUMMY = 11;
-    private static final int SLOT_PLAYER_NPCS = 13;
-    private static final int SLOT_DATASETS = 15;
-    private static final int SLOT_RELOAD = 17;
-    private static final int SLOT_BACK = 30;
+    private static final int SLOT_DUMMY = 20;
+    private static final int SLOT_PLAYER_NPCS = 22;
+    private static final int SLOT_DATASETS = 24;
+    private static final int SLOT_RELOAD = 26;
+    private static final int SLOT_BACK = 45;
 
     public ToolsMenu(OculusAI plugin, Player viewer) {
         super(plugin, viewer);

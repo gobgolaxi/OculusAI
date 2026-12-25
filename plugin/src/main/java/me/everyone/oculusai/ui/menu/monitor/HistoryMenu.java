@@ -17,12 +17,12 @@ import org.bukkit.event.inventory.InventoryClickEvent;
 
 public final class HistoryMenu extends Menu {
 
-    private static final int SLOT_TARGET = 27;
-    private static final int SLOT_BACK = 30;
+    private static final int SLOT_TARGET = 53;
+    private static final int SLOT_BACK = 45;
 
-    private static final int SLOT_PREVIOUS = 29;
-    private static final int SLOT_PAGES = 31;
-    private static final int SLOT_NEXT = 33;
+    private static final int SLOT_PREVIOUS = 47;
+    private static final int SLOT_PAGES = 49;
+    private static final int SLOT_NEXT = 51;
 
     private final UUID targetId;
     private final String targetName;

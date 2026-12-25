@@ -88,7 +88,7 @@ public final class LogsMenu extends Menu {
             set(22, item(Material.PAPER, ChatColor.GREEN + "No recorded diagnostics", List.of()));
             return;
         }
-        button(27, item(Material.BARRIER, ChatColor.RED + "Clear Logs",
+        button(53, item(Material.BARRIER, ChatColor.RED + "Clear Logs",
                 List.of(ChatColor.GRAY + "Clear the shared diagnostic history")), () -> {
             if (!viewer.hasPermission("oculusai.logs")) return;
             buffer.clear();
@@ -98,12 +98,12 @@ public final class LogsMenu extends Menu {
         for (int i = 0; i < slots.length && start + i < entries.size(); i++) {
             set(slots[i], item(Material.PAPER, ChatColor.YELLOW + "Plugin diagnostic", entries.get(start + i)));
         }
-        if (page > 0) button(29, item(Material.ARROW, ChatColor.WHITE + "Previous page", List.of()), () -> {
+        if (page > 0) button(47, item(Material.ARROW, ChatColor.WHITE + "Previous page", List.of()), () -> {
             page--;
             refresh();
         });
         if (start + slots.length < entries.size()) {
-            button(33, item(Material.ARROW, ChatColor.WHITE + "Next page", List.of()), () -> {
+            button(51, item(Material.ARROW, ChatColor.WHITE + "Next page", List.of()), () -> {
                 page++;
                 refresh();
             });

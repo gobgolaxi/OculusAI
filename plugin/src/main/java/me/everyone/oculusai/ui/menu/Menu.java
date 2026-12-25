@@ -45,7 +45,7 @@ public abstract class Menu implements InventoryHolder {
     private Inventory inventory;
     private final Map<Integer, Button> buttons = new HashMap<>();
     private final Map<Integer, ItemStack> content = new HashMap<>();
-    protected static final int PER_PAGE = 24;
+    protected static final int PER_PAGE = 40;
 
     protected enum Section {
         HOME, MONITOR, PROTECTION, SETTINGS, TOOLS
@@ -63,7 +63,7 @@ public abstract class Menu implements InventoryHolder {
     protected abstract Section section();
 
     protected final int size() {
-        return 36;
+        return 54;
     }
 
     protected boolean customLayout() {
@@ -118,15 +118,15 @@ public abstract class Menu implements InventoryHolder {
                     () -> new MonitoringMenu(plugin, viewer).open());
             category(18, Section.PROTECTION, Material.DIAMOND_SWORD, "category.protection.title",
                     () -> new ProtectionMenu(plugin, viewer).open());
-            category(28, Section.SETTINGS, Material.COMPARATOR, "category.interface.title",
+            category(27, Section.SETTINGS, Material.COMPARATOR, "category.interface.title",
                     () -> new SettingsMenu(plugin, viewer).open());
-            category(34, Section.TOOLS, Material.ANVIL, "category.tools.title",
+            category(36, Section.TOOLS, Material.ANVIL, "category.tools.title",
                     () -> new ToolsMenu(plugin, viewer).open());
         }
-        if (!content.containsKey(31)) {
-            button(31, item(Material.COMPASS, plugin.lang().text("shared.refresh"), null), this::refresh);
+        if (!content.containsKey(49)) {
+            button(49, item(Material.COMPASS, plugin.lang().text("shared.refresh"), null), this::refresh);
         }
-        button(32, item(Material.BARRIER, plugin.lang().text("shared.close"), null),
+        button(50, item(Material.BARRIER, plugin.lang().text("shared.close"), null),
                 () -> afterClick(viewer::closeInventory));
         ItemStack filler = glass(Material.BLACK_STAINED_GLASS_PANE);
         for (int slot = 0; slot < size(); slot++) {
@@ -144,7 +144,7 @@ public abstract class Menu implements InventoryHolder {
                 refresh();
             });
         }
-        button(center - 1, item(Material.ARROW, plugin.lang().text("shared.back"), null), () -> afterClick(back));
+        button(size() - 9, item(Material.ARROW, plugin.lang().text("shared.back"), null), () -> afterClick(back));
         pageControl(page, last + 1, this::refresh);
         button(center + 1, item(Material.BARRIER, plugin.lang().text("shared.close"), null),
                 () -> afterClick(viewer::closeInventory));
@@ -307,10 +307,14 @@ public abstract class Menu implements InventoryHolder {
     }
 
     protected static ItemStack item(Material material, String name, List<String> lore) {
+        return namedItem(material, name.contains("┃") ? name : "§7┃ §f" + name, lore);
+    }
+
+    protected static ItemStack namedItem(Material material, String name, List<String> lore) {
         ItemStack stack = new ItemStack(material);
         ItemMeta meta = stack.getItemMeta();
         if (meta != null) {
-            meta.setDisplayName(name.contains("┃") ? name : "§7┃ §f" + name);
+            meta.setDisplayName(name);
             if (lore != null && !lore.isEmpty()) {
                 List<String> lines = new ArrayList<>();
                 for (String line : lore) {

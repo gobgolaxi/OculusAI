@@ -17,10 +17,10 @@ import org.bukkit.inventory.ItemStack;
 
 public final class DashboardMenu extends Menu {
 
-    private static final int SLOT_PROTECTION = 10;
-    private static final int SLOT_MONITORING = 12;
-    private static final int SLOT_VERBOSE = 14;
-    private static final int SLOT_INTERFACE = 16;
+    private static final int SLOT_PROTECTION = 19;
+    private static final int SLOT_MONITORING = 21;
+    private static final int SLOT_VERBOSE = 23;
+    private static final int SLOT_INTERFACE = 25;
 
     @Override protected boolean customLayout() { return true; }
 
@@ -41,8 +41,8 @@ public final class DashboardMenu extends Menu {
     @Override
     protected void build() {
         boolean analysis = plugin.config().analysisEnabled();
-        button(31, item(Material.COMPASS, plugin.lang().text("shared.refresh"), null), this::refresh);
-        button(32, item(Material.BARRIER, plugin.lang().text("shared.close"), null),
+        button(49, item(Material.COMPASS, plugin.lang().text("shared.refresh"), null), this::refresh);
+        button(50, item(Material.BARRIER, plugin.lang().text("shared.close"), null),
                 () -> afterClick(viewer::closeInventory));
 
         toggle(SLOT_MONITORING, item(Material.PLAYER_HEAD,

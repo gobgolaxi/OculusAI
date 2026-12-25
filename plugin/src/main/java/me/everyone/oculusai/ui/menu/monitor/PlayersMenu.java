@@ -43,14 +43,14 @@ public final class PlayersMenu extends Menu {
         players.removeIf(data -> data.player() == null || !data.player().isOnline());
         players.sort(Comparator.comparingDouble(PlayerData::buffer).reversed()
                 .thenComparing(PlayerData::name, String.CASE_INSENSITIVE_ORDER));
-        int last = Math.max(0, players.size() - 1) / PER_PAGE;
+        int capacity = size() - 10; // Reserve LIST and the bottom row.
+        int last = Math.max(0, players.size() - 1) / capacity;
         page = Math.min(page, last);
-        int[] slots = grid();
-        int start = page * PER_PAGE;
-        for (int i = start; i < Math.min(start + PER_PAGE, players.size()); i++) {
+        int start = page * capacity;
+        for (int i = start; i < Math.min(start + capacity, players.size()); i++) {
             PlayerData data = players.get(i);
             ItemStack icon = head(data.player(), "§7┃ §f" + data.name(), summary(data));
-            button(slots[i - start], icon, () -> afterClick(() -> {
+            button(1 + i - start, icon, () -> afterClick(() -> {
                 if (plugin.data().get(data.uuid()) == data && data.player() != null && data.player().isOnline()) {
                     new Profile(plugin, viewer, data).open();
                 } else {
@@ -60,12 +60,7 @@ public final class PlayersMenu extends Menu {
         }
         var theme = plugin.theme().current();
         String label = Msg.parse("<gradient:" + theme.primary() + ":" + theme.secondary() + ">✦ LIST</gradient>");
-        String scale = score(0) + "  " + score(0.25) + "  " + score(0.5) + "  " + score(0.75) + "  " + score(0.9);
-        set(0, item(Material.PAPER, label, List.of(
-                metric("Aim") + "      §a■ §2■ §e■ §6■ §c■",
-                metric("Hits") + "      §a■ §2■ §e■ §6■ §c■",
-                metric("Crystal") + "  §a■ §2■ §e■ §6■ §c■",
-                "", scale)));
+        set(0, namedItem(Material.PAPER, label, null));
         footer(page, last, back, next -> page = next);
     }
 
@@ -130,9 +125,9 @@ public final class PlayersMenu extends Menu {
             int longest = Math.max(aimScores.size(), Math.max(hits.size(), crystal.size()));
             int last = Math.max(0, longest - 1) / 8;
             offsetPage = Math.min(offsetPage, last);
-            group(0, "Aim", Material.BOW, aimScores);
-            group(9, "Hits", Material.DIAMOND_SWORD, hits);
-            group(18, "Crystal", Material.END_CRYSTAL, crystal);
+            group(9, "Aim", Material.BOW, aimScores);
+            group(18, "Hits", Material.DIAMOND_SWORD, hits);
+            group(27, "Crystal", Material.END_CRYSTAL, crystal);
             footer(offsetPage, last, PlayersMenu.this::open, next -> offsetPage = next);
         }
 

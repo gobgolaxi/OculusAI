@@ -14,9 +14,9 @@ import org.bukkit.inventory.ItemStack;
 public final class ChecksMenu extends Menu {
 
     private static final int SLOT_HEADER = 4;
-    private static final int SLOT_PREV = 29;
-    private static final int SLOT_BACK = 30;
-    private static final int SLOT_NEXT = 33;
+    private static final int SLOT_PREV = 47;
+    private static final int SLOT_BACK = 45;
+    private static final int SLOT_NEXT = 51;
 
     @Override protected boolean customLayout() { return true; }
 
@@ -54,7 +54,7 @@ public final class ChecksMenu extends Menu {
     @Override
     protected void build() {
         List<Check> checks = plugin.checks().all();
-        int[] gridSlots = centred(1, 7);
+        int[] gridSlots = centred(2, 7);
         int perPage = gridSlots.length;
         int totalPages = Math.max(1, (checks.size() + perPage - 1) / perPage);
         if (page >= totalPages) {
@@ -69,16 +69,16 @@ public final class ChecksMenu extends Menu {
                 Map.of("value", Integer.toString(checks.size()))));
         headerLore.add(plugin.lang().text(plugin.config().analysisEnabled()
                 ? "checks-menu.analysis-on" : "checks-menu.analysis-off"));
-        button(31, item(Material.COMPASS, plugin.lang().text("shared.refresh"),
+        button(49, item(Material.COMPASS, plugin.lang().text("shared.refresh"),
                 totalPages > 1 ? List.of("§f" + (page + 1) + " / " + totalPages) : null), this::refresh);
-        button(32, item(Material.BARRIER, plugin.lang().text("shared.close"), null),
+        button(50, item(Material.BARRIER, plugin.lang().text("shared.close"), null),
                 () -> afterClick(viewer::closeInventory));
         headerLore.add("");
         headerLore.add(plugin.lang().text("checks-menu.hint"));
 
         set(SLOT_HEADER, item(Material.COMPARATOR, plugin.lang().text("checks-menu.header"), headerLore));
 
-        int[] slots = (totalPages == 1 && slice.size() <= 7) ? centred(1, slice.size()) : gridSlots;
+        int[] slots = (totalPages == 1 && slice.size() <= 7) ? centred(2, slice.size()) : gridSlots;
         for (int i = 0; i < slice.size() && i < slots.length; i++) {
             Check check = slice.get(i);
             boolean enabled = enabled(check);

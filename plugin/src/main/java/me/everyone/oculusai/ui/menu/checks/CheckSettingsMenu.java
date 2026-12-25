@@ -13,7 +13,7 @@ import org.bukkit.inventory.ItemStack;
 public final class CheckSettingsMenu extends Menu {
 
     private static final int SLOT_HEADER = 4;
-    private static final int SLOT_BACK = 30;
+    private static final int SLOT_BACK = 45;
     @Override protected boolean customLayout() { return true; }
 
     private record Option(String key, Material material, String path, boolean toggle,
@@ -71,14 +71,14 @@ public final class CheckSettingsMenu extends Menu {
                         plugin.lang().text("check-settings.header-hint"))));
 
         List<Option> options = options();
-        int[] slots = centred(1, options.size());
+        int[] slots = centred(2, options.size());
         for (int i = 0; i < options.size() && i < slots.length; i++) {
             Option option = options.get(i);
             button(slots[i], optionItem(option), click -> change(option, click));
         }
 
-        button(31, item(Material.COMPASS, plugin.lang().text("shared.refresh"), null), this::refresh);
-        button(32, item(Material.BARRIER, plugin.lang().text("shared.close"), null),
+        button(49, item(Material.COMPASS, plugin.lang().text("shared.refresh"), null), this::refresh);
+        button(50, item(Material.BARRIER, plugin.lang().text("shared.close"), null),
                 () -> afterClick(viewer::closeInventory));
         button(SLOT_BACK, item(Material.ARROW, plugin.lang().text("check-settings.back"),
                 List.of(plugin.lang().text("check-settings.back-hint"))),

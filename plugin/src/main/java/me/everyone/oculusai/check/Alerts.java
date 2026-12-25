@@ -81,6 +81,10 @@ public final class Alerts implements Service {
         return verboseUsers.compute(viewer, (id, current) -> requested.equals(current) ? null : requested) != null;
     }
 
+    public boolean verboseEnabled(UUID viewer) {
+        return verboseUsers.containsKey(viewer);
+    }
+
     public void stopVerbose(UUID viewer) {
         verboseUsers.remove(viewer);
     }

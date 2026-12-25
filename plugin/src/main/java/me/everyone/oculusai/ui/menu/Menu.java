@@ -3,14 +3,11 @@ package me.everyone.oculusai.ui.menu;
 import java.lang.reflect.Method;
 import java.util.ArrayList;
 import java.util.HashMap;
-import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
-import java.util.Set;
 import java.util.function.Consumer;
 import me.everyone.oculusai.OculusAI;
 import me.everyone.oculusai.core.text.Msg;
-import me.everyone.oculusai.core.Platform;
 import org.bukkit.Bukkit;
 import org.bukkit.Material;
 import org.bukkit.NamespacedKey;
@@ -35,10 +32,6 @@ public abstract class Menu implements InventoryHolder {
     private record Button(ItemStack item, Consumer<Click> action) {
     }
 
-    private static final int REVEAL_STEP_TICKS = 1;
-    private static final int SNAKE_STEP_TICKS = 2;
-    private static final int FLICKER_TICKS = 10;
-    private static final int OPEN_GRACE_TICKS = 40;
     private static final Method HIDE_TOOLTIP = hideTooltipMethod();
     private static final Enchantment GLOW = Enchantment.getByKey(NamespacedKey.minecraft("unbreaking"));
 
@@ -47,12 +40,7 @@ public abstract class Menu implements InventoryHolder {
     private Inventory inventory;
     private final Map<Integer, Button> buttons = new HashMap<>();
     private final Map<Integer, ItemStack> content = new HashMap<>();
-    private final Set<Integer> pulsing = new HashSet<>();
     private List<Integer> border = List.of();
-    private Platform.Cancellable task;
-    private boolean revealed;
-    private boolean seenOpen;
-    private int tick;
 
     protected Menu(OculusAI plugin, Player viewer) {
         this.plugin = plugin;
@@ -83,26 +71,10 @@ public abstract class Menu implements InventoryHolder {
     public final void open() {
         inventory = Bukkit.createInventory(this, size(), title());
         border = perimeter(size() / 9);
-        rebuild();
-        revealed = false;
-        seenOpen = false;
-        tick = 0;
+        refresh();
         plugin.platform().onEntity(viewer, () -> {
-            Menu previous = viewer.getOpenInventory().getTopInventory().getHolder() instanceof Menu open
-                    && open.getClass() == getClass() ? open : null;
-            if (previous != null) {
-                revealed = true;
-                tick = previous.tick;
-                previous.stop();
-            }
             viewer.openInventory(inventory);
-            if (previous != null) {
-                paintAll();
-            } else {
-                viewer.playSound(viewer.getLocation(), Sound.BLOCK_ENDER_CHEST_OPEN, 0.5F, 1.4F);
-            }
-            stop();
-            task = plugin.platform().entityRepeating(viewer, 1L, 1L, this::animate);
+            viewer.playSound(viewer.getLocation(), Sound.BLOCK_ENDER_CHEST_OPEN, 0.4F, 1.4F);
         });
     }
 
@@ -110,23 +82,26 @@ public abstract class Menu implements InventoryHolder {
         if (inventory == null) {
             return;
         }
-        rebuild();
-        if (revealed) {
-            paintAll();
-        }
-    }
-
-    private void rebuild() {
         content.clear();
         buttons.clear();
-        pulsing.clear();
         build();
-    }
-
-    private void stop() {
-        if (task != null) {
-            task.cancel();
-            task = null;
+        Material[] colors = palette();
+        ItemStack edge = glass(Material.BLACK_STAINED_GLASS_PANE);
+        ItemStack accent = glass(colors[0]);
+        ItemStack highlight = glass(colors[1]);
+        ItemStack background = fillBackground() ? glass(Material.GRAY_STAINED_GLASS_PANE) : null;
+        for (int slot = 0; slot < inventory.getSize(); slot++) {
+            ItemStack item = content.get(slot);
+            if (item == null && border.contains(slot)) {
+                int column = slot % 9;
+                boolean endRow = slot < 9 || slot >= inventory.getSize() - 9;
+                item = endRow ? switch (column) {
+                    case 0, 8 -> accent;
+                    case 1, 7 -> highlight;
+                    default -> edge;
+                } : edge;
+            }
+            inventory.setItem(slot, item == null ? background : item);
         }
     }
 
@@ -173,13 +148,6 @@ public abstract class Menu implements InventoryHolder {
         } else {
             content.put(slot, item);
         }
-        if (revealed) {
-            inventory.setItem(slot, item);
-        }
-    }
-
-    protected final void pulse(int slot) {
-        pulsing.add(slot);
     }
 
     protected final int[] grid() {
@@ -311,127 +279,21 @@ public abstract class Menu implements InventoryHolder {
         return stack;
     }
 
-    private void animate() {
-        boolean open = viewer.isOnline() && viewer.getOpenInventory().getTopInventory() == inventory;
-        if (open) {
-            seenOpen = true;
-        } else if (seenOpen || tick > OPEN_GRACE_TICKS || !viewer.isOnline()) {
-            stop();
-            return;
-        }
-        tick++;
-        if (!open) {
-            return;
-        }
-        if (!revealed) {
-            reveal();
-            return;
-        }
-        if (tick % SNAKE_STEP_TICKS == 0) {
-            paintBorder();
-        }
-        if (!pulsing.isEmpty() && tick % FLICKER_TICKS == 0) {
-            flicker();
-        }
-    }
-
-    private void reveal() {
-        if (tick % REVEAL_STEP_TICKS != 0) {
-            return;
-        }
-        int step = tick / REVEAL_STEP_TICKS - 1;
-        if (step > 4) {
-            revealed = true;
-            tick = 0;
-            paintAll();
-            viewer.playSound(viewer.getLocation(), Sound.BLOCK_NOTE_BLOCK_CHIME, 0.7F, 1.6F);
-            return;
-        }
-        for (int slot = 0; slot < inventory.getSize(); slot++) {
-            if (Math.abs(slot % 9 - 4) == step) {
-                ItemStack item = content.get(slot);
-                inventory.setItem(slot, item != null ? item
-                        : border.contains(slot) ? glass(Material.BLACK_STAINED_GLASS_PANE)
-                        : fillBackground() ? glass(Material.GRAY_STAINED_GLASS_PANE) : null);
-            }
-        }
-        viewer.playSound(viewer.getLocation(), Sound.BLOCK_NOTE_BLOCK_HAT, 0.25F, 1.0F + step * 0.15F);
-    }
-
-    private void paintAll() {
-        for (int slot = 0; slot < inventory.getSize(); slot++) {
-            ItemStack item = content.get(slot);
-            if (item != null) {
-                inventory.setItem(slot, item);
-            } else if (!border.contains(slot)) {
-                inventory.setItem(slot, fillBackground() ? glass(Material.GRAY_STAINED_GLASS_PANE) : null);
-            }
-        }
-        paintBorder();
-    }
-
-    private void paintBorder() {
-        int n = border.size();
-        if (n == 0) {
-            return;
-        }
-        Material[] palette = palette();
-        int head = (tick / SNAKE_STEP_TICKS) % n;
-        int opposite = (head + n / 2) % n;
-        for (int i = 0; i < n; i++) {
-            int slot = border.get(i);
-            if (content.containsKey(slot)) {
-                continue;
-            }
-            int behind = Math.min((head - i + n) % n, (opposite - i + n) % n);
-            Material glass = behind < palette.length ? palette[behind] : Material.BLACK_STAINED_GLASS_PANE;
-            ItemStack current = inventory.getItem(slot);
-            if (current == null || current.getType() != glass) {
-                inventory.setItem(slot, glass(glass));
-            }
-        }
-    }
-
     private Material[] palette() {
         String theme = plugin.theme() == null || plugin.theme().current() == null
                 ? "blue" : plugin.theme().current().id();
         return switch (theme) {
             case "orange" -> new Material[]{Material.ORANGE_STAINED_GLASS_PANE,
-                    Material.YELLOW_STAINED_GLASS_PANE, Material.GRAY_STAINED_GLASS_PANE};
+                    Material.YELLOW_STAINED_GLASS_PANE};
             case "blue" -> new Material[]{Material.LIGHT_BLUE_STAINED_GLASS_PANE,
-                    Material.CYAN_STAINED_GLASS_PANE, Material.GRAY_STAINED_GLASS_PANE};
+                    Material.CYAN_STAINED_GLASS_PANE};
             case "red" -> new Material[]{Material.RED_STAINED_GLASS_PANE,
-                    Material.PINK_STAINED_GLASS_PANE, Material.GRAY_STAINED_GLASS_PANE};
+                    Material.PINK_STAINED_GLASS_PANE};
             case "turquoise" -> new Material[]{Material.CYAN_STAINED_GLASS_PANE,
-                    Material.LIGHT_BLUE_STAINED_GLASS_PANE, Material.GRAY_STAINED_GLASS_PANE};
+                    Material.LIGHT_BLUE_STAINED_GLASS_PANE};
             default -> new Material[]{Material.PURPLE_STAINED_GLASS_PANE,
-                    Material.MAGENTA_STAINED_GLASS_PANE, Material.GRAY_STAINED_GLASS_PANE};
+                    Material.MAGENTA_STAINED_GLASS_PANE};
         };
-    }
-
-    private void flicker() {
-        if (GLOW == null) {
-            return;
-        }
-        boolean on = (tick / FLICKER_TICKS) % 2 == 0;
-        for (int slot : pulsing) {
-            ItemStack item = inventory.getItem(slot);
-            if (item == null || item.getType().isAir()) {
-                continue;
-            }
-            ItemMeta meta = item.getItemMeta();
-            if (meta == null) {
-                continue;
-            }
-            if (on) {
-                meta.addEnchant(GLOW, 1, true);
-                meta.addItemFlags(ItemFlag.HIDE_ENCHANTS);
-            } else {
-                meta.removeEnchant(GLOW);
-            }
-            item.setItemMeta(meta);
-            inventory.setItem(slot, item);
-        }
     }
 
     private static ItemStack glass(Material material) {

@@ -20,8 +20,16 @@ public final class PlayersMenu extends Menu {
 
     private final List<PlayerData> shown = new ArrayList<>();
 
+    private final Runnable back;
+    private int page;
+
     public PlayersMenu(OculusAI plugin, Player viewer) {
+        this(plugin, viewer, () -> new MonitoringMenu(plugin, viewer).open());
+    }
+
+    public PlayersMenu(OculusAI plugin, Player viewer, Runnable back) {
         super(plugin, viewer);
+        this.back = back;
     }
 
     @Override
@@ -41,11 +49,23 @@ public final class PlayersMenu extends Menu {
         sorted.sort(Comparator.comparingDouble(PlayerData::buffer).reversed());
 
         int[] grid = grid();
+        int lastPage = Math.max(0, sorted.size() - 1) / grid.length;
+        page = Math.min(page, lastPage);
+        if (page > 0) {
+            button(47, item(Material.ARROW, heading("« " + page + "/" + (lastPage + 1)), null), () -> {
+                page--;
+                refresh();
+            });
+        }
+        if (page < lastPage) {
+            button(51, item(Material.ARROW, heading((page + 2) + "/" + (lastPage + 1) + " »"), null), () -> {
+                page++;
+                refresh();
+            });
+        }
+        int start = page * grid.length;
         int slot = 0;
-        for (PlayerData data : sorted) {
-            if (slot >= grid.length) {
-                break;
-            }
+        for (PlayerData data : sorted.subList(start, Math.min(start + grid.length, sorted.size()))) {
             shown.add(data);
             set(grid[slot++], head(data.player(), name(data), lore(data)));
         }
@@ -87,7 +107,7 @@ public final class PlayersMenu extends Menu {
     public void onClick(InventoryClickEvent event) {
         int slot = event.getSlot();
         if (slot == SLOT_BACK) {
-            new MonitoringMenu(plugin, viewer).open();
+            afterClick(back);
             return;
         }
         int index = gridIndex(slot);

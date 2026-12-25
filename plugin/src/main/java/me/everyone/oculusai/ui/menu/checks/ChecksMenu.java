@@ -19,13 +19,23 @@ public final class ChecksMenu extends Menu {
     private static final int SLOT_NEXT = 42;
 
     private int page;
+    private final Runnable back;
 
     public ChecksMenu(OculusAI plugin, Player viewer) {
         this(plugin, viewer, 0);
     }
 
     public ChecksMenu(OculusAI plugin, Player viewer, int page) {
+        this(plugin, viewer, page, () -> new ProtectionMenu(plugin, viewer).open());
+    }
+
+    public ChecksMenu(OculusAI plugin, Player viewer, Runnable back) {
+        this(plugin, viewer, 0, back);
+    }
+
+    private ChecksMenu(OculusAI plugin, Player viewer, int page, Runnable back) {
         super(plugin, viewer);
+        this.back = back;
         this.page = Math.max(0, page);
     }
 
@@ -115,7 +125,7 @@ public final class ChecksMenu extends Menu {
 
         button(SLOT_BACK, item(Material.ARROW, plugin.lang().text("checks-menu.back"),
                 List.of(plugin.lang().text("checks-menu.back-hint"))),
-                () -> new ProtectionMenu(plugin, viewer).open());
+                () -> afterClick(back));
     }
 
     private boolean enabled(Check check) {

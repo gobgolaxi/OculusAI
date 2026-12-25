@@ -50,8 +50,8 @@ public final class Themes implements Service {
                 themes.put(id, theme);
             }
         }
-        String id = plugin.getConfig().getString("theme.name", "aurora");
-        current = themes.getOrDefault(id, themes.get("aurora"));
+        String id = plugin.getConfig().getString("theme.name", "ocean");
+        current = themes.getOrDefault(id, themes.get("ocean"));
         available = List.copyOf(themes.values());
     }
 
@@ -73,12 +73,12 @@ public final class Themes implements Service {
     }
 
     private static void registerDefaults(Map<String, Theme> themes) {
-        themes.put("aurora", new Theme("aurora", "#8e7bff", "#5b9dff", "#8e7bff", "#b8a9ff"));
-        themes.put("ember", new Theme("ember", "#ff5c5c", "#ff944d", "#ff7854", "#ffb08a"));
-        themes.put("ocean", new Theme("ocean", "#38bdf8", "#0284c7", "#38bdf8", "#7dd3fc"));
-        themes.put("rose", new Theme("rose", "#ff4d8d", "#ff85b3", "#ff669e", "#ffb3cf"));
-        themes.put("mint", new Theme("mint", "#10b981", "#34d399", "#34d399", "#6ee7b7"));
-        themes.put("midnight", new Theme("midnight", "#60a5fa", "#3b82f6", "#60a5fa", "#93c5fd"));
+        themes.put("ocean", new Theme("ocean", "#3983FF", "#45DAFF", "#3983FF", "#45DAFF"));
+        themes.put("rose", new Theme("rose", "#FF405B", "#FF939C", "#FF405B", "#FF939C"));
+        themes.put("ember", new Theme("ember", "#FF892F", "#FFCA70", "#FF892F", "#FFCA70"));
+        themes.put("mint", new Theme("mint", "#16CBA4", "#66EBD6", "#16CBA4", "#66EBD6"));
+        themes.put("aurora", new Theme("aurora", "#9361EA", "#D6A4FF", "#9361EA", "#D6A4FF"));
+        themes.put("midnight", new Theme("midnight", "#5264EA", "#83AEFF", "#5264EA", "#83AEFF"));
     }
 
     public Theme current() {

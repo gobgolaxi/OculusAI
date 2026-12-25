@@ -394,16 +394,16 @@ public abstract class Menu implements InventoryHolder {
 
     private Material[] palette() {
         String theme = plugin.theme() == null || plugin.theme().current() == null
-                ? "aurora" : plugin.theme().current().id();
+                ? "ocean" : plugin.theme().current().id();
         return switch (theme) {
-            case "ember" -> new Material[]{Material.RED_STAINED_GLASS_PANE,
-                    Material.ORANGE_STAINED_GLASS_PANE, Material.GRAY_STAINED_GLASS_PANE};
+            case "ember" -> new Material[]{Material.ORANGE_STAINED_GLASS_PANE,
+                    Material.YELLOW_STAINED_GLASS_PANE, Material.GRAY_STAINED_GLASS_PANE};
             case "ocean" -> new Material[]{Material.LIGHT_BLUE_STAINED_GLASS_PANE,
                     Material.CYAN_STAINED_GLASS_PANE, Material.GRAY_STAINED_GLASS_PANE};
-            case "rose" -> new Material[]{Material.PINK_STAINED_GLASS_PANE,
-                    Material.MAGENTA_STAINED_GLASS_PANE, Material.GRAY_STAINED_GLASS_PANE};
-            case "mint" -> new Material[]{Material.LIME_STAINED_GLASS_PANE,
-                    Material.GREEN_STAINED_GLASS_PANE, Material.GRAY_STAINED_GLASS_PANE};
+            case "rose" -> new Material[]{Material.RED_STAINED_GLASS_PANE,
+                    Material.PINK_STAINED_GLASS_PANE, Material.GRAY_STAINED_GLASS_PANE};
+            case "mint" -> new Material[]{Material.CYAN_STAINED_GLASS_PANE,
+                    Material.LIGHT_BLUE_STAINED_GLASS_PANE, Material.GRAY_STAINED_GLASS_PANE};
             case "midnight" -> new Material[]{Material.BLUE_STAINED_GLASS_PANE,
                     Material.CYAN_STAINED_GLASS_PANE, Material.GRAY_STAINED_GLASS_PANE};
             default -> new Material[]{Material.PURPLE_STAINED_GLASS_PANE,

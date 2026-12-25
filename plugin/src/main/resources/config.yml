@@ -10,9 +10,9 @@ language: "ru"
 # Префикс сообщений плагина в чате
 prefix: "<gradient:%primary%:%secondary%>&lOCULUS</gradient><reset> <white>» "
 
-# Цветовая тема: aurora, ocean, emerald, sunset, crimson, violet
+# Цветовая тема: ocean, rose, ember, mint, aurora, midnight
 theme:
-  name: "aurora"
+  name: "ocean"
 
 # Подключение к сервису (проще всего привязать командой /ai connect)
 api:

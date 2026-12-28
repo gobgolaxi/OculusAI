@@ -359,7 +359,12 @@ public final class ApiClient implements Service {
     }
 
     private String presenceQuery() {
-        return "?players=" + onlinePlayers + "&analysing=" + analysedPlayers;
+        return presenceQuery(onlinePlayers, analysedPlayers, plugin.buildVersion());
+    }
+
+    static String presenceQuery(int players, int analysing, String version) {
+        return "?players=" + players + "&analysing=" + analysing + "&version="
+                + java.net.URLEncoder.encode(version == null ? "" : version, java.nio.charset.StandardCharsets.UTF_8);
     }
 
     public record ModelChoice(String id, String command, String name, boolean allowed) {}

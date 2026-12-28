@@ -87,16 +87,16 @@ class SuspicionBufferTest {
     }
 
     @Test
-    @DisplayName("live settings need ten certain windows to punish")
+    @DisplayName("live settings need five certain windows to punish")
     void liveSettingsNeedSustainedEvidence() {
         double buffer = 0.0D;
         int windows = 0;
         while (buffer < 15.0D) {
-            buffer = SuspicionBuffer.add(SuspicionBuffer.CUSUM, buffer, 0.99D, 0.8D, 8D, 3D, .4D, 20D, 1.5D);
+            buffer = SuspicionBuffer.add(SuspicionBuffer.CUSUM, buffer, 0.99D, 0.8D, 8D, 3D, .4D, 20D, 3.0D);
             windows++;
         }
-        assertEquals(10, windows);
-        assertEquals(0.0D, SuspicionBuffer.add(SuspicionBuffer.CUSUM, 0D, 0.8D, 0.8D, 8D, 3D, .4D, 20D, 1.5D), 1e-12D);
+        assertEquals(5, windows);
+        assertEquals(0.0D, SuspicionBuffer.add(SuspicionBuffer.CUSUM, 0D, 0.8D, 0.8D, 8D, 3D, .4D, 20D, 3.0D), 1e-12D);
     }
 
     @Test

@@ -15,7 +15,7 @@ public final class Config implements Service {
     private static final double DEFAULT_BUFFER_GAIN = 8.0D;
     private static final double DEFAULT_BUFFER_DECAY = 3.0D;
     private static final double DEFAULT_SUSPICION = 0.8D;
-    private static final double DEFAULT_BUFFER_MAX_STEP = 1.5D;
+    private static final double DEFAULT_BUFFER_MAX_STEP = 3.0D;
     private static final double DEFAULT_BUFFER_MAX = 20.0D;
     private static final double DEFAULT_ALERT_AT = 11.0D;
     private static final double DEFAULT_PUNISH_AT = 15.0D;

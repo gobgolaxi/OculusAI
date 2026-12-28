@@ -977,8 +977,12 @@ public final class ApiClient implements Service {
             }
             return last;
         });
-        if (emit.get()) plugin.getLogger().log(new ApiDiagnostic(
-                key.equals("recovered") || key.equals("cooldown-ended")
-                        ? java.util.logging.Level.INFO : java.util.logging.Level.WARNING, message));
+        if (emit.get()) {
+            ApiDiagnostic record = new ApiDiagnostic(
+                    key.equals("recovered") || key.equals("cooldown-ended")
+                            ? java.util.logging.Level.INFO : java.util.logging.Level.WARNING, message);
+            record.setLoggerName(plugin.getLogger().getName());
+            plugin.getLogger().log(record);
+        }
     }
 }

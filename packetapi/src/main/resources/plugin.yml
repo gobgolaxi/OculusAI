@@ -1,0 +1,8 @@
+name: OculusPacketAPI
+version: '${version}'
+main: me.everyone.packetapi.PacketApiPlugin
+api-version: '1.16'
+folia-supported: true
+load: STARTUP
+author: OculusAI
+description: Zero-dependency Netty packet interception and wrapper API for Paper and Folia.

@@ -60,6 +60,8 @@
 ## 🛠 Сборка из исходников
 
 ```bash
+cd plugin
+
 # Paper / Folia 1.21.x (Java 21)
 ./gradlew shadowJar -PmcVersion=1.21.11
 
@@ -67,7 +69,7 @@
 ./gradlew shadowJar -PmcVersion=1.16.5
 
 # Paper 26.x
-./gradlew shadowJar -PmcVersion=26.3
+./gradlew shadowJar -PmcVersion=26.2
 ```
 
 ---

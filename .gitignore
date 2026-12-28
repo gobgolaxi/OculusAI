@@ -1,30 +1,40 @@
+# Build output, local Gradle state and test servers.
 build/
 .gradle/
 run/
-run-folia/
+run-*/
+bin/
+libs/
+libs-backup*/
+vendor/
 *.log
 *.rar
 *.zip
-bin/
-libs/
-
-# The API service is a separate, private repository. Nothing under oaiapi/
-# belongs in the public plugin repo: it holds the model, the key store and
-# the admin credentials.
-oaiapi/
-oaiapi_backup/
-# Здесь сервис лежит под именем api/ - то же самое, в публичный репо нельзя.
-api/
-
-# Collected data and fitted models are per-server, never shared.
-**/data/
+*.7z
 __pycache__/
 *.pyc
 .venv/
 venv/
-
 .idea/
 *.iml
 
-# Local VPS backups contain private service state and credentials.
+# Private parts of the project. They never belong in this public repository.
+/api/
+/backend/
+/frontend/
+/data_vps/
+/output/
+/logo/
+/tests/
+/oaiapi/
+/oaiapi_backup/
+.oculusai-release/
 backups/
+**/data/
+STABILITY_ANALYSIS.md
+
+# Secrets.
+*.pem
+*.key
+.env*
+plugin_release*.json

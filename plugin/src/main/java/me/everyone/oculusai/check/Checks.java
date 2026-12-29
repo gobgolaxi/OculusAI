@@ -7,6 +7,7 @@ import me.everyone.oculusai.check.ml.PlayerCheck;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
+import java.util.function.Function;
 import java.util.logging.Level;
 import me.everyone.oculusai.OculusAI;
 import me.everyone.oculusai.core.Service;
@@ -15,10 +16,15 @@ import org.bukkit.entity.Player;
 
 public final class Checks implements Service {
 
+    /** Switch of every movement, combat and packet check. A config without the key keeps them off. */
+    public static final String MOVEMENT_PATH = "checks.movement-flags";
+
     private final OculusAI plugin;
     private final List<CombatCheck> combatChecks = new ArrayList<>();
     private final List<PlayerCheck> playerChecks = new ArrayList<>();
     private CrystalCheck crystalCheck;
+    private List<Check> movementChecks = List.of();
+    private Function<Player, String> movementStatus;
 
     public Checks(OculusAI plugin) {
         this.plugin = plugin;
@@ -50,7 +56,24 @@ public final class Checks implements Service {
         if (crystalCheck != null) {
             result.add(crystalCheck);
         }
+        result.addAll(movementChecks);
         return List.copyOf(result);
+    }
+
+    /** Adds the checks of a module that raises its own alerts. */
+    public void movement(List<Check> checks, Function<Player, String> status) {
+        movementChecks = List.copyOf(checks);
+        movementStatus = status;
+    }
+
+    /** Whether this server version has those checks at all. */
+    public boolean movementSupported() {
+        return movementStatus != null;
+    }
+
+    /** Whether this player's movement is being checked, or null where the server version has no such check. */
+    public String movementStatus(Player player) {
+        return movementStatus == null ? null : movementStatus.apply(player);
     }
 
     public Check find(String id) {

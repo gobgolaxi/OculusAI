@@ -41,7 +41,7 @@ final class AimVerdict {
 
         data.rawProbability(probability);
         double smoothed = data.smooth(probability);
-        applyMonitorSplit(data, smoothed);
+        updateMonitor(data, smoothed);
         // Cold-start confidence is not evidence until the warmup has completed.
         if (!data.observeAimWarmup(smoothed)) {
             if (probability < plugin.config().suspicion()) {
@@ -73,32 +73,14 @@ final class AimVerdict {
         }
     }
 
-    private void applyMonitorSplit(PlayerData data, double neuralProb) {
+    /**
+     * The model gives one score, and the buffer and punishments use it as it is, so AIM shows exactly that.
+     * HITS is the part of it that hit and crit timing supports: zero when the timing looks normal.
+     */
+    private void updateMonitor(PlayerData data, double neuralProb) {
         double p = Double.isFinite(neuralProb) ? Math.max(0.0D, Math.min(1.0D, neuralProb)) : 0.0D;
-        double aimEv = data.aimEvidence();
-        double hitsEv = data.hitsEvidence();
-        double total = aimEv + hitsEv;
-
-        double aimShown;
-        double hitsShown;
-        if (total < 0.04D) {
-            // No strong local differentiation: split neural probability proportionally
-            aimShown = p;
-            hitsShown = p * 0.5D;
-        } else if (hitsEv > aimEv + 0.10D) {
-            // Hit/crit-driven detection: primary neural score goes to Hits, residual to AIM
-            hitsShown = p;
-            aimShown = p * (aimEv / total);
-        } else if (aimEv > hitsEv + 0.10D) {
-            // Rotation/aim-driven detection: primary neural score goes to AIM, residual to Hits
-            aimShown = p;
-            hitsShown = p * (hitsEv / total);
-        } else {
-            aimShown = p * Math.min(1.0D, 0.5D + 0.5D * (aimEv / total));
-            hitsShown = p * Math.min(1.0D, 0.5D + 0.5D * (hitsEv / total));
-        }
-        data.aimDisplayProbability(Math.max(0.0D, Math.min(1.0D, aimShown)));
-        data.hitsProbability(Math.max(0.0D, Math.min(1.0D, hitsShown)));
+        data.aimDisplayProbability(p);
+        data.hitsProbability(p * Math.max(0.0D, Math.min(1.0D, data.hitsEvidence())));
         plugin.history().recordScore(data, Metric.HITS, data.hitsProbability());
     }
 }

@@ -27,6 +27,26 @@ class UpdaterTest {
     }
 
     @Test
+    @DisplayName("test builds sit between two releases")
+    void testBuildsSitBetweenReleases() {
+        assertTrue(Updater.newer("2.13.2.1", "2.13.2"));
+        assertTrue(Updater.newer("2.13.2.2", "2.13.2.1"));
+        assertTrue(Updater.newer("2.13.3", "2.13.2.9"));
+    }
+
+    @Test
+    @DisplayName("only the service puts a server on the test channel")
+    void testChannelComesFromTheService() {
+        var answer = new com.google.gson.JsonObject();
+        assertFalse(Updater.onTestChannel(null));
+        assertFalse(Updater.onTestChannel(answer));
+        answer.addProperty("channel", "stable");
+        assertFalse(Updater.onTestChannel(answer));
+        answer.addProperty("channel", "test");
+        assertTrue(Updater.onTestChannel(answer));
+    }
+
+    @Test
     @DisplayName("the same or older version is not newer")
     void refusesSameOrOlder() {
         assertFalse(Updater.newer("1.3.7", "1.3.7"));

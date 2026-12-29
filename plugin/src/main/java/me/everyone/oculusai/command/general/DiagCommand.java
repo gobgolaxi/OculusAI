@@ -9,6 +9,7 @@ import me.everyone.oculusai.network.ApiClient;
 import me.everyone.packetapi.PacketAPI;
 import me.everyone.packetapi.PacketManager;
 import org.bukkit.command.CommandSender;
+import org.bukkit.entity.Player;
 
 public final class DiagCommand extends SubCommand {
 
@@ -68,5 +69,14 @@ public final class DiagCommand extends SubCommand {
                 + " <dark_gray>| <gray>timeouts <white>" + api.timeoutsCount());
         reply(sender, "<gray>LagGuard: " + lagState
                 + " <dark_gray>| <gray>analysing <white>" + api.analysedPlayers() + "/" + api.onlinePlayers());
+
+        Player about = args.length > 0 ? plugin.getServer().getPlayerExact(args[args.length - 1]) : null;
+        if (about == null && sender instanceof Player self) {
+            about = self;
+        }
+        String movement = about == null ? null : plugin.checks().movementStatus(about);
+        if (movement != null) {
+            reply(sender, "<gray>Movement of <white>" + about.getName() + "<gray>: " + movement);
+        }
     }
 }

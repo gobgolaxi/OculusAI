@@ -69,6 +69,7 @@ val packetApiBundle = configurations.create("packetApiBundle") {
 dependencies {
     compileOnly(project(":packetapi"))
     add(packetApiBundle.name, project(":packetapi"))
+    compileOnly("io.netty:netty-transport:4.1.115.Final")
     testImplementation(project(":packetapi"))
     if (modern) {
         compileOnly("io.papermc.paper:paper-api:$compileApiVersion-R0.1-SNAPSHOT")

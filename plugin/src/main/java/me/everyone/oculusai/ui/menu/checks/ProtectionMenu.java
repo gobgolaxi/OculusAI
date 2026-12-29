@@ -6,6 +6,7 @@ import java.util.List;
 import java.util.Map;
 import me.everyone.oculusai.OculusAI;
 import me.everyone.oculusai.check.Check;
+import me.everyone.oculusai.check.Checks;
 import org.bukkit.ChatColor;
 import org.bukkit.Material;
 import org.bukkit.entity.Player;
@@ -13,6 +14,7 @@ import org.bukkit.inventory.ItemStack;
 
 public final class ProtectionMenu extends Menu {
 
+    private static final int SLOT_MOVEMENT = 9;
     private static final int SLOT_CHECKS = 11;
     private static final int SLOT_PUNISHMENT = 13;
     private static final int SLOT_MITIGATION = 15;
@@ -73,6 +75,20 @@ public final class ProtectionMenu extends Menu {
             glow(mitIcon);
         }
         button(SLOT_MITIGATION, mitIcon, () -> new MitigationMenu(plugin, viewer, this::open).open());
+
+        if (plugin.checks().movementSupported()) {
+            boolean moving = plugin.getConfig().getBoolean(Checks.MOVEMENT_PATH, false);
+            ItemStack movementIcon = item(moving ? Material.FEATHER : Material.GRAY_DYE,
+                    heading(ChatColor.stripColor(plugin.lang().text("settings.movement.name"))),
+                    List.of(plugin.lang().text(moving
+                                    ? "settings.movement.enabled" : "settings.movement.disabled"),
+                            plugin.lang().text("settings.movement.hint"),
+                            plugin.lang().text("settings.movement.beta")));
+            if (moving) {
+                glow(movementIcon);
+            }
+            toggleButton(SLOT_MOVEMENT, movementIcon, Checks.MOVEMENT_PATH, false);
+        }
 
         boolean testMode = plugin.config().checkTestMode();
         ItemStack testIcon = item(testMode ? Material.REDSTONE_TORCH : Material.LEVER,

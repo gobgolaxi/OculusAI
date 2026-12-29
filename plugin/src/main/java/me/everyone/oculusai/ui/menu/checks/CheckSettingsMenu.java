@@ -114,6 +114,9 @@ public final class CheckSettingsMenu extends Menu {
                             plugin.config().hitboxMargin(), 0.0D, 0.03D, 0.01D, false),
                     Option.millis("cooldown-ms", Material.CLOCK, "checks.hitbox.cooldown-ms",
                             plugin.config().checkHitboxCooldownMs(), 0.0D, 600_000.0D, 1_000.0D));
+            case "simulation" -> List.of(
+                    Option.toggle("enabled", Material.LEVER, "checks.simulation.enabled", true),
+                    Option.toggle("setback", Material.PISTON, "checks.simulation.setback", true));
             default -> List.of(
                     Option.toggle("enabled", Material.LEVER,
                             "checks." + checkId + ".enabled", true));

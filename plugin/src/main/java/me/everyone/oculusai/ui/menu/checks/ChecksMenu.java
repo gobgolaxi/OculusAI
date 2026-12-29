@@ -130,6 +130,33 @@ public final class ChecksMenu extends Menu {
     }
 
     private Material icon(Check check) {
-        return check.id().equals("crystal") ? Material.END_CRYSTAL : Material.DIAMOND_SWORD;
+        return switch (check.id()) {
+            case "crystal" -> Material.END_CRYSTAL;
+            case "simulation" -> Material.FEATHER;
+            case "timer" -> Material.CLOCK;
+            case "groundspoof" -> Material.GRASS_BLOCK;
+            case "inventorymove" -> Material.CHEST;
+            case "inventoryswap" -> Material.HOPPER;
+            case "multiactions" -> Material.SHIELD;
+            case "blink" -> Material.ENDER_PEARL;
+            case "badpackets" -> Material.PAPER;
+            case "velocity" -> Material.PISTON;
+            case "hitbox" -> Material.TARGET;
+            case "reach" -> Material.BOW;
+            case "wallhit" -> Material.BRICKS;
+            case "blockreach" -> Material.IRON_PICKAXE;
+            case "vehicle" -> Material.OAK_BOAT;
+            case "nopush" -> Material.RABBIT_FOOT;
+            case "fastbreak" -> Material.GOLDEN_PICKAXE;
+            case "fastplace" -> Material.SCAFFOLDING;
+            case "fastuse" -> Material.EXPERIENCE_BOTTLE;
+            case "criticals" -> Material.DIAMOND_AXE;
+            case "keepsprint" -> Material.SUGAR;
+            case "autototem" -> Material.TOTEM_OF_UNDYING;
+            case "backtrack" -> Material.COMPASS;
+            case "strafe" -> Material.PHANTOM_MEMBRANE;
+            case "direction" -> Material.LEAD;
+            default -> Material.DIAMOND_SWORD;
+        };
     }
 }

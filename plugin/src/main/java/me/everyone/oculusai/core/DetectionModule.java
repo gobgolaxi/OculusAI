@@ -32,6 +32,7 @@ public final class DetectionModule {
         this.crystals = runtime.register(new Crystals(plugin));
         this.crystalData = runtime.register(new CrystalDataset(plugin));
         runtime.register(new CrystalDetection(plugin));
+        runtime.register(new me.everyone.oculusai.movement.Simulation(plugin));
     }
 
     public Alerts alerts() {

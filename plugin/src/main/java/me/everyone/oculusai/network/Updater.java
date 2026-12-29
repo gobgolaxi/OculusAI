@@ -50,7 +50,8 @@ public final class Updater implements Service {
     private static final String RELEASE_PATH = "/gobgolaxi/OculusAI/releases/download/";
     private static final long MAX_BYTES = 30L * 1024L * 1024L;
     private static final long FIRST_CHECK_TICKS = 20L * 15L;
-    private static final long AUTO_CHECK_PERIOD_MS = 60_000L;
+    /** Servers on the test channel look for the next build this often. */
+    private static final long TEST_CHECK_PERIOD_MS = 120_000L;
 
     private final OculusAI plugin;
     private final AtomicReference<String> staged = new AtomicReference<>();
@@ -59,7 +60,8 @@ public final class Updater implements Service {
     private final AtomicReference<String> rejected = new AtomicReference<>();
     private final AtomicBoolean reloading = new AtomicBoolean(false);
     private HttpClient client;
-    private ScheduledFuture<?> task;
+    private volatile ScheduledFuture<?> task;
+    private volatile boolean testChannel;
     private ExecutorService downloads;
 
     public Updater(OculusAI plugin) {
@@ -82,8 +84,42 @@ public final class Updater implements Service {
             return thread;
         });
         long periodMs = Math.max(60_000L, plugin.config().updateCheckHours() * 3_600_000L);
+        testChannel = false;
         task = plugin.worker().repeat(this::check, FIRST_CHECK_TICKS * 50L, periodMs,
                 TimeUnit.MILLISECONDS);
+    }
+
+    /** Only the service decides which servers get test builds; those then check more often. */
+    private synchronized void followTestChannel(JsonObject answer) {
+        ScheduledFuture<?> running = task;
+        if (testChannel || running == null || running.isCancelled() || !onTestChannel(answer)) {
+            return;
+        }
+        testChannel = true;
+        running.cancel(false);
+        task = plugin.worker().repeat(this::check, TEST_CHECK_PERIOD_MS, TEST_CHECK_PERIOD_MS,
+                TimeUnit.MILLISECONDS);
+    }
+
+    /** The test server exists to try these checks, so there they start switched on until somebody decides otherwise. */
+    private void startMovementChecks(JsonObject answer) {
+        if (!onTestChannel(answer) || !plugin.checks().movementSupported()
+                || plugin.getConfig().contains(me.everyone.oculusai.check.Checks.MOVEMENT_PATH, true)) {
+            return;
+        }
+        plugin.platform().onGlobal(() -> {
+            if (plugin.getConfig().contains(me.everyone.oculusai.check.Checks.MOVEMENT_PATH, true)) {
+                return;
+            }
+            plugin.getConfig().set(me.everyone.oculusai.check.Checks.MOVEMENT_PATH, true);
+            plugin.saveConfig();
+            plugin.reloadEverything();
+        });
+    }
+
+    static boolean onTestChannel(JsonObject answer) {
+        return answer != null && answer.has("channel") && answer.get("channel").isJsonPrimitive()
+                && "test".equals(answer.get("channel").getAsString());
     }
 
     @Override
@@ -97,7 +133,7 @@ public final class Updater implements Service {
     }
 
     @Override
-    public void disable() {
+    public synchronized void disable() {
         if (task != null) {
             task.cancel(false);
             task = null;
@@ -127,6 +163,8 @@ public final class Updater implements Service {
         if (answer == null || !answer.has("version")) {
             return;
         }
+        followTestChannel(answer);
+        startMovementChecks(answer);
         String newest = answer.get("version").getAsString().trim();
         if (newest.isEmpty() || newest.equals(current) || !newer(newest, current)) {
             return;

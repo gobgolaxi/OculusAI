@@ -312,15 +312,14 @@ public final class Config implements Service {
 
     private void warnRetiredChecks(FileConfiguration config) {
         java.util.List<String> retired = new java.util.ArrayList<>();
-        for (String key : java.util.List.of("checks.wall.enabled", "checks.hitbox.enabled",
+        for (String key : java.util.List.of("checks.wall.enabled",
                 "checks.motion-flags", "checks.sentinel.enabled")) {
             if (config.getBoolean(key, false)) {
                 retired.add(key);
             }
         }
         if (!retired.isEmpty()) {
-            plugin.getLogger().warning("These config keys no longer do anything, this build has only the "
-                    + "Aim and Crystal checks: " + String.join(", ", retired));
+            plugin.getLogger().warning("These config keys no longer do anything: " + String.join(", ", retired));
         }
     }
 

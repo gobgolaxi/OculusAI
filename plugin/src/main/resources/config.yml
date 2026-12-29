@@ -121,6 +121,7 @@ checks:
         backtrack: []
         strafe: []
         direction: []
+        airstuck: []
   timer:
     enabled: true
   groundspoof:
@@ -189,6 +190,9 @@ checks:
     enabled: true
   # Движется не туда, куда смотрит камера и нажаты клавиши. Возвращается на место.
   direction:
+    enabled: true
+  # Зависает в воздухе, придерживая пакеты движения. Сервер сам опускает его на землю.
+  airstuck:
     enabled: true
 
 # ----------------------------------------------------------

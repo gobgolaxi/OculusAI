@@ -258,6 +258,7 @@ public final class Alerts implements Service {
             case "fastuse" -> "FastUse";
             case "keepsprint" -> "KeepSprint";
             case "autototem" -> "AutoTotem";
+            case "airstuck" -> "AirStuck";
             case "backtrack" -> "BackTrack";
             case "inventorymove", "invmove" -> "InventoryMove";
             case "inventoryswap" -> "InventorySwap";

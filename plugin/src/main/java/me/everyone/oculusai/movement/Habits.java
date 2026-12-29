@@ -5,6 +5,7 @@ public final class Habits {
 
     private static final int MOVE = Step.FORWARD | Step.BACKWARD | Step.LEFT | Step.RIGHT | Step.JUMP;
     private static final int QUIET_ANSWERS = 3;
+    private static final int SILENT_ANSWERS = 4;
     private static final long QUIET_NANOS = 400_000_000L;
     private static final long APART_NANOS = 60_000_000L;
     private static final long RESPAWN_NANOS = 5_000_000_000L;
@@ -21,6 +22,7 @@ public final class Habits {
     private int answers;
     private long firstAnswer;
     private long lastAnswer;
+    private volatile long silentNanos;
 
     /** An attack or an item use. */
     public void act() {
@@ -97,6 +99,12 @@ public final class Habits {
             answers++;
         }
         lastAnswer = nanos;
+        silentNanos = answers >= SILENT_ANSWERS ? lastAnswer - firstAnswer : 0L;
+    }
+
+    /** How long the client has answered without ending a tick. Safe to read from any thread. */
+    public long silentNanos() {
+        return silentNanos;
     }
 
     /** Ends a client tick and writes what was seen into it. */
@@ -114,5 +122,6 @@ public final class Habits {
         blatant = false;
         extra = 0;
         answers = 0;
+        silentNanos = 0L;
     }
 }

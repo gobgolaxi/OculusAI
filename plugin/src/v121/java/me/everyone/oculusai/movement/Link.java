@@ -190,6 +190,11 @@ final class Link extends ChannelDuplexHandler {
         return (keys & (Step.FORWARD | Step.BACKWARD | Step.LEFT | Step.RIGHT | Step.JUMP)) != 0;
     }
 
+    /** How long the client has answered pings without ending a tick. */
+    long silentNanos() {
+        return habits.silentNanos();
+    }
+
     long respawnedNanos() {
         return respawnedNanos;
     }

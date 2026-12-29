@@ -15,7 +15,7 @@ public final class Flags {
         PACKETS("badpackets"), VELOCITY("velocity"), HITBOX("hitbox"), REACH("reach"), WALL("wallhit"),
         BLOCKS("blockreach"), VEHICLE("vehicle"), PUSH("nopush"), BREAK("fastbreak"), PLACE("fastplace"),
         USE("fastuse"), CRITICALS("criticals"), SPRINT("keepsprint"), TOTEM("autototem"), BACKTRACK("backtrack"),
-        STRAFE("strafe"), DIRECTION("direction");
+        STRAFE("strafe"), DIRECTION("direction"), AIRSTUCK("airstuck");
 
         public final String id;
 

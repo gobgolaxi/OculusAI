@@ -647,6 +647,7 @@ check:
     backtrack: "<gray>Задерживает пинг и бьёт туда, где цель была раньше. Удар отменяется."
     strafe: "<gray>Резко поворачивает в воздухе, не теряя скорости. Возвращается на место."
     direction: "<gray>Движется не туда, куда смотрит камера и нажаты клавиши. Возвращается на место."
+    airstuck: "<gray>Зависает в воздухе, придерживая пакеты движения. Сервер сам опускает его на землю."
   test-line: "<dark_gray>[TEST] <gray>@<gradient:#ffffff:#a1a1aa>%player%</gradient> <gradient:%primary%:%secondary%>%check%</gradient> %metrics%"
   alert-line: "<gray>@<gradient:#ffffff:#a1a1aa>%player%</gradient> <gradient:%primary%:%secondary%>%check%</gradient> %metrics%"
   reason:
@@ -687,6 +688,7 @@ check:
     backtrack: "BackTrack"
     strafe: "Strafe"
     direction: "Direction"
+    airstuck: "AirStuck"
   flag:
     Rotation: "Rotation"
     Aim: "Aim"

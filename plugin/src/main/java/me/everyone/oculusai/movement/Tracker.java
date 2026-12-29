@@ -60,6 +60,7 @@ public final class Tracker {
     private int sinceItemTouched = 1000;
     private int age;
     private boolean unshoved;
+    private boolean still;
     private Flags.Kind oddity;
     private boolean kept;
     /** Speed after the last move that was explained. */
@@ -100,6 +101,11 @@ public final class Tracker {
         changed |= usingItem.set(uses, serial);
         changed |= rockets.set(boosts, serial);
         return changed;
+    }
+
+    /** Whether the last step left the player exactly where it was. */
+    public boolean still() {
+        return still;
     }
 
     /** Round trip of this client in ticks. */
@@ -148,6 +154,7 @@ public final class Tracker {
     /** {@code crowd} tells how hard nearby entities could have shoved the player; asked only when needed. */
     public Verdict step(Terrain terrain, Step step, DoubleSupplier crowd) {
         pending.addAll(step.pushes);
+        still = !step.moved || step.x == sentX && step.y == sentY && step.z == sentZ;
         if (!step.finite()) {
             return new Verdict(Kind.OFFSET, Double.POSITIVE_INFINITY, "invalid");
         }

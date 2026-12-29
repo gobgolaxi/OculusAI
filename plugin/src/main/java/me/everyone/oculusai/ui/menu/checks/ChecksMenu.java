@@ -156,6 +156,7 @@ public final class ChecksMenu extends Menu {
             case "backtrack" -> Material.COMPASS;
             case "strafe" -> Material.PHANTOM_MEMBRANE;
             case "direction" -> Material.LEAD;
+            case "airstuck" -> Material.LIGHT_WEIGHTED_PRESSURE_PLATE;
             default -> Material.DIAMOND_SWORD;
         };
     }

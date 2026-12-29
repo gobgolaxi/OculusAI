@@ -595,7 +595,7 @@ public final class Simulator {
             }
             return;
         }
-        // Newer clients walk the path one axis at a time, longest-lasting contact first.
+        // Newer clients walk the path one axis at a time.
         List<int[]> met = new ArrayList<>();
         if (length == 0.0D) {
             collect(met, new int[] {Collider.floor(end[0]), Collider.floor(end[1]), Collider.floor(end[2])},
@@ -607,9 +607,22 @@ public final class Simulator {
         }
         double[] step = {dx, dy, dz};
         double[] b = {end[0] - dx, end[1] - dy, end[2] - dz, end[3] - dx, end[4] - dy, end[5] - dz};
-        for (int axis : Math.abs(wantX) < Math.abs(wantZ) ? new int[] {1, 2, 0} : new int[] {1, 0, 2}) {
+        boolean zFirst = physics.sweeping ? Math.abs(wantX) < Math.abs(wantZ) : Math.abs(dx) < Math.abs(dz);
+        for (int axis : zFirst ? new int[] {1, 2, 0} : new int[] {1, 0, 2}) {
             double d = step[axis];
             if (d == 0.0D) {
+                continue;
+            }
+            if (!physics.sweeping) {
+                b[axis] += d;
+                b[axis + 3] += d;
+                for (int[] at : visited(b, axis == 0 ? d : 0.0D, axis == 1 ? d : 0.0D, axis == 2 ? d : 0.0D,
+                        d * d >= 0.99998D)) {
+                    if (!contains(met, at, met.size())) {
+                        met.add(at);
+                        touch(terrain.cell(at[0], at[1], at[2]), at[0], at[1], at[2], true);
+                    }
+                }
                 continue;
             }
             int[] from = {Collider.floor(b[0]), Collider.floor(b[1]), Collider.floor(b[2])};
@@ -988,7 +1001,7 @@ public final class Simulator {
     private boolean climbing() {
         Cell here = blockAt(m.x, m.y, m.z);
         // Newer clients glide straight through vines.
-        return here.climbable && !(gliding && physics.modern && here.kind == Cell.Kind.VINE);
+        return here.climbable && !(gliding && physics.precise && here.kind == Cell.Kind.VINE);
     }
 
     private Cell blockAt(double x, double y, double z) {

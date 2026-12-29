@@ -3,16 +3,24 @@ package me.everyone.oculusai.movement;
 /** Movement differences between client versions. */
 public enum Physics {
     /** 1.21.2 - 1.21.4 */
-    V1_21_4(false, false),
+    V1_21_4(false, false, false, false),
+    /** 1.21.5 - 1.21.8 */
+    V1_21_5(true, false, false, false),
+    /** 1.21.9 - 1.21.10 */
+    V1_21_9(true, true, false, false),
     /** 1.21.11 */
-    V1_21_11(true, false),
+    V1_21_11(true, true, true, false),
     /** 26.1 - 26.2 */
-    V26(true, true),
+    V26(true, true, true, true),
     /** 26.3: resting on a bouncy block no longer bounces. */
-    V26_3(true, true);
+    V26_3(true, true, true, true);
 
-    /** Normalised keyboard input, joint horizontal dead zone, double precision sine lookup. */
+    /** Normalised keyboard input, joint horizontal dead zone, blocks touched one axis at a time. */
     final boolean modern;
+    /** Blocks are touched all along the way, not only where each axis of the move ends. */
+    final boolean sweeping;
+    /** Double precision sine lookup, gliding through vines. */
+    final boolean precise;
     /** Reworked fluid scan and block restitution. */
     final boolean reworked;
 
@@ -27,18 +35,20 @@ public enum Physics {
         }
     }
 
-    Physics(boolean modern, boolean reworked) {
+    Physics(boolean modern, boolean sweeping, boolean precise, boolean reworked) {
         this.modern = modern;
+        this.sweeping = sweeping;
+        this.precise = precise;
         this.reworked = reworked;
     }
 
     float sin(float radians) {
-        return modern ? SIN_NEW[(int) ((long) (radians * SCALE) & 65535L)]
+        return precise ? SIN_NEW[(int) ((long) (radians * SCALE) & 65535L)]
                 : SIN_OLD[(int) (radians * 10430.378F) & 65535];
     }
 
     float cos(float radians) {
-        return modern ? SIN_NEW[(int) ((long) (radians * SCALE + 16384.0D) & 65535L)]
+        return precise ? SIN_NEW[(int) ((long) (radians * SCALE + 16384.0D) & 65535L)]
                 : SIN_OLD[(int) (radians * 10430.378F + 16384.0F) & 65535];
     }
 
@@ -46,6 +56,8 @@ public enum Physics {
     public static Physics forProtocol(int protocol) {
         return switch (protocol) {
             case 768, 769 -> V1_21_4;
+            case 770, 771, 772 -> V1_21_5;
+            case 773 -> V1_21_9;
             case 774 -> V1_21_11;
             case 775, 776 -> V26;
             case 777 -> V26_3;

@@ -28,6 +28,7 @@ import me.everyone.oculusai.core.threading.TickLoop;
 import me.everyone.oculusai.player.PlayerData;
 import me.everyone.packetapi.PacketAPI;
 import org.bukkit.Bukkit;
+import org.bukkit.Chunk;
 import org.bukkit.GameMode;
 import org.bukkit.Location;
 import org.bukkit.Material;
@@ -91,10 +92,12 @@ public final class Simulation implements Service, Listener {
     private static final double PISTON_PUSH = 1.05D;
     /** Ticks a refused knockback is carried out for. */
     private static final int FLIGHT = 10;
+    /** A client that answers this long without a tick is holding its movement back. */
+    private static final long SILENCE = 700_000_000L;
     private static final List<Flags.Kind> COOLING = List.of(Flags.Kind.PACKETS, Flags.Kind.HITBOX, Flags.Kind.REACH,
             Flags.Kind.WALL, Flags.Kind.BLOCKS, Flags.Kind.PUSH, Flags.Kind.BREAK, Flags.Kind.PLACE, Flags.Kind.USE,
             Flags.Kind.CRITICALS, Flags.Kind.SPRINT, Flags.Kind.TOTEM, Flags.Kind.BACKTRACK, Flags.Kind.STRAFE,
-            Flags.Kind.DIRECTION);
+            Flags.Kind.DIRECTION, Flags.Kind.AIRSTUCK);
     private static final List<String> OTHER_ATTRIBUTES = List.of("bounciness", "air_drag_modifier", "friction_modifier");
 
     private record Piston(UUID world, int x, int y, int z, long atNanos) {
@@ -152,6 +155,10 @@ public final class Simulation implements Service, Listener {
         /** Where a player who refused a knockback is being carried, with what speed, and for how many ticks yet. */
         double[] flung;
         int flying;
+        /** When the client last lacked the chunk it is in; without it the client keeps still. */
+        long blind = Long.MIN_VALUE / 2L;
+        long chunk;
+        boolean seen;
         /** Step of the newest attack. */
         long hitStep;
         /** How tall the player may have been, by step. */
@@ -775,7 +782,15 @@ public final class Simulation implements Service, Listener {
             one.digSpeed = Math.max(one.digSpeed, one.digBlock.getWorld() == here.getWorld()
                     ? one.digBlock.getBreakSpeed(player) : 0.0F);
         }
+        long chunk = Chunk.getChunkKey(here);
+        if (one.chunk != chunk || !one.seen) {
+            // Paper 1.21.4 denies having sent chunks that are on its own list.
+            one.seen = player.isChunkSent(chunk) || player.getSentChunkKeys().contains(chunk);
+            one.chunk = chunk;
+            one.blind = one.seen ? one.blind : now;
+        }
         carry(player, one);
+        silent(player, one, now);
         ride(player, one);
         one.rockets.removeIf(rocket -> !rocket.isValid());
         boolean changed = one.tracker.observe(one.link.upcoming(), traits(player), player.isGliding(),
@@ -972,7 +987,9 @@ public final class Simulation implements Service, Listener {
                 if (verdict.offset() < threshold) {
                     return;
                 }
-                boolean excused = excused(player, one, terrain, now, verdict.offset())
+                boolean hangs = one.tracker.still();
+                boolean excused = hangs && blind(one, now)
+                        || excused(player, one, terrain, now, verdict.offset())
                         || verdict.offset() < 0.03D && verdict.where().equals("water") && onSlime(player);
                 if (plugin.getLogger().isLoggable(Level.FINE)) {
                     plugin.getLogger().fine("Movement of " + player.getName() + " off by " + verdict.offset()
@@ -987,12 +1004,18 @@ public final class Simulation implements Service, Listener {
                 boolean push = active.contains(Flags.Kind.VELOCITY) && one.tracker.pushed();
                 // The further off, the less it takes: a fast flight is stopped at its first move.
                 Flags.Kind odd = one.tracker.oddity();
-                Flags.Kind kind = push ? Flags.Kind.VELOCITY : odd != null && active.contains(odd) ? odd
-                        : Flags.Kind.SIMULATION;
+                boolean stuck = !push && hangs && verdict.where().equals("air")
+                        && active.contains(Flags.Kind.AIRSTUCK);
+                Flags.Kind kind = push ? Flags.Kind.VELOCITY : stuck ? Flags.Kind.AIRSTUCK
+                        : odd != null && active.contains(odd) ? odd : Flags.Kind.SIMULATION;
                 if (suspect(player, one, kind, push || kind == odd ? 2.0D : limit,
                         verdict.offset() < 0.1D ? 1.0D : 1.0D + Math.min(100.0D, verdict.offset()) * 10.0D,
-                        String.format(Locale.ROOT, "%s, offset %.5f", verdict.where(), verdict.offset()))) {
+                        String.format(Locale.ROOT, stuck ? "hangs in the %s, offset %.5f" : "%s, offset %.5f",
+                                verdict.where(), verdict.offset()))) {
                     stop(player, one);
+                    if (stuck) {
+                        sink(player, one);
+                    }
                     if (push) {
                         fling(player, one, step.number);
                     }
@@ -1137,6 +1160,41 @@ public final class Simulation implements Service, Listener {
                 limited(one.push.z())};
         one.flying = FLIGHT;
         one.push = null;
+    }
+
+    /** Starts lowering a player who hangs in the air. */
+    private void sink(Player player, Followed one) {
+        if (!stops || one.flying > 0) {
+            return;
+        }
+        Location here = player.getLocation();
+        one.flung = new double[] {here.getX(), here.getY(), here.getZ(), 0.0D, -0.0784D, 0.0D};
+        one.flying = FLIGHT;
+    }
+
+    /** A client whose packets merely got stuck answers nothing either; one that answers has ticked as well. */
+    private void silent(Player player, Followed one, long now) {
+        if (one.link.silentNanos() < SILENCE || !active.contains(Flags.Kind.AIRSTUCK) || !watched(player)
+                || one.age < 100 || now - one.link.respawnedNanos() < 5_000_000_000L || blind(one, now)
+                || exemption(player, one) != null || !airborne(player)) {
+            return;
+        }
+        if (one.flying > 0) {
+            // Still silent on the way down: all the way, then.
+            one.flying = Math.max(one.flying, 2);
+        } else if (suspect(player, one, Flags.Kind.AIRSTUCK, 1.0D, 1.0D, String.format(Locale.ROOT,
+                "sends no movement for %d ms in the air", one.link.silentNanos() / 1_000_000L))) {
+            sink(player, one);
+        }
+    }
+
+    private static boolean airborne(Player player) {
+        return !player.isInWater() && !player.isInLava() && !climbs(player)
+                && !player.getWorld().hasCollisionsIn(player.getBoundingBox().expandDirectional(0.0D, -0.1D, 0.0D));
+    }
+
+    private static boolean blind(Followed one, long now) {
+        return now - one.blind < 2_000_000_000L + one.link.roundTripNanos();
     }
 
     private static double limited(double speed) {

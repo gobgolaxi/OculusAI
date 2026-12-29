@@ -382,6 +382,43 @@ punish-menu:
     left: "<white>Left +1"
     right: "<white>Right -1"
     shift: "<white>Shift step 5"
+punish-simple:
+  state-on: "<green>On"
+  state-off: "<gray>Off"
+  click-toggle: "<dark_gray>Click to switch"
+  click-pick: "<dark_gray>Click to choose"
+  click-open: "<dark_gray>Click to open"
+  unseen: "<yellow>Has no effect: the config sets its own command"
+  summary:
+    name: "<white>What happens to a cheater"
+    none: "<white>Nothing, staff only get an alert"
+    wave: "<white>Joins the queue and waits for the wave, then:"
+    kick: "<white>Gets kicked"
+    command: "<white>Command: <accent>%value%"
+    ban: "<white>Gets banned on time number <accent>%value%"
+    ban-now: "<white>Gets banned right away"
+  enabled:
+    name: "Punish cheaters"
+    now-on: "<white>The plugin punishes by itself"
+    now-off: "<white>Staff only get alerts"
+  ban:
+    name: "When to ban"
+    never: "<white>Never, only kick"
+    after: "<white>On time number <accent>%value%"
+    command: "<white>Command: <accent>%value%"
+    more: "<dark_gray>Left click: +1, right click: -1"
+    less: "<dark_gray>0 - never ban"
+  animation:
+    name: "Animation"
+    title: "Animation"
+    now: "<white>Now: <accent>%value%"
+  strip:
+    name: "Drop items"
+    hint: "<white>The player loses their items and dies first"
+  wave:
+    name: "Punish all at once"
+    hint: "<white>Cheaters gather in a queue (Banwave)"
+    queued: "<white>Queued: <accent>%value%"
 kickanim:
   ascend: "Ascend"
   vortex: "Vortex"

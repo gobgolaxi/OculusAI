@@ -380,6 +380,43 @@ punish-menu:
     left: "<white>ЛКМ +1"
     right: "<white>ПКМ -1"
     shift: "<white>Shift шаг 5"
+punish-simple:
+  state-on: "<green>Включено"
+  state-off: "<gray>Выключено"
+  click-toggle: "<dark_gray>Нажми, чтобы переключить"
+  click-pick: "<dark_gray>Нажми, чтобы выбрать"
+  click-open: "<dark_gray>Нажми, чтобы открыть"
+  unseen: "<yellow>Не сработает: в конфиге задана своя команда"
+  summary:
+    name: "<white>Что будет с читером"
+    none: "<white>Ничего, придёт только алерт"
+    wave: "<white>Попадёт в очередь и будет ждать волны, потом:"
+    kick: "<white>Получит кик"
+    command: "<white>Команда: <accent>%value%"
+    ban: "<white>На <accent>%value%<white>-й раз получит бан"
+    ban-now: "<white>Сразу получит бан"
+  enabled:
+    name: "Наказывать читеров"
+    now-on: "<white>Плагин наказывает сам"
+    now-off: "<white>Приходят только алерты"
+  ban:
+    name: "Когда банить"
+    never: "<white>Никогда, только кик"
+    after: "<white>На <accent>%value%<white>-й раз"
+    command: "<white>Команда: <accent>%value%"
+    more: "<dark_gray>ЛКМ: +1, ПКМ: -1"
+    less: "<dark_gray>0 - никогда не банить"
+  animation:
+    name: "Анимация"
+    title: "Анимация"
+    now: "<white>Сейчас: <accent>%value%"
+  strip:
+    name: "Выбросить вещи"
+    hint: "<white>Перед наказанием игрок теряет вещи и умирает"
+  wave:
+    name: "Наказать всех разом"
+    hint: "<white>Читеры копятся в очереди (Banwave)"
+    queued: "<white>В очереди: <accent>%value%"
 kickanim:
   ascend: "Подброс"
   vortex: "Вихрь"

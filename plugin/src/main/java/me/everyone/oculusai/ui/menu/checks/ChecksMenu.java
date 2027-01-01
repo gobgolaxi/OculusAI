@@ -104,6 +104,9 @@ public final class ChecksMenu extends Menu {
                     });
         }
 
+        button(28, item(Material.EGG, heading("ru".equalsIgnoreCase(plugin.config().language())
+                        ? "Троллинг" : "Troll Menu"), List.of("§7/ai troll")),
+                () -> afterClick(() -> new MitigationMenu(plugin, viewer, this::open).open()));
         button(SLOT_BACK, item(Material.ARROW, plugin.lang().text("checks-menu.back"),
                 List.of(plugin.lang().text("checks-menu.back-hint"))),
                 () -> afterClick(back));

@@ -209,10 +209,17 @@ public final class Alerts implements Service {
         }
         String visibleDetail = visibleDetail(check, detail);
         var vl = VL_SUFFIX.matcher(detail);
-        String level = vl.find() ? " <gray>(VL" + vl.group(1) + ")" : "";
-        String message = alertPrefix() + Msg.parse(playerName(data.name())
-                + (test ? " <gray>[TEST]" : "") + " <white>failed "
-                + themeGradient(displayCheck(check.id(), false)) + level);
+        boolean ru = "ru".equalsIgnoreCase(plugin.config().language());
+        String value = vl.find() ? vl.group(1) : switch (check.id()) {
+            case "aim" -> Msg.round(data.buffer(), 1);
+            case "crystal" -> Msg.round(data.crystal().buffer(), 1);
+            default -> "";
+        };
+        String level = value.isEmpty() ? "" : " <accent>VL: <white>" + value;
+        String message = alertPrefix() + Msg.parse(plugin.theme().resolveAccent(
+                (test ? "<gray>[TEST] " : "") + playerName(data.name())
+                + (ru ? " <white>Подозревается в " : " <white>Suspected of ")
+                + themeGradient(displayCheck(check.id(), false)) + level));
 
         send(message, true);
         String noted = flag == null ? detail : "[" + flag + "] " + detail;
@@ -278,10 +285,10 @@ public final class Alerts implements Service {
             lastHitNotice.put(data.uuid(), now);
         }
         boolean ru = "ru".equalsIgnoreCase(plugin.config().language());
-        String message = alertPrefix() + Msg.parse("<white>" + (ru ? "Подавление " : "Mitigation ")
-                + playerName(data.name()) + " " + themeGradient(action)
-                + (ru ? " <white>сработал " : " <white>triggered ")
-                + themeGradient(displayCheck(checkId, false)));
+        String message = alertPrefix() + Msg.parse(plugin.theme().resolveAccent(
+                (ru ? "<white>Применил наказание " : "<white>Applied penalty ")
+                + "<accent>" + action.toLowerCase(java.util.Locale.ROOT)
+                + (ru ? " <white>к игроку " : " <white>to player ") + playerName(data.name())));
         org.bukkit.Sound sound = switch (action) {
             case "ban" -> org.bukkit.Sound.BLOCK_NOTE_BLOCK_BASS;
             case "kick" -> org.bukkit.Sound.BLOCK_NOTE_BLOCK_PLING;

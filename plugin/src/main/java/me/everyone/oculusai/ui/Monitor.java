@@ -24,7 +24,6 @@ public final class Monitor implements Service {
 
     public static final int PERIOD_TICKS = 20;
 
-    private static final int HEADER_EVERY = 15;
 
     private static final int MAX_ROWS = 12;
 
@@ -36,7 +35,6 @@ public final class Monitor implements Service {
         private final CommandSender sender;
         private final List<String> names;
         private final boolean crystal;
-        private int lines;
 
         private Session(String id, CommandSender sender, List<String> names, boolean crystal) {
             this.id = id;
@@ -218,21 +216,8 @@ public final class Monitor implements Service {
             String frame = frame(session);
             if (frame != null) {
                 session.sender.sendMessage(frame);
-                session.lines++;
             }
         }
-    }
-
-    private String pvpRow(PlayerData data) {
-        String aimVal = formatPercent(shownAimProbability(data));
-        String hitsVal = formatPercent(shownHitsProbability(data));
-        String buf = data.buffer() > 0.05D
-                ? " <dark_gray>[<accent>" + Msg.round(data.buffer(), 1) + "<dark_gray>]"
-                : "";
-        return plugin.config().prefix() + Msg.parse(plugin.theme().resolveAccent(
-                modelBadge(data) + " <gray>@<gradient:#ffffff:#a1a1aa>" + data.name() + "</gradient> "
-                        + "<gradient:#9ca3af:#ffffff>aim</gradient> " + aimVal + " "
-                        + "<gradient:#ffffff:#9ca3af>hits</gradient> " + hitsVal + buf));
     }
 
     private void broadcastCombat() {
@@ -257,11 +242,7 @@ public final class Monitor implements Service {
             var crystal = data.crystal().reading();
             if (Double.isFinite(crystal.probability())
                     && !Long.valueOf(crystal.sequence()).equals(crystalPrinted.put(data.uuid(), crystal.sequence()))) {
-                var theme = plugin.theme().current();
-                lines.add("<gray>@<gradient:#ffffff:#a1a1aa>" + data.name() + "</gradient> <gradient:"
-                        + theme.primary() + ":" + theme.secondary() + ">Crystal</gradient> <dark_gray>[<white><bold>"
-                        + Msg.probability(crystal.probability())
-                        + "</bold><dark_gray>, <accent>" + Msg.round(crystal.buffer(), 1) + "<dark_gray>]");
+                lines.add(monitorLine("crystal", data.name(), formatPercent(crystal.probability())));
             }
         }
         if (lines.isEmpty()) {
@@ -274,23 +255,14 @@ public final class Monitor implements Service {
     }
 
     private String aimRow(PlayerData data) {
-        double aimShown = shownAimProbability(data);
-        double hits = shownHitsProbability(data);
-        String buf = data.buffer() > 0.05D
-                ? " <dark_gray>[<accent>" + Msg.round(data.buffer(), 1) + "<dark_gray>]"
-                : "";
-        return modelBadge(data) + " <gray>@<gradient:#ffffff:#a1a1aa>" + data.name()
-                + "</gradient> <gradient:#9ca3af:#ffffff>aim</gradient> " + formatPercent(aimShown)
-                + " <gradient:#ffffff:#9ca3af>hits</gradient> " + formatPercent(hits)
-                + buf
-                + (data.aimTimingUnstable() ? " <accent>lag" : "")
-                + " <dark_gray>#" + data.windowsAnalysed();
+        return monitorLine(modelName(data), data.name(), formatPercent(shownAimProbability(data)));
     }
 
-    private String modelBadge(PlayerData data) {
+    private String monitorLine(String model, String name, String value) {
         var theme = plugin.theme().current();
-        return "<gradient:" + theme.primary() + ":" + theme.secondary() + ">"
-                + modelName(data) + "</gradient>";
+        return "<gradient:" + theme.primary() + ":" + theme.secondary() + ">Oculus</gradient>"
+                + " <gray>[<accent>" + model + "<gray>] <white>» "
+                + "<gradient:#e4e4e7:#71717a>@" + name + "</gradient> " + value;
     }
 
     private double shownAimProbability(PlayerData data) {
@@ -301,17 +273,12 @@ public final class Monitor implements Service {
         return shownProbability(data);
     }
 
-    private double shownHitsProbability(PlayerData data) {
-        double hits = data.hitsProbability();
-        return Double.isFinite(hits) ? hits : Double.NaN;
-    }
-
     private static String formatPercent(double fraction) {
         if (!Double.isFinite(fraction)) {
             return "<gray>--";
         }
         double clamped = Math.max(0.0D, Math.min(1.0D, fraction));
-        return "<accent><bold>" + String.format(Locale.ROOT, "%.1f%%", clamped * 100.0D) + "</bold>";
+        return "<accent>" + String.format(Locale.ROOT, "%.1f%%", clamped * 100.0D);
     }
 
     private String modelName(PlayerData data) {
@@ -355,17 +322,9 @@ public final class Monitor implements Service {
                 : Comparator.comparingDouble(PlayerData::buffer).reversed());
 
         StringBuilder out = new StringBuilder();
-        if (session.lines % HEADER_EVERY == 0) {
-            out.append(Msg.parse(plugin.config().prefix()
-                    + "<gray>Monitor <dark_gray>" + rows.size()));
-        }
-
         if (rows.isEmpty()) {
-            if (out.length() > 0) {
-                out.append('\n');
-            }
             out.append(plugin.lang().text("monitor-cmd.empty"));
-            return Msg.parse(out.toString());
+            return Msg.parse(plugin.theme().resolveAccent(out.toString()));
         }
 
         int shown = 0;
@@ -373,39 +332,31 @@ public final class Monitor implements Service {
             if (shown >= MAX_ROWS) {
                 break;
             }
-            out.append('\n').append(session.crystal ? crystalRow(data) : row(data));
+            if (out.length() > 0) out.append('\n');
+            out.append(session.crystal ? crystalRow(data) : row(data));
             shown++;
         }
         if (shown < rows.size()) {
             out.append("\n").append(Msg.parse(plugin.lang().text("monitor-cmd.more",
                     Map.of("value", Integer.toString(rows.size() - shown)))));
         }
-        return Msg.parse(out.toString());
+        return Msg.parse(plugin.theme().resolveAccent(out.toString()));
     }
 
     private String row(PlayerData data) {
         String failure = data.analysisFailure(plugin.config().combatMs());
         if (failure != null) {
-            return Msg.parse("<gray>@" + data.name() + " <red>analysis failed <gray>(" + failure + ")");
+            return monitorLine(modelName(data), data.name(), "<red>analysis failed <gray>(" + failure + ")");
         }
         String waiting = data.analysisWaiting(plugin.config().combatMs());
         if (waiting != null && !data.analysing(plugin.hudConfig().staleMs())) {
-            return Msg.parse("<gray>@" + data.name() + " <yellow>analysis waiting <gray>(" + waiting + ")");
+            return monitorLine(modelName(data), data.name(), "<yellow>analysis waiting <gray>(" + waiting + ")");
         }
-        return pvpRow(data);
+        return aimRow(data);
     }
 
     private String crystalRow(PlayerData data) {
-        double probability = data.crystal().probability();
-        String value = Double.isNaN(probability)
-                ? "<gray>--"
-                : "<white><bold>" + Msg.probability(probability) + "</bold>";
-        var theme = plugin.theme().current();
-        return plugin.config().prefix() + Msg.parse(plugin.theme().resolveAccent(
-                "<gray>@<gradient:#ffffff:#a1a1aa>" + data.name() + "</gradient> <gradient:"
-                        + theme.primary() + ":" + theme.secondary() + ">Crystal</gradient> <dark_gray>["
-                        + value + "<dark_gray>, <accent>"
-                        + Msg.round(data.crystal().buffer(), 1) + "<dark_gray>]"));
+        return monitorLine("crystal", data.name(), formatPercent(data.crystal().probability()));
     }
 
     private double shownProbability(PlayerData data) {

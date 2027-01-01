@@ -81,11 +81,11 @@ public final class Themes implements Service {
     }
 
     private static void registerDefaults(Map<String, Theme> themes) {
-        themes.put("blue", new Theme("blue", "#3983FF", "#45DAFF", "#3983FF", "#45DAFF"));
-        themes.put("red", new Theme("red", "#FF405B", "#FF939C", "#FF405B", "#FF939C"));
-        themes.put("orange", new Theme("orange", "#FF892F", "#FFCA70", "#FF892F", "#FFCA70"));
-        themes.put("turquoise", new Theme("turquoise", "#16CBA4", "#66EBD6", "#16CBA4", "#66EBD6"));
-        themes.put("purple", new Theme("purple", "#9361EA", "#D6A4FF", "#9361EA", "#D6A4FF"));
+        themes.put("blue", new Theme("blue", "#C6C4FF", "#5B55FA", "#5B55FA", "#C6C4FF"));
+        themes.put("red", new Theme("red", "#FFC4CC", "#FA556B", "#FA556B", "#FFC4CC"));
+        themes.put("orange", new Theme("orange", "#FFE0C4", "#FA9055", "#FA9055", "#FFE0C4"));
+        themes.put("turquoise", new Theme("turquoise", "#C4FFF4", "#35CBB6", "#35CBB6", "#C4FFF4"));
+        themes.put("purple", new Theme("purple", "#E5C4FF", "#A355FA", "#A355FA", "#E5C4FF"));
     }
 
     public Theme current() {
@@ -130,7 +130,7 @@ public final class Themes implements Service {
     }
 
     private static final String CHAT_PREFIX =
-            "<gradient:%primary%:%secondary%>&lOCULUS</gradient>"
+            "<gradient:%primary%:%secondary%>Oculus</gradient>"
                     + "<reset> <white>» ";
 
     public String chatPrefix() {
@@ -143,7 +143,8 @@ public final class Themes implements Service {
             template = CHAT_PREFIX;
         }
         return Msg.parse(template
-                .replace("<bold>O<bold>C<bold>U<bold>L<bold>U<bold>S", "&lOCULUS")
+                .replace("<bold>O<bold>C<bold>U<bold>L<bold>U<bold>S", "Oculus")
+                .replace("&lOCULUS", "Oculus")
                 .replace("%primary%", current.primary())
                 .replace("%secondary%", current.secondary())
                 .replace("%accent%", current.accent())

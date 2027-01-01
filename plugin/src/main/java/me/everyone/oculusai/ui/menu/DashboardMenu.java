@@ -46,6 +46,7 @@ public final class DashboardMenu extends Menu {
 
     @Override
     protected void build() {
+        boolean ru = "ru".equalsIgnoreCase(plugin.config().language());
         boolean analysis = plugin.config().analysisEnabled();
         button(31, item(Material.COMPASS, plugin.lang().text("shared.refresh"), null), this::refresh);
         button(32, item(Material.BARRIER, plugin.lang().text("shared.close"), null),
@@ -63,8 +64,9 @@ public final class DashboardMenu extends Menu {
                 .filter(c -> plugin.getConfig().getBoolean(c.enabledPath(), true))
                 .count();
         ItemStack protectionIcon = item(Material.SHIELD,
-                heading(strip(plugin.lang().text("dashboard.checks.name"))),
-                List.of(plugin.lang().text("category.protection.checks-active",
+                heading(ru ? "Проверки" : "Checks"),
+                List.of(ru ? "§7ЛКМ §fПроверки §8· §7ПКМ §fЗащита" : "§7Left §fChecks §8· §7Right §fProtection",
+                        plugin.lang().text("category.protection.checks-active",
                         Map.of(
                                 "enabled", Long.toString(enabledChecks),
                                 "total", Integer.toString(checks.size())))));
@@ -99,7 +101,6 @@ public final class DashboardMenu extends Menu {
                 () -> afterClick(() -> new SettingsMenu(plugin, viewer).open()));
 
         int suspiciousCount = SuspiciousMenu.count(plugin);
-        boolean ru = "ru".equalsIgnoreCase(plugin.config().language());
         ItemStack suspiciousIcon = item(Material.BELL,
                 heading(ru ? "Подозрительные сессии" : "Suspicious sessions"),
                 List.of("§7" + (ru ? "Найдено" : "Flagged") + " §8» "
@@ -114,6 +115,7 @@ public final class DashboardMenu extends Menu {
         ItemStack trollIcon = item(mitOn ? Material.EGG : Material.GRAY_DYE,
                 heading(ru ? "Троллинг" : "Troll Menu"),
                 List.of(
+                        "§7/ai troll",
                         "§7Aim §8» §f" + me.everyone.oculusai.check.Mitigation.displayMode(plugin.mitigation().aimMode()),
                         "§7Crystal §8» §f" + me.everyone.oculusai.check.Mitigation.displayMode(plugin.mitigation().crystalMode())));
         if (mitOn) {

@@ -8,7 +8,7 @@
 language: "ru"
 
 # Префикс сообщений плагина в чате
-prefix: "<gradient:%primary%:%secondary%>&lOCULUS</gradient><reset> <white>» "
+prefix: "<gradient:%primary%:%secondary%>Oculus</gradient><reset> <white>» "
 
 # Цветовая тема: blue, red, orange, turquoise, purple
 theme:
@@ -78,12 +78,15 @@ checks:
     cancel-damage: false
     cancel-damage-at: 0.75
   # Проверки движения, боя и пакетов: все проверки ниже. По умолчанию выключены.
-  # Включаются здесь или в меню: /ai menu -> Защита -> Флаги движения
-  movement-flags: false
+  # Общий переключатель. Отдельные проверки включаются в /ai menu -> Проверки.
+  movement-flags: true
+  crystal:
+    enabled: true
+  individual-checks: true
   # Проверка движения: сверяет каждый тик с физикой игры и возвращает нарушителя на место
   # Клиенты 1.21.2-1.21.4, 1.21.11 и 26.1-26.3, остальные версии не проверяются
   simulation:
-    enabled: true
+    enabled: false
     # Возвращать нарушителя на место, пока не перестанет. false = только уведомления
     setback: true
     # Отклонение в блоках, с которого тик считается подозрительным
@@ -123,77 +126,77 @@ checks:
         direction: []
         airstuck: []
   timer:
-    enabled: true
+    enabled: false
   groundspoof:
-    enabled: true
+    enabled: false
   # Двигает вещи в инвентаре на ходу
   inventorymove:
-    enabled: true
+    enabled: false
   # Меняет слот сразу после удара, в том же тике
   inventoryswap:
-    enabled: true
+    enabled: false
   # Бьёт, пока ест, пьёт или держит щит
   multiactions:
-    enabled: true
+    enabled: false
   # Придерживает свои движения и отправляет их разом
   blink:
-    enabled: true
+    enabled: false
   # Шлёт то, чего обычная игра не шлёт
   badpackets:
-    enabled: true
+    enabled: false
     # После скольких явных нарушений кикать, 0 = не кикать
     kick-at: 3
   # Не отлетает от ударов или отлетает меньше. Сервер откидывает его сам.
   velocity:
-    enabled: true
+    enabled: false
   # Бьёт мимо цели или вообще без наводки. Удар отменяется.
   hitbox:
-    enabled: true
+    enabled: false
   # Бьёт дальше, чем можно. Удар отменяется.
   reach:
-    enabled: true
+    enabled: false
   # Бьёт сквозь блоки. Удар отменяется.
   wallhit:
-    enabled: true
+    enabled: false
   # Ломает и ставит блоки через стены, в воздухе или не глядя на них.
   blockreach:
-    enabled: true
+    enabled: false
   # Летает или разгоняется на лодке и лошади, прыгает на ней выше возможного. Игрока ссаживает.
   vehicle:
-    enabled: true
+    enabled: false
   # Стоит внутри другого игрока и не сдвигается.
   nopush:
-    enabled: true
+    enabled: false
   # Ломает блоки быстрее, чем можно. Блок остаётся на месте.
   fastbreak:
-    enabled: true
+    enabled: false
   # Ставит блоки без задержки. Лишние блоки не ставятся.
   fastplace:
-    enabled: true
+    enabled: false
   # Кидает или использует предметы без задержки.
   fastuse:
-    enabled: true
+    enabled: false
   # Наносит критические удары, стоя на земле. Урон становится обычным.
   criticals:
-    enabled: true
+    enabled: false
   # Не замедляется после удара на бегу.
   keepsprint:
-    enabled: true
+    enabled: false
   # Берёт новый тотем быстрее, чем успел бы человек.
   autototem:
-    enabled: true
+    enabled: false
   # Задерживает пинг и бьёт туда, где цель была раньше. Удар отменяется.
   backtrack:
-    enabled: true
+    enabled: false
   # Резко поворачивает в воздухе, не теряя скорости. Возвращается на место.
   strafe:
-    enabled: true
+    enabled: false
   # Движется не туда, куда смотрит камера и нажаты клавиши. Возвращается на место.
   direction:
-    enabled: true
+    enabled: false
   # Зависает в воздухе, придерживая пакеты движения. Сервер сам опускает его на землю.
   airstuck:
-    enabled: true
+    enabled: false
 
 # ----------------------------------------------------------
 #  Смягчение урона подозреваемых игроков (Mitigation)

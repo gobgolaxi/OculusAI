@@ -8,7 +8,6 @@
     </a>
     <img src="https://img.shields.io/badge/Minecraft-1.16.5%20%E2%80%94%2026.3-2ea043?style=for-the-badge&logo=minecraft&logoColor=white" alt="Minecraft 1.16.5 - 26.3" />
     <img src="https://img.shields.io/badge/Platform-Paper%20%7C%20Folia-38bdf8?style=for-the-badge" alt="Paper and Folia" />
-    <img src="https://img.shields.io/badge/ProtocolLib-Embedded-a855f7?style=for-the-badge" alt="ProtocolLib Embedded" />
   </p>
 
   <p>

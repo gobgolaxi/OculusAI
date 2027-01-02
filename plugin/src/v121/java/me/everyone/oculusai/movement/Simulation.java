@@ -191,6 +191,11 @@ public final class Simulation implements Service, Listener {
         }
 
         @Override
+        public boolean enabledByDefault() {
+            return false;
+        }
+
+        @Override
         public boolean immediate() {
             return true;
         }
@@ -224,23 +229,15 @@ public final class Simulation implements Service, Listener {
     public void enable() {
         var config = plugin.getConfig();
         active.clear();
-        boolean wanted = config.contains(Checks.MOVEMENT_PATH, true) && config.getBoolean(Checks.MOVEMENT_PATH);
-        // Old installations stored enabled=true for every check behind a disabled master switch.
-        if (!config.contains("checks.individual-checks", true)) {
-            if (!wanted) {
-                for (Check check : checks.values()) config.set(check.enabledPath(), false);
-                config.set(Checks.MOVEMENT_PATH, true);
-                wanted = true;
-            }
-            config.set("checks.individual-checks", true);
+        if (Checks.separate(config, List.copyOf(checks.values()))) {
             plugin.saveConfig();
         }
         plugin.checks().movement(List.copyOf(checks.values()), this::status);
-        if (!wanted) {
+        if (!config.getBoolean(Checks.MOVEMENT_PATH, false)) {
             return;
         }
         for (Flags.Kind kind : Flags.Kind.values()) {
-            if (config.getBoolean(checks.get(kind).enabledPath(), false)) {
+            if (checks.get(kind).enabled(config)) {
                 active.add(kind);
             }
         }

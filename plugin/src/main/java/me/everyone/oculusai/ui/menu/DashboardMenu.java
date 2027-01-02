@@ -61,7 +61,7 @@ public final class DashboardMenu extends Menu {
 
         List<Check> checks = plugin.checks().all();
         long enabledChecks = checks.stream()
-                .filter(c -> plugin.getConfig().getBoolean(c.enabledPath(), true))
+                .filter(c -> c.enabled(plugin.getConfig()))
                 .count();
         ItemStack protectionIcon = item(Material.SHIELD,
                 heading(ru ? "Проверки" : "Checks"),

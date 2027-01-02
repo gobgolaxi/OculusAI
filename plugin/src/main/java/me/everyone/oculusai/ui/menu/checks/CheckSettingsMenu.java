@@ -60,7 +60,7 @@ public final class CheckSettingsMenu extends Menu {
     protected void build() {
         Check check = plugin.checks().find(checkId);
         String name = plugin.lang().textOr("check.name." + checkId, checkId);
-        boolean enabled = check != null && plugin.getConfig().getBoolean(check.enabledPath(), true);
+        boolean enabled = check != null && check.enabled(plugin.getConfig());
         set(SLOT_HEADER, item(icon(checkId), name,
                 List.of(
                         plugin.lang().text(enabled

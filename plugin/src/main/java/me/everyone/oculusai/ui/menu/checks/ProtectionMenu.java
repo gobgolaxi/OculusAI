@@ -14,7 +14,7 @@ import org.bukkit.inventory.ItemStack;
 
 public final class ProtectionMenu extends Menu {
 
-    private static final int SLOT_MOVEMENT = 9;
+    private static final int SLOT_MOVEMENT = 22;
     private static final int SLOT_CHECKS = 11;
     private static final int SLOT_PUNISHMENT = 13;
     private static final int SLOT_MITIGATION = 15;
@@ -39,7 +39,7 @@ public final class ProtectionMenu extends Menu {
     protected void build() {
         List<Check> checks = plugin.checks().all();
         long enabledChecks = checks.stream()
-                .filter(c -> plugin.getConfig().getBoolean(c.enabledPath(), true))
+                .filter(c -> c.enabled(plugin.getConfig()))
                 .count();
         boolean analysisOn = plugin.config().analysisEnabled();
 
@@ -77,7 +77,7 @@ public final class ProtectionMenu extends Menu {
         button(SLOT_MITIGATION, mitIcon, () -> new MitigationMenu(plugin, viewer, this::open).open());
 
         if (plugin.checks().movementSupported()) {
-            boolean moving = plugin.getConfig().getBoolean(Checks.MOVEMENT_PATH, false);
+            boolean moving = Checks.moving(plugin.getConfig(), plugin.checks().movement());
             ItemStack movementIcon = item(moving ? Material.FEATHER : Material.GRAY_DYE,
                     heading(ChatColor.stripColor(plugin.lang().text("settings.movement.name"))),
                     List.of(plugin.lang().text(moving
@@ -87,7 +87,12 @@ public final class ProtectionMenu extends Menu {
             if (moving) {
                 glow(movementIcon);
             }
-            toggleButton(SLOT_MOVEMENT, movementIcon, Checks.MOVEMENT_PATH, false);
+            button(SLOT_MOVEMENT, movementIcon, () -> {
+                Checks.move(plugin.getConfig(), plugin.checks().movement(), !moving);
+                plugin.saveConfig();
+                plugin.reloadEverything();
+                refresh();
+            });
         }
 
         boolean testMode = plugin.config().checkTestMode();

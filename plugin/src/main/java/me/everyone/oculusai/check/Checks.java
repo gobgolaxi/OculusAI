@@ -12,12 +12,16 @@ import java.util.logging.Level;
 import me.everyone.oculusai.OculusAI;
 import me.everyone.oculusai.core.Service;
 import me.everyone.oculusai.player.PlayerData;
+import org.bukkit.configuration.ConfigurationSection;
 import org.bukkit.entity.Player;
 
 public final class Checks implements Service {
 
     /** Switch of every movement, combat and packet check. A config without the key keeps them off. */
     public static final String MOVEMENT_PATH = "checks.movement-flags";
+
+    /** Present once every one of them has its own line. */
+    private static final String SEPARATE_PATH = "checks.individual-checks";
 
     private final OculusAI plugin;
     private final List<CombatCheck> combatChecks = new ArrayList<>();
@@ -64,6 +68,45 @@ public final class Checks implements Service {
     public void movement(List<Check> checks, Function<Player, String> status) {
         movementChecks = List.copyOf(checks);
         movementStatus = status;
+    }
+
+    public List<Check> movement() {
+        return movementChecks;
+    }
+
+    /** Whether any of them runs, given the switch and their own lines. */
+    public static boolean moving(ConfigurationSection config, List<Check> checks) {
+        return config.getBoolean(MOVEMENT_PATH, false) && checks.stream().anyMatch(check -> check.enabled(config));
+    }
+
+    /** Turns all of them off, or on: those picked before, or every one when none was. */
+    public static void move(ConfigurationSection config, List<Check> checks, boolean on) {
+        if (on) {
+            config.set(MOVEMENT_PATH, true);
+            if (checks.stream().anyMatch(check -> check.enabled(config))) {
+                return;
+            }
+        }
+        for (Check check : checks) {
+            config.set(check.enabledPath(), on);
+        }
+    }
+
+    /**
+     * Gives each of them a line of its own, once. Older configs left it to the switch alone: on meant all but those
+     * turned off, off or absent meant none. Returns whether anything was written.
+     */
+    public static boolean separate(ConfigurationSection config, List<Check> checks) {
+        if (config.contains(SEPARATE_PATH, true)) {
+            return false;
+        }
+        boolean on = config.contains(MOVEMENT_PATH, true) && config.getBoolean(MOVEMENT_PATH);
+        for (Check check : checks) {
+            config.set(check.enabledPath(), on && config.getBoolean(check.enabledPath(), true));
+        }
+        config.set(MOVEMENT_PATH, true);
+        config.set(SEPARATE_PATH, true);
+        return true;
     }
 
     /** Whether this server version has those checks at all. */

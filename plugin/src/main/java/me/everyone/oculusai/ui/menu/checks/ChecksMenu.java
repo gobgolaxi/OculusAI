@@ -5,6 +5,7 @@ import java.util.List;
 import java.util.Locale;
 import me.everyone.oculusai.OculusAI;
 import me.everyone.oculusai.check.Check;
+import me.everyone.oculusai.check.Checks;
 import org.bukkit.Material;
 import org.bukkit.entity.Player;
 import org.bukkit.inventory.ItemStack;
@@ -113,11 +114,14 @@ public final class ChecksMenu extends Menu {
     }
 
     private boolean enabled(Check check) {
-        return plugin.getConfig().getBoolean(check.enabledPath(), true);
+        return check.enabled(plugin.getConfig());
     }
 
     private void setEnabled(Check check, boolean value) {
         plugin.getConfig().set(check.enabledPath(), value);
+        if (value && plugin.checks().movement().contains(check)) {
+            plugin.getConfig().set(Checks.MOVEMENT_PATH, true);
+        }
         plugin.saveConfig();
         plugin.reloadEverything();
         refresh();
